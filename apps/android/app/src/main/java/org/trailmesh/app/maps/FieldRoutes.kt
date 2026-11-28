@@ -3,8 +3,6 @@ package org.trailmesh.app.maps
 import android.app.Activity
 import android.app.AlertDialog
 import android.location.Location
-import android.widget.LinearLayout
-import android.widget.TextView
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -13,6 +11,8 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.withContext
+import org.trailmesh.app.AtlasUi
+import org.trailmesh.app.R
 import java.util.concurrent.ExecutionException
 import kotlin.math.roundToInt
 
@@ -38,6 +38,7 @@ internal class FieldRoutes(
     private val scope: CoroutineScope,
     private val router: RegionRouter,
     private val session: FieldRouteSession,
+    private val atlas: AtlasUi,
     private val selectPlace: ((MountainPlace) -> Unit) -> Unit,
     private val updateMap: (HikingRoute?, Boolean) -> Unit,
     private val updateGuidance: (String?) -> Unit,
@@ -48,7 +49,7 @@ internal class FieldRoutes(
     private var computing = false
     private var guidanceJob: Job? = null
     private var routeJob: Job? = null
-    private var planner: AlertDialog? = null
+    private var planner: android.app.Dialog? = null
     private var waitingForLocation = false
     val following: Boolean get() = session.following
 
@@ -56,7 +57,7 @@ internal class FieldRoutes(
         val route = session.route ?: return
         updateMap(route, false)
         if (following) locationPaused()
-        else updateGuidance("Route ready · Start guidance from Route")
+        else updateGuidance("Route ready. Open the hike to start guidance.")
     }
 
     fun open() {
@@ -75,51 +76,49 @@ internal class FieldRoutes(
             controls.show()
             return
         }
-        val options = arrayOf(
-            "From · ${session.origin?.name ?: "Choose a start"}",
-            "To · ${session.destination?.name ?: "Choose a destination"}",
-            "Maximum trail grade · ${session.maximumGrade}",
-        )
-        val current = session.route
-        val builder = AlertDialog.Builder(activity)
-            .setTitle("Plan a hike")
-            .setItems(options) { _, choice ->
-                if (choice == 2) {
-                    val grades = Array(7) { "Grade $it" }
-                    AlertDialog.Builder(activity).setTitle("Maximum trail grade")
-                        .setSingleChoiceItems(grades, session.maximumGrade) { dialog, grade ->
-                            session.maximumGrade = grade
-                            dialog.dismiss()
-                            resetPreview()
-                        }.setNegativeButton("Back") { _, _ -> open() }.show()
-                } else selectPlace { place ->
-                    if (choice == 0) session.origin = place else session.destination = place
+        val sheet = atlas.sheet(if (session.route == null) "Plan a hike" else "Review your hike")
+        sheet.choice("Start", session.origin?.name ?: "Choose a start", R.drawable.ic_atlas_locate) {
+            sheet.dialog.dismiss()
+            selectPlace { place -> session.origin = place; resetPreview() }
+        }
+        sheet.choice("Destination", session.destination?.name ?: "Choose a destination", R.drawable.ic_map_peak) {
+            sheet.dialog.dismiss()
+            selectPlace { place -> session.destination = place; resetPreview() }
+        }
+        sheet.row("Maximum trail grade", "Grade ${session.maximumGrade}") {
+            sheet.dialog.dismiss()
+            val grades = Array(7) { "Grade $it" }
+            AlertDialog.Builder(activity).setTitle("Maximum trail grade")
+                .setSingleChoiceItems(grades, session.maximumGrade) { dialog, grade ->
+                    session.maximumGrade = grade
+                    dialog.dismiss()
                     resetPreview()
-                }
-            }
-            .setNegativeButton("Close", null)
+                }.setNegativeButton("Back") { _, _ -> open() }.show()
+        }
+        val current = session.route
         if (current != null) {
             val minutes = (current.seconds / 60).roundToInt().coerceAtLeast(1)
             val distance = java.text.NumberFormat.getNumberInstance().apply { maximumFractionDigits = 1 }
-            val summary = TextView(activity).apply {
-                text = "${distance.format(current.distanceKm)} km · About $minutes min"
-                textSize = 16f
-                val padding = (24 * resources.displayMetrics.density).roundToInt()
-                setPadding(padding, padding / 2, padding, padding / 2)
+            sheet.note("${distance.format(current.distanceKm)} km. About $minutes min.")
+            sheet.primary("Start guidance") {
+                sheet.dialog.dismiss()
+                session.following = true
+                waitingForLocation = false
+                updateGuidance("Waiting for GPS. Follow the highlighted trail.")
+                startLocation()
             }
-            val header = LinearLayout(activity).apply { addView(summary) }
-            builder.setCustomTitle(header)
-                .setPositiveButton("Start guidance") { _, _ ->
-                    session.following = true
-                    waitingForLocation = false
-                    updateGuidance("Waiting for GPS · Follow the highlighted trail")
-                    startLocation()
-                }
-                .setNeutralButton("Clear route") { _, _ -> end() }
-        } else if (session.origin != null && session.destination != null) {
-            builder.setPositiveButton("Find route") { _, _ -> compute() }
+            sheet.row("Clear route") {
+                sheet.dialog.dismiss()
+                end()
+            }
+        } else {
+            sheet.primary("Find a trail route", enabled = session.origin != null && session.destination != null) {
+                sheet.dialog.dismiss()
+                compute()
+            }
         }
-        planner = builder.show()
+        planner = sheet.dialog
+        sheet.show()
     }
 
     private fun resetPreview() {
@@ -149,7 +148,7 @@ internal class FieldRoutes(
                 }
                 session.route = result
                 updateMap(result, true)
-                updateGuidance("Route ready · Start guidance from Route")
+                updateGuidance("Route ready. Open the hike to start guidance.")
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {

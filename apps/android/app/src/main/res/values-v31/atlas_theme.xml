@@ -1,0 +1,11 @@
+<resources>
+    <style name="TrailMesh" parent="TrailMeshBase">
+        <item name="android:windowSplashScreenBackground">#132D26</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@mipmap/ic_trailmesh</item>
+    </style>
+
+    <style name="TrailMesh.Dark" parent="TrailMeshDarkBase">
+        <item name="android:windowSplashScreenBackground">#132D26</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@mipmap/ic_trailmesh</item>
+    </style>
+</resources>

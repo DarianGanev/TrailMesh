@@ -1,0 +1,18 @@
+<resources>
+    <color name="trailmesh_lime">#D4FF24</color>
+
+    <style name="TrailMeshBase" parent="android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:colorAccent">#164B56</item>
+        <item name="android:windowBackground">#F4F7F6</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+    </style>
+
+    <style name="TrailMeshDarkBase" parent="android:style/Theme.Material.NoActionBar">
+        <item name="android:colorAccent">#A4CEC6</item>
+        <item name="android:windowBackground">#162527</item>
+    </style>
+
+    <style name="TrailMesh" parent="TrailMeshBase" />
+    <style name="TrailMesh.Dark" parent="TrailMeshDarkBase" />
+</resources>

@@ -2,6 +2,8 @@ package org.trailmesh.app.session
 
 import android.Manifest.permission.ACCESS_FINE_LOCATION
 import android.Manifest.permission.POST_NOTIFICATIONS
+import org.trailmesh.app.AtlasPalette
+import org.trailmesh.app.R
 import android.app.Activity
 import android.app.AlertDialog
 import android.app.Dialog
@@ -56,6 +58,10 @@ internal class FieldSessionPanel(
     private val options: () -> List<FieldSessionPlan>,
     private val closed: () -> Unit,
 ) {
+    private val palette = AtlasPalette(activity)
+    private val PAPER get() = palette.paper
+    private val INK get() = palette.ink
+    private val ACCENT get() = palette.action
     private var dialog: Dialog? = null
     private var prompt: AlertDialog? = null
     private var watching: Job? = null
@@ -89,13 +95,13 @@ internal class FieldSessionPanel(
 
     fun show() {
         if (dialog?.isShowing == true) return
-        val page = Dialog(activity, android.R.style.Theme_Material_Light_NoActionBar)
+        val page = Dialog(activity, if (palette.dark) R.style.TrailMesh_Dark else R.style.TrailMesh)
         dialog = page
         val body = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(20), dp(12), dp(20), dp(24))
             setBackgroundColor(PAPER)
-            addView(action("‹  Explore") { page.dismiss() }, LinearLayout.LayoutParams(-2, -2))
+            addView(action("Back to map") { page.dismiss() }, LinearLayout.LayoutParams(-2, -2))
             addView(text("Nearby", 30f, bold = true))
             stateView = text("", 22f, bold = true).also {
                 it.accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
@@ -115,7 +121,7 @@ internal class FieldSessionPanel(
         page.window?.let { window ->
             window.setLayout(-1, -1)
             @Suppress("DEPRECATION")
-            window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR
+            window.decorView.systemUiVisibility = if (palette.dark) 0 else View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR
         }
         connect()
         watching = scope.launch {
@@ -350,7 +356,7 @@ internal class FieldSessionPanel(
         minimumHeight = dp(48)
         stateListAnimator = null
         setPadding(dp(14), dp(8), dp(14), dp(8))
-        setTextColor(if (prominent) Color.WHITE else ACCENT)
+        setTextColor(if (prominent) Color.WHITE else INK)
         background = RippleDrawable(ColorStateList.valueOf(if (prominent) 0x33FFFFFF else 0x190E4185),
             GradientDrawable().apply {
                 setColor(if (prominent) ACCENT else PAPER)
@@ -372,9 +378,4 @@ internal class FieldSessionPanel(
 
     private enum class Command { Choose, Resume, Stop, Clock, Bluetooth, Connect }
 
-    private companion object {
-        val PAPER = Color.rgb(250, 251, 255)
-        val INK = Color.rgb(24, 34, 51)
-        val ACCENT = Color.rgb(31, 80, 158)
-    }
 }

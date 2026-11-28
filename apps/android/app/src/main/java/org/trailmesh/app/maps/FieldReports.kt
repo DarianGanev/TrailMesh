@@ -1,5 +1,7 @@
 package org.trailmesh.app.maps
 
+import org.trailmesh.app.AtlasPalette
+import org.trailmesh.app.R
 import android.app.Activity
 import android.app.AlertDialog
 import android.app.Dialog
@@ -52,6 +54,12 @@ internal class FieldReports(
     private val centerOn: (MapPoint) -> Unit,
     private val saved: () -> Unit,
 ) {
+    private val palette = AtlasPalette(activity)
+    private val PAPER get() = palette.paper
+    private val INK get() = palette.ink
+    private val ACCENT get() = if (palette.dark) palette.ink else palette.action
+    private val TINT get() = palette.tinted
+    private val LINE get() = palette.line
     private val application = activity.applicationContext
     private var saving = false
     private val activeReports = mutableMapOf<Dialog, () -> Unit>()
@@ -97,7 +105,7 @@ internal class FieldReports(
             }
         }
 
-    fun show(bounds: ReportBounds) {
+    fun show(bounds: ReportBounds, withoutMap: (() -> Unit)? = null) {
         val panel = column()
         val filters = LinearLayout(activity)
         val rows = column()
@@ -106,15 +114,15 @@ internal class FieldReports(
         var currentPage: ReportPageCursor? = null
         var loading: Job? = null
         var displayGeneration = 0
-        val dialog = Dialog(activity, android.R.style.Theme_Material_Light_NoActionBar)
-        val back = action("‹  Explore") { dialog.dismiss() }.apply { setTextColor(ACCENT) }
+        val dialog = Dialog(activity, if (palette.dark) R.style.TrailMesh_Dark else R.style.TrailMesh)
+        val back = action("Back to map") { dialog.dismiss() }.apply { setTextColor(ACCENT) }
         val header = LinearLayout(activity).apply { gravity = Gravity.CENTER_VERTICAL }
         header.addView(text("Trail reports").apply {
             textSize = 24f
             typeface = Typeface.DEFAULT_BOLD
             if (Build.VERSION.SDK_INT >= 28) isAccessibilityHeading = true
         }, LinearLayout.LayoutParams(0, -2, 1f))
-        header.addView(action("New report") {
+        if (withoutMap == null) header.addView(action("New report") {
             dialog.dismiss()
             newReport()
         }.apply {
@@ -126,6 +134,10 @@ internal class FieldReports(
             setPadding(dp(14), dp(8), dp(14), dp(8))
             addView(back, LinearLayout.LayoutParams(-2, -2))
             addView(header)
+            if (withoutMap != null) addView(action("Browse offline maps") {
+                dialog.dismiss()
+                withoutMap()
+            }, LinearLayout.LayoutParams(-2, -2))
             addView(scroll(panel, horizontalPadding = 0), LinearLayout.LayoutParams(-1, 0, 1f))
         }
         dialog.setContentView(screen)
@@ -153,7 +165,7 @@ internal class FieldReports(
                         }
                         for (item in reports) {
                             rows.addView(action("${reportTitle(item)}\n${age(item.observedAt)}") {
-                                details(item) { dialog.dismiss() }
+                                details(item, showOnMap = withoutMap == null, beforeShowOnMap = dialog::dismiss)
                             }.apply {
                                 gravity = Gravity.START or Gravity.CENTER_VERTICAL
                                 minimumHeight = dp(66)
@@ -196,12 +208,17 @@ internal class FieldReports(
         dialog.window?.let { window ->
             window.setLayout(-1, -1)
             @Suppress("DEPRECATION")
-            window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR
+            window.decorView.systemUiVisibility = if (palette.dark) 0 else View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR
         }
         selectHistory(false)
     }
 
-    fun details(report: StoredReport, beforeShowOnMap: () -> Unit = {}) {
+    fun details(
+        report: StoredReport,
+        showOnMap: Boolean = true,
+        beforeShowOnMap: () -> Unit = {},
+        onClosed: () -> Unit = {},
+    ) {
         val time = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT)
         val location = if (report.accuracyM == 0L) "Accuracy unavailable" else "About ${report.accuracyM} m accuracy"
         val source = if (report.isLocal) "Created on this phone" else "Received on this phone"
@@ -212,7 +229,7 @@ internal class FieldReports(
                 report.isCurrentAt(now) -> "Current"
                 else -> "Expired"
             }
-            status.text = "$state · $location"
+            status.text = "$state. $location."
         }
         updateStatus()
         val panel = column().apply {
@@ -230,12 +247,13 @@ internal class FieldReports(
         val dialog = AlertDialog.Builder(activity)
             .setTitle(reportTitle(report))
             .setView(scroll(panel))
-            .setPositiveButton("Show on map") { _, _ ->
-                beforeShowOnMap()
-                centerOn(MapPoint(report.latE7, report.lonE7))
-            }
             .setNegativeButton("Close", null)
-            .show()
+            .apply {
+                if (showOnMap) setPositiveButton("Show on map") { _, _ ->
+                    beforeShowOnMap()
+                    centerOn(MapPoint(report.latE7, report.lonE7))
+                }
+            }.show()
         var expiry: Job? = null
         fun refresh() {
             expiry?.cancel()
@@ -246,7 +264,10 @@ internal class FieldReports(
                 updateStatus()
             } else null
         }
-        registerRefresh(dialog, ::refresh) { expiry?.cancel() }
+        registerRefresh(dialog, ::refresh) {
+            expiry?.cancel()
+            onClosed()
+        }
         refresh()
     }
 
@@ -391,7 +412,7 @@ internal class FieldReports(
     }
     private fun dp(value: Int) = (value * activity.resources.displayMetrics.density + 0.5f).toInt()
 
-    fun reportTitle(item: StoredReport): String = "${display(item.category)} · ${display(item.status)}"
+    fun reportTitle(item: StoredReport): String = "${display(item.category)}: ${display(item.status)}"
 
     private fun display(value: String) = value.replaceFirstChar { it.uppercase() }
 
@@ -412,11 +433,6 @@ internal class FieldReports(
 
     private data class ReportType(val key: String, val label: String, val statuses: List<String>)
     private companion object {
-        val PAPER = Color.rgb(250, 251, 255)
-        val INK = Color.rgb(24, 34, 51)
-        val ACCENT = Color.rgb(31, 80, 158)
-        val TINT = Color.rgb(229, 237, 249)
-        val LINE = Color.rgb(210, 218, 229)
         val TYPES = listOf(
             ReportType("trail", "Trail condition", listOf("muddy", "icy", "damaged", "blocked", "good", "unknown")),
             ReportType("obstruction", "Obstruction", listOf("partial", "blocked", "clear", "unknown")),

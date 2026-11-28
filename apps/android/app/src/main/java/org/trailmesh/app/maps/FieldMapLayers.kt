@@ -28,18 +28,23 @@ private fun MapPoint.geometry() = Point.fromLngLat(lonE7 / 1e7, latE7 / 1e7)
 internal class FieldMapLayers(style: Style) {
     private val route = GeoJsonSource("field-route")
     private val reports = GeoJsonSource("field-reports")
+    private val selected = GeoJsonSource("field-report-selection")
     private val location = GeoJsonSource("field-location")
 
     init {
-        listOf(route, reports, location).forEach(style::addSource)
+        listOf(route, reports, selected, location).forEach(style::addSource)
         style.addLayer(LineLayer("field-route-edge", route.id).withProperties(
             lineColor(Color.WHITE), lineWidth(7f), lineCap(Property.LINE_CAP_ROUND), lineJoin(Property.LINE_JOIN_ROUND),
         ))
         style.addLayer(LineLayer("field-route-line", route.id).withProperties(
-            lineColor(Color.rgb(44, 69, 176)), lineWidth(4f), lineCap(Property.LINE_CAP_ROUND), lineJoin(Property.LINE_JOIN_ROUND),
+            lineColor(Color.rgb(30, 82, 139)), lineWidth(4f), lineCap(Property.LINE_CAP_ROUND), lineJoin(Property.LINE_JOIN_ROUND),
         ))
         style.addLayer(CircleLayer(REPORT_LAYER, reports.id).withProperties(
             circleColor(Color.rgb(102, 62, 23)), circleRadius(7f), circleStrokeColor(Color.WHITE), circleStrokeWidth(2f),
+        ))
+        style.addLayer(CircleLayer("field-report-selection-ring", selected.id).withProperties(
+            circleColor(Color.TRANSPARENT), circleRadius(12f), circleStrokeColor(Color.rgb(22, 75, 86)),
+            circleStrokeWidth(2f),
         ))
         style.addLayer(CircleLayer("field-location-dot", location.id).withProperties(
             circleColor(Color.rgb(28, 101, 201)), circleRadius(8f), circleStrokeColor(Color.WHITE), circleStrokeWidth(2f),
@@ -58,6 +63,10 @@ internal class FieldMapLayers(style: Style) {
             }
         },
     ))
+
+    fun selectReport(point: MapPoint?) = selected.setGeoJson(
+        if (point == null) emptyFeatures() else FeatureCollection.fromFeature(Feature.fromGeometry(point.geometry())),
+    )
 
     fun showLocation(point: MapPoint?) = location.setGeoJson(
         if (point == null) emptyFeatures() else FeatureCollection.fromFeature(Feature.fromGeometry(point.geometry())),
