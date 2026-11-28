@@ -7,6 +7,7 @@ enum RilaRegion {
     static let manifestHash = "862f354fa7ee81ba88c841767773607efc91f5c875c564e9faedcb196ac2c10f"
     static let id = "rila"
     static let revision = "osm-2026-11-16-v1"
+    static let attribution = "© OpenStreetMap contributors, ODbL 1.0. Terrain: Mapzen Terrain Tiles, EU-DEM and USGS."
 
     static func makeStore() -> RegionStore {
         let root = URL.applicationSupportDirectory.appendingPathComponent("OfflineRegions")
@@ -78,6 +79,7 @@ final class ExploreMapResources: Sendable {
 final class ExploreModel {
     enum State {
         case checking
+        case removing
         case needsDownload
         case downloading
         case ready(ExploreMapResources)
@@ -89,6 +91,11 @@ final class ExploreModel {
     private let store: RegionStore
     private let manifestHash: String
     private(set) var state: State = .checking
+    private(set) var storageNotice: String?
+    var attribution: String {
+        if case .ready(let resources) = state { return resources.region.manifest.attribution }
+        return RilaRegion.attribution
+    }
     @ObservationIgnored private var opening = false
     @ObservationIgnored private var operation: Task<Void, Never>?
     @ObservationIgnored private var cancellation: InstallCancellation?
@@ -121,6 +128,7 @@ final class ExploreModel {
 
     func download(replacing: Bool = false) {
         guard operation == nil, !opening else { return }
+        storageNotice = nil
         state = .downloading
         let token = InstallCancellation()
         cancellation = token
@@ -160,6 +168,34 @@ final class ExploreModel {
     func cancel() {
         cancellation?.cancel()
         operation?.cancel()
+    }
+
+    func removeDownloadedMap() {
+        guard operation == nil, !opening, case .ready = state else { return }
+        storageNotice = nil
+        state = .removing
+        operation = Task {
+            // SwiftUI and the route engine release their pack leases as the map leaves the view.
+            // A busy store never deletes files that a renderer or another consumer still holds.
+            for attempt in 0..<12 {
+                do {
+                    try await store.remove(id: RilaRegion.id, revision: RilaRegion.revision)
+                    state = .needsDownload
+                    break
+                } catch MapFailure.unavailable {
+                    state = .needsDownload
+                    break
+                } catch MapFailure.busy where attempt < 11 {
+                    try? await Task.sleep(for: .milliseconds(100))
+                } catch {
+                    storageNotice = "The map couldn’t be removed. Close any views using it and try again."
+                    operation = nil
+                    await reopen()
+                    return
+                }
+            }
+            operation = nil
+        }
     }
 
     func mapDidFail(_ resources: ExploreMapResources) {

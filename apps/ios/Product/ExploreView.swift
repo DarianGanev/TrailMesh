@@ -43,12 +43,20 @@ struct ExploreView: View {
     @State private var reportClock = Date.now
     @State private var showingOfflineMaps = false
     @Environment(\.scenePhase) private var scenePhase
-    @Environment(\.colorScheme) private var colorScheme
+    @AppStorage(AtlasAppearance.preferenceKey) private var appearance = AtlasAppearance.system
+    @AppStorage("trailmesh.completedWelcome") private var completedWelcome = false
+    @State private var showingWelcome = false
+    @State private var initialMapCheckComplete = false
+    @State private var showingSettings = false
+    @State private var showCatalogAfterWelcome = false
+    @State private var replayAfterSettings = false
+    @State private var openReportsAfterSettings = false
+    @State private var needsMapForNearby = false
     @State private var showingCredits = false
     @State private var creditedStyleURL: URL?
     @State private var showingSearch = false
     @State private var selectedPlace: Place?
-    @State private var confirmingReplacement = false
+    @State private var visiblePlaceID: String?
     @State private var cameraRequest: ExploreCameraRequest?
     @State private var loadedStyleURL: URL?
     #if TRAILMESH_DEVELOPMENT
@@ -61,83 +69,195 @@ struct ExploreView: View {
             Group {
                 switch model.state {
                 case .checking:
-                    ProgressView("Opening Rila")
+                    if initialMapCheckComplete {
+                        ProgressView("Checking saved maps…")
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    } else {
+                        AtlasStartup()
+                    }
+                case .removing:
+                    ProgressView("Removing map…")
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 case .needsDownload:
-                    messagePage(
-                        title: "Rila · Рила",
-                        detail: "Hiking trails, huts and peaks on a map you can use offline. About 64 MB.",
-                        action: "Download Rila"
-                    ) { model.download() }
+                    missingMapPage(
+                        title: "No maps downloaded",
+                        detail: "Choose a region to see trails and plan hikes offline."
+                    )
                 case .downloading:
-                    VStack(alignment: .leading, spacing: 20) {
-                        ProgressView("Downloading and checking map files")
-                        Button("Cancel download", role: .cancel) { model.cancel() }
-                            .frame(minHeight: 44)
-                    }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
-                    .padding(24)
+                    missingMapPage(
+                        title: "Downloading a map",
+                        detail: "Follow the download or cancel it in Offline maps."
+                    )
                 case .ready(let resources):
                     mapPage(resources)
-                case .needsRepair(let message):
-                    messagePage(
-                        title: "Rila needs a new download",
-                        detail: message,
-                        action: "Replace download"
-                    ) { confirmingReplacement = true }
-                case .downloadFailed(let message):
-                    messagePage(title: "Rila couldn’t download", detail: message, action: "Try again") {
-                        model.download()
-                    }
+                case .needsRepair:
+                    missingMapPage(title: "The saved map needs attention", detail: "Open Offline maps to replace the download.")
+                case .downloadFailed:
+                    missingMapPage(title: "The map couldn’t download", detail: "Check your connection and try again in Offline maps.")
                 case .mapFailed:
-                    messagePage(title: "Rila couldn’t open", detail: "Try opening the saved map again.", action: "Reopen map") {
-                        Task { await model.reopen() }
-                    }
+                    missingMapPage(title: "The saved map couldn’t open", detail: "Open Offline maps to try again.")
                 }
             }
-            .background(surface)
-            .navigationTitle("Explore")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar(showsMap ? .hidden : .visible, for: .navigationBar)
-            .task { await model.reopen() }
+            .background(AtlasStyle.surface)
+            .toolbar(.hidden, for: .navigationBar)
             .onChange(of: scenePhase, initial: true) { _, phase in
                 synchronizeNearbyForeground()
                 location.setForeground(phase != .background)
                 if phase == .active {
                     markerRevision = UUID()
                     reportClock = .now
-                    if case .list? = reportDestination, case .ready(let resources) = model.state {
-                        Task { await reports.page(in: resources.region.manifest) }
+                    if case .list? = reportDestination {
+                        Task { await reports.page(in: activeManifest) }
                     }
                 }
             }
             .onChange(of: showsMap) { _, ready in
                 if !ready {
                     clearRoute()
+                    selectedPlace = nil
+                    visiblePlaceID = nil
+                    cameraRequest = nil
                     pickingReportLocation = false
                     pickingNearbyArea = false
+                    reportDestination = nil
                     showingNearby = false
                     if nearby.intended { nearby.stop() }
                 }
             }
-            .confirmationDialog("Replace the saved Rila map?", isPresented: $confirmingReplacement, titleVisibility: .visible) {
-                Button("Replace and download", role: .destructive) { model.download(replacing: true) }
-            } message: {
-                Text("TrailMesh will remove the saved copy before downloading a replacement.")
+            .sheet(item: $reportDestination) { destination in
+                reportSheet(destination)
             }
-            #if TRAILMESH_DEVELOPMENT
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Menu("Developer tools", systemImage: "ellipsis.circle") {
-                        Button("Research diagnostics") { showingDiagnostics = true }
+            .sheet(isPresented: $showingOfflineMaps) {
+                NavigationStack {
+                    AtlasOfflineMaps(model: model)
+                        .toolbar {
+                            ToolbarItem(placement: .confirmationAction) {
+                                Button("Done") { showingOfflineMaps = false }
+                            }
+                        }
+                }
+                .presentationDragIndicator(.visible)
+            }
+            .sheet(isPresented: $showingSettings, onDismiss: completeSettingsAction) {
+                NavigationStack {
+                    AtlasSettings(appearance: $appearance, model: model, location: location) {
+                        replayAfterSettings = true
+                        showingSettings = false
+                    } openReports: {
+                        openReportsAfterSettings = true
+                        showingSettings = false
+                    }
+                    .toolbar {
+                        ToolbarItem(placement: .confirmationAction) {
+                            Button("Done") { showingSettings = false }
+                        }
                     }
                 }
+                .presentationDragIndicator(.visible)
             }
+            .fullScreenCover(isPresented: $showingWelcome, onDismiss: openCatalogAfterWelcome) {
+                AtlasWelcome { chooseMap in
+                    completedWelcome = true
+                    showCatalogAfterWelcome = chooseMap
+                    showingWelcome = false
+                }
+                .interactiveDismissDisabled()
+            }
+            .alert("Nearby", isPresented: $needsMapForNearby) {
+                Button("Browse offline maps") { showingOfflineMaps = true }
+                Button("Close", role: .cancel) {}
+            } message: {
+                Text("Download a map to choose an area or plan a route for sharing.")
+            }
+            #if TRAILMESH_DEVELOPMENT
             .sheet(isPresented: $showingDiagnostics, onDismiss: refreshAfterDiagnostics) {
                 ReportDevelopmentView(model: diagnostics)
             }
             .onChange(of: showingDiagnostics) { _, _ in synchronizeNearbyForeground() }
             #endif
+        }
+        .preferredColorScheme(appearance.scheme)
+        .tint(AtlasStyle.accent)
+        .task {
+            guard !initialMapCheckComplete else { return }
+            await model.reopen()
+            initialMapCheckComplete = true
+            if !completedWelcome { showingWelcome = true }
+        }
+    }
+
+    private func completeSettingsAction() {
+        if replayAfterSettings {
+            replayAfterSettings = false
+            showingWelcome = true
+        } else if openReportsAfterSettings {
+            openReportsAfterSettings = false
+            openReports()
+        }
+    }
+
+    private func openCatalogAfterWelcome() {
+        guard showCatalogAfterWelcome else { return }
+        showCatalogAfterWelcome = false
+        showingOfflineMaps = true
+    }
+
+    private var activeManifest: RegionManifest? {
+        if case .ready(let resources) = model.state { return resources.region.manifest }
+        return nil
+    }
+
+    private func openReports() {
+        reportNotice = nil
+        reportDestination = .list
+    }
+
+    @ViewBuilder
+    private func reportSheet(_ destination: ReportDestination) -> some View {
+        switch destination {
+        case .list:
+            let manifest = activeManifest
+            let compose: (() -> Void)? = manifest.map { _ in
+                {
+                    reportDraft = ExploreReportDraft()
+                    reportDestination = .compose
+                }
+            }
+            let showOnMap: ((StoredReport) -> Void)? = manifest.map { _ in
+                { report in
+                    reportDestination = nil
+                    cameraRequest = ExploreCameraRequest(command: .location(
+                        MapPoint(latE7: report.latitude, lonE7: report.longitude)
+                    ))
+                }
+            }
+            ExploreReportsList(entries: reports, manifest: manifest, compose: compose, onMap: showOnMap) {
+                markerRevision = UUID()
+            }
+        case .compose:
+            if let manifest = activeManifest {
+                ExploreReportComposer(form: reportDraft, reports: reports, location: location, manifest: manifest) {
+                    reportDestination = nil
+                    pickerNotice = nil
+                    pickingReportLocation = true
+                } saved: { point in
+                    reportDestination = nil
+                    reportNotice = "Report saved on this phone."
+                    cameraRequest = ExploreCameraRequest(command: .location(point))
+                    markerRevision = UUID()
+                } refreshMarkers: {
+                    markerRevision = UUID()
+                }
+            }
+        case .details(let report):
+            NavigationStack {
+                ExploreReportDetails(report: report)
+                    .toolbar {
+                        ToolbarItem(placement: .cancellationAction) {
+                            Button("Close") { reportDestination = nil }
+                        }
+                    }
+            }
         }
     }
 
@@ -173,20 +293,21 @@ struct ExploreView: View {
     }
     #endif
 
-    private var surface: Color {
-        colorScheme == .light ? Color(red: 0.99, green: 0.98, blue: 0.95) : Color(uiColor: .systemBackground)
-    }
-
     private func mapPage(_ resources: ExploreMapResources) -> some View {
         let mapLoaded = loadedStyleURL == resources.styleURL
+        let showInitialCredit = mapLoaded && !showingOfflineMaps && !showingWelcome && !showingSettings
+            && scenePhase == .active && creditedStyleURL != resources.styleURL
         return ZStack {
             InteractiveRilaMap(
                 resources: resources, cameraRequest: cameraRequest,
                 route: route.result, routeID: route.geometryID,
                 currentPosition: location.recentFix.flatMap { MapPoint(coordinate: $0.coordinate) },
                 reports: reports.mapReports(in: resources.region.manifest, at: reportClock),
+                selectedReportID: selectedReportID,
                 pickingReportLocation: pickingMapPoint,
                 pickCenterRequest: pickCenterRequest,
+                selectedPlace: selectedPlace,
+                onPlaceVisibility: { visiblePlaceID = $0 },
                 onReport: { reportDestination = .details($0) },
                 onPickReportLocation: { point in
                     guard pickingMapPoint else { return }
@@ -207,19 +328,18 @@ struct ExploreView: View {
             .id(resources.styleURL)
             .ignoresSafeArea()
         }
-        .overlay(alignment: .topTrailing) {
-            #if TRAILMESH_DEVELOPMENT
-            Menu {
-                Button("Research diagnostics") { showingDiagnostics = true }
-            } label: {
-                Label("Developer tools", systemImage: "ellipsis")
-                    .labelStyle(.iconOnly)
-                    .frame(width: 44, height: 44)
-                    .exploreGlass(in: Circle())
+        .overlay(alignment: .top) {
+            if !pickingMapPoint {
+                HStack(alignment: .top) {
+                    if mapLoaded {
+                        mapHeading(resources.region.manifest)
+                    }
+                    Spacer(minLength: 12)
+                    mapTools(mapLoaded: mapLoaded)
+                }
+                .padding(.horizontal, 16)
+                .padding(.top, 6)
             }
-            .foregroundStyle(.primary)
-            .padding(12)
-            #endif
         }
         .overlay(alignment: .bottom) {
             VStack(alignment: .leading, spacing: 8) {
@@ -243,38 +363,6 @@ struct ExploreView: View {
                     .background(.background, in: RoundedRectangle(cornerRadius: 16))
                 } else if route.result != nil {
                     routeCard
-                } else if let selectedPlace {
-                    HStack(spacing: 12) {
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text(selectedPlace.name)
-                                .font(.title3.bold())
-                            Text(ExplorePlaceSearch.kindName(selectedPlace.kind))
-                                .font(.subheadline)
-                                .foregroundStyle(.secondary)
-                        }
-                        Spacer(minLength: 0)
-                        Button {
-                            showingRoutes = true
-                        } label: {
-                            Label("Plan a route here", systemImage: "point.topleft.down.to.point.bottomright.curvepath")
-                                .labelStyle(.iconOnly)
-                                .frame(width: 44, height: 44)
-                        }
-                        .buttonStyle(.borderless)
-                        Button {
-                            self.selectedPlace = nil
-                        } label: {
-                            Label("Dismiss place", systemImage: "xmark")
-                                .labelStyle(.iconOnly)
-                                .frame(width: 44, height: 44)
-                        }
-                        .buttonStyle(.borderless)
-                    }
-                    .padding(.leading, 16)
-                    .padding(.trailing, 8)
-                    .padding(.vertical, 8)
-                    .background(.background, in: RoundedRectangle(cornerRadius: 22))
-                    .accessibilityElement(children: .contain)
                 }
                 if let locationNotice, !pickingMapPoint {
                     HStack {
@@ -298,89 +386,41 @@ struct ExploreView: View {
                         .accessibilityAddTraits(.updatesFrequently)
                         .onTapGesture { self.reportNotice = nil }
                 }
-                HStack(spacing: 8) {
+                if !pickingMapPoint {
+                    if route.result == nil {
+                        Button {
+                            showingRoutes = true
+                        } label: {
+                            Label("Plan a hike", systemImage: "point.topleft.down.to.point.bottomright.curvepath")
+                                .frame(minHeight: 44)
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .disabled(!mapLoaded)
+                    }
+                    reportSharingPill(mapAvailable: true)
+                        .disabled(!mapLoaded)
+                }
+                if showInitialCredit {
                     Button {
-                        showingSearch = true
+                        showingCredits = true
                     } label: {
-                        Label("Search Rila", systemImage: "magnifyingglass")
-                            .font(.headline)
-                            .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
-                            .padding(.horizontal, 16)
-                            .exploreGlass(in: Capsule())
+                        Text("© OpenStreetMap")
+                            .font(.caption)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 4)
+                            .background(.regularMaterial, in: Capsule())
+                            .frame(minWidth: 44, minHeight: 44)
+                            .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
-                    .disabled(!mapLoaded)
-
-                    Menu {
-                        Button("My location", systemImage: "location") {
-                            locationNotice = nil
-                            if let fix = location.recentFix, let point = MapPoint(coordinate: fix.coordinate) {
-                                cameraRequest = ExploreCameraRequest(command: .location(point))
-                            } else {
-                                locating = true
-                                location.requestFix(for: .map)
-                                if let issue = location.issue { showLocationIssue(issue) }
-                            }
-                        }
-                        Button("Offline maps", systemImage: "arrow.down.circle") { showingOfflineMaps = true }
-                        Button("New report", systemImage: "plus") {
-                            reportNotice = nil
-                            reportDraft = ExploreReportDraft()
-                            reportDestination = .compose
-                        }
-                        Button("Rila overview", systemImage: "viewfinder") {
-                            selectedPlace = nil
-                            cameraRequest = ExploreCameraRequest(command: .overview)
-                        }
-                        Button("Zoom in", systemImage: "plus.magnifyingglass") {
-                            cameraRequest = ExploreCameraRequest(command: .zoom(1))
-                        }
-                        Button("Zoom out", systemImage: "minus.magnifyingglass") {
-                            cameraRequest = ExploreCameraRequest(command: .zoom(-1))
-                        }
-                    } label: {
-                        Label("Map controls", systemImage: "slider.horizontal.3")
-                            .labelStyle(.iconOnly)
-                            .frame(width: 48, height: 48)
-                            .exploreGlass(in: Circle())
-                    }
-                    .foregroundStyle(.primary)
-                    .disabled(!mapLoaded)
+                    .accessibilityHint("Opens map credits")
                 }
-                .disabled(pickingMapPoint)
-                if !pickingMapPoint {
-                    ViewThatFits {
-                        HStack(spacing: 12) { fieldActions(resources) }
-                        VStack(alignment: .leading, spacing: 4) { fieldActions(resources) }
-                    }
-                    .disabled(!mapLoaded)
-                }
-                Button {
-                    showingCredits = true
-                } label: {
-                    Group {
-                        if creditedStyleURL == resources.styleURL {
-                            Image(systemName: "info.circle")
-                                .font(.body)
-                        } else {
-                            Text("© OpenStreetMap")
-                                .font(.caption)
-                        }
-                    }
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 4)
-                    .background(.regularMaterial, in: Capsule())
-                    .frame(minWidth: 44, minHeight: 44)
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(creditedStyleURL == resources.styleURL ? "Map credits" : "© OpenStreetMap")
-                .accessibilityHint("Opens map credits")
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 16)
         }
-        .task(id: mapLoaded) {
-            guard mapLoaded, creditedStyleURL != resources.styleURL else { return }
+        .task(id: showInitialCredit) {
+            guard showInitialCredit else { return }
             do {
                 try await Task.sleep(for: .seconds(5))
                 creditedStyleURL = resources.styleURL
@@ -415,7 +455,6 @@ struct ExploreView: View {
                 pickingNearbyArea = true
             }
         }
-        .sheet(isPresented: $showingOfflineMaps) { offlineMaps(resources.region.manifest) }
         .onChange(of: location.fix) { _, fix in
             route.updateGuidance(using: location.recentFix)
             guard !pickingMapPoint, locating || (route.navigating && followsHikePosition),
@@ -428,44 +467,8 @@ struct ExploreView: View {
             guard locating, let issue else { return }
             showLocationIssue(issue)
         }
-        .sheet(item: $reportDestination) { destination in
-            switch destination {
-            case .list:
-                ExploreReportsList(entries: reports, manifest: resources.region.manifest) {
-                    reportDraft = ExploreReportDraft()
-                    reportDestination = .compose
-                } onMap: { report in
-                    reportDestination = nil
-                    cameraRequest = ExploreCameraRequest(command: .location(MapPoint(latE7: report.latitude, lonE7: report.longitude)))
-                } refreshMarkers: {
-                    markerRevision = UUID()
-                }
-            case .compose:
-                ExploreReportComposer(form: reportDraft, reports: reports, location: location, manifest: resources.region.manifest) {
-                    reportDestination = nil
-                    pickerNotice = nil
-                    pickingReportLocation = true
-                } saved: { point in
-                    reportDestination = nil
-                    reportNotice = "Report saved on this phone."
-                    cameraRequest = ExploreCameraRequest(command: .location(point))
-                    markerRevision = UUID()
-                } refreshMarkers: {
-                    markerRevision = UUID()
-                }
-            case .details(let report):
-                NavigationStack {
-                    ExploreReportDetails(report: report)
-                        .toolbar {
-                            ToolbarItem(placement: .cancellationAction) {
-                                Button("Close") { reportDestination = nil }
-                            }
-                        }
-                }
-            }
-        }
         .sheet(isPresented: $showingRoutes) {
-            ExploreRoutePlanner(index: resources.places, initialDestination: selectedPlace, region: resources.region,
+            ExploreRoutePlanner(index: resources.places, initialDestination: visiblePlaceID == selectedPlace?.id ? selectedPlace : nil, region: resources.region,
                                 route: route, location: location) {
                 if let result = route.result {
                     cameraRequest = ExploreCameraRequest(command: .route(result.points))
@@ -483,23 +486,98 @@ struct ExploreView: View {
         }
         .sheet(isPresented: $showingCredits) {
             NavigationStack {
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 16) {
-                        Text(resources.region.manifest.attribution)
-                        Link("OpenStreetMap licence", destination: URL(string: "https://www.openstreetmap.org/copyright")!)
+                AtlasMapCredits(attribution: resources.region.manifest.attribution)
+                    .toolbar {
+                        ToolbarItem(placement: .confirmationAction) {
+                            Button("Done") { showingCredits = false }
+                        }
                     }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(24)
-                }
-                .navigationTitle("Map credits")
-                .toolbar {
-                    ToolbarItem(placement: .confirmationAction) {
-                        Button("Done") { showingCredits = false }
-                    }
-                }
             }
         }
     }
+
+    private func mapHeading(_ manifest: RegionManifest) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            let hasPlace = selectedPlace?.id != nil && selectedPlace?.id == visiblePlaceID
+            Text(manifest.id == RilaRegion.id ? "Rila" : manifest.name)
+                .font(hasPlace || route.navigating ? .subheadline.weight(.semibold) : .title2.bold())
+                .foregroundStyle(hasPlace || route.navigating ? .secondary : .primary)
+            if route.navigating {
+                Text(hikeInstruction)
+                    .font(.headline)
+            } else if let selectedPlace, visiblePlaceID == selectedPlace.id {
+                Text(selectedPlace.name)
+                    .font(.title2.bold())
+            }
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 18))
+        .accessibilityAddTraits(.isHeader)
+    }
+
+    private func mapTools(mapLoaded: Bool) -> some View {
+        VStack(spacing: 0) {
+            mapTool("Find a place", icon: "magnifyingglass") { showingSearch = true }
+                .disabled(!mapLoaded)
+            toolDivider
+            mapTool("Offline maps", icon: "square.3.layers.3d") { showingOfflineMaps = true }
+            toolDivider
+            mapTool("My location", icon: "location", action: locateOnMap)
+                .disabled(!mapLoaded)
+            toolDivider
+            mapTool("Settings", icon: "gearshape") { showingSettings = true }
+            #if TRAILMESH_DEVELOPMENT
+            toolDivider
+            developerMenu
+            #endif
+        }
+        .exploreGlass(in: RoundedRectangle(cornerRadius: 22))
+    }
+
+    private func mapTool(_ title: String, icon: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Label(title, systemImage: icon)
+                .labelStyle(.iconOnly)
+                .frame(width: 48, height: 46)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    private var toolDivider: some View {
+        Divider().frame(width: 23)
+    }
+
+    private func locateOnMap() {
+        locationNotice = nil
+        if let fix = location.recentFix, let point = MapPoint(coordinate: fix.coordinate) {
+            cameraRequest = ExploreCameraRequest(command: .location(point))
+        } else {
+            locating = true
+            location.requestFix(for: .map)
+            if let issue = location.issue { showLocationIssue(issue) }
+        }
+    }
+
+    #if TRAILMESH_DEVELOPMENT
+    private var developerMenu: some View {
+        Menu {
+            Button("Research diagnostics") { showingDiagnostics = true }
+            if showsMap {
+                Button("Region overview") {
+                    selectedPlace = nil
+                    cameraRequest = ExploreCameraRequest(command: .overview)
+                }
+            }
+        } label: {
+            Label("Developer tools", systemImage: "ellipsis")
+                .labelStyle(.iconOnly)
+                .frame(width: 48, height: 46)
+        }
+        .foregroundStyle(.primary)
+    }
+    #endif
 
     private func leavePointPicker() {
         pickCenterRequest = nil
@@ -513,74 +591,56 @@ struct ExploreView: View {
         }
     }
 
+    private var selectedReportID: String? {
+        if case .details(let report)? = reportDestination { return report.bundleID }
+        return nil
+    }
+
     private func showLocationIssue(_ issue: ExploreLocation.Issue) {
         locationNotice = issue == .denied ? "Location access is off. You can still search the map." : "Couldn’t get your location."
         locating = false
     }
 
-    private func offlineMaps(_ manifest: RegionManifest) -> some View {
-        NavigationStack {
-            List {
-                Section("Downloaded") {
-                    LabeledContent(manifest.name,
-                                   value: ByteCountFormatter.string(fromByteCount: manifest.files.reduce(0) { $0 + $1.bytes }, countStyle: .file))
-                    Text("Includes hiking trails, place search, and routes.")
-                        .foregroundStyle(.secondary)
-                }
+    private func reportSharingPill(mapAvailable: Bool) -> some View {
+        HStack(spacing: 0) {
+            Button(action: openReports) {
+                pillLabel("Reports", icon: "text.bubble")
             }
-            .navigationTitle("Offline maps")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) { Button("Done") { showingOfflineMaps = false } }
+            Rectangle()
+                .fill(.secondary.opacity(0.28))
+                .frame(width: 1, height: 20)
+                .accessibilityHidden(true)
+            Button {
+                if mapAvailable { showingNearby = true } else { needsMapForNearby = true }
+            } label: {
+                pillLabel(nearby.state == .running ? "Sharing" : "Nearby",
+                          icon: "antenna.radiowaves.left.and.right")
             }
+            .accessibilityHint("Opens nearby report sharing")
         }
+        .buttonStyle(.plain)
+        .foregroundStyle(.primary)
+        .exploreGlass(in: Capsule())
     }
 
-    @ViewBuilder
-    private func fieldActions(_ resources: ExploreMapResources) -> some View {
-        Button {
-            showingRoutes = true
-        } label: {
-            Label("Route", systemImage: "point.topleft.down.to.point.bottomright.curvepath")
-                .fixedSize(horizontal: true, vertical: false)
-                .frame(minHeight: 44)
-                .padding(.horizontal, 12)
-                .exploreGlass(in: Capsule())
-        }
-        .buttonStyle(.plain)
-        .disabled(route.navigating)
-        Button {
-            reportNotice = nil
-            reportDestination = .list
-            Task { await reports.page(in: resources.region.manifest) }
-        } label: {
-            Label("Reports", systemImage: "text.bubble")
-                .fixedSize(horizontal: true, vertical: false)
-                .frame(minHeight: 44)
-                .padding(.horizontal, 12)
-                .exploreGlass(in: Capsule())
-        }
-        .buttonStyle(.plain)
-        Button { showingNearby = true } label: {
-            Label(nearby.state == .running ? "Sharing" : "Nearby", systemImage: "antenna.radiowaves.left.and.right")
-                .fixedSize(horizontal: true, vertical: false)
-                .frame(minHeight: 44)
-                .padding(.horizontal, 12)
-                .exploreGlass(in: Capsule())
-        }
-        .buttonStyle(.plain)
-        .accessibilityHint("Opens nearby report sharing")
+    private func pillLabel(_ title: String, icon: String) -> some View {
+        Label(title, systemImage: icon)
+            .font(.subheadline.weight(.semibold))
+            .frame(minHeight: 44)
+            .padding(.horizontal, 12)
+            .contentShape(Rectangle())
+    }
+
+    private var hikeInstruction: String {
+        if location.issue == .denied { return "Location access is off" }
+        if location.recentFix == nil { return "Waiting for your location" }
+        return route.turnInstruction ?? "Follow the trail shown on the map"
     }
 
     private var routeCard: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(route.destination).font(.headline)
             if route.navigating {
-                Text(location.issue == .denied
-                    ? "Location access is off. The route is still visible on the map."
-                    : location.recentFix == nil ? "Waiting for your location"
-                    : route.turnInstruction ?? "Follow the trail shown on the map")
-                    .font(.subheadline)
                 ViewThatFits {
                     HStack(spacing: 12) { hikeActions }
                     VStack(alignment: .leading) { hikeActions }
@@ -626,43 +686,72 @@ struct ExploreView: View {
         location.follow(false)
     }
 
-    private func messagePage(title: String, detail: String, action: String, perform: @escaping () -> Void) -> some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                Text(title)
-                    .font(.system(.largeTitle, design: .serif).weight(.semibold))
-                    .accessibilityAddTraits(.isHeader)
-                Text(detail)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                Button(action: perform) {
-                    Text(action)
-                        .fontWeight(.semibold)
-                        .frame(minHeight: 36)
-                }
-                .buttonStyle(.borderedProminent)
-                .tint(Color(red: 0.12, green: 0.32, blue: 0.65))
+    private func missingMapPage(title: String, detail: String) -> some View {
+        VStack(spacing: 0) {
+            HStack {
+                Spacer()
+                #if TRAILMESH_DEVELOPMENT
+                developerMenu
+                #endif
+                mapTool("Settings", icon: "gearshape") { showingSettings = true }
+                    .exploreGlass(in: Circle())
             }
-            .frame(maxWidth: 420, alignment: .leading)
-            .frame(maxWidth: .infinity)
-            .padding(.horizontal, 24)
-            .padding(.vertical, 40)
+            .padding(.horizontal, 20)
+            GeometryReader { geometry in
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 12) {
+                        Text(title)
+                            .font(.largeTitle.bold())
+                            .accessibilityAddTraits(.isHeader)
+                        Text(detail)
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Button {
+                            showingOfflineMaps = true
+                        } label: {
+                            Label("Browse offline maps", systemImage: "map")
+                                .frame(minHeight: 44)
+                        }
+                        .buttonStyle(.borderedProminent)
+                    }
+                    .frame(maxWidth: 400, alignment: .leading)
+                    .padding(24)
+                    .frame(maxWidth: .infinity, minHeight: geometry.size.height)
+                }
+            }
+            reportSharingPill(mapAvailable: false)
+                .padding(.vertical, 12)
+        }
+        .background(AtlasStyle.surface.ignoresSafeArea())
+    }
+}
+
+private struct ExploreGlass<S: Shape>: ViewModifier {
+    @AppStorage(AtlasAppearance.preferenceKey) private var appearance = AtlasAppearance.system
+    let shape: S
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if appearance == .outdoor {
+            content.background(.background, in: shape)
+                .overlay { shape.stroke(.primary, lineWidth: 2).allowsHitTesting(false) }
+        } else {
+            #if compiler(>=6.2)
+            if #available(iOS 26.0, *) {
+                content.glassEffect(.regular.interactive(), in: shape)
+            } else {
+                content.background(.regularMaterial, in: shape)
+            }
+            #else
+            content.background(.regularMaterial, in: shape)
+            #endif
         }
     }
 }
 
 private extension View {
-    @ViewBuilder
     func exploreGlass<S: Shape>(in shape: S) -> some View {
-        #if compiler(>=6.2)
-        if #available(iOS 26.0, *) {
-            glassEffect(.regular.interactive(), in: shape)
-        } else {
-            background(.regularMaterial, in: shape)
-        }
-        #else
-        background(.regularMaterial, in: shape)
-        #endif
+        modifier(ExploreGlass(shape: shape))
     }
 }
 
@@ -683,7 +772,7 @@ struct ExplorePlaceSearch: View {
                     ProgressView("Searching…")
                 } else if searchTerm.isEmpty || results.isEmpty {
                     ContentUnavailableView(
-                        searchTerm.isEmpty ? "Find a place in Rila" : "No matching places",
+                        searchTerm.isEmpty ? "Find a place" : "No matching places",
                         systemImage: "magnifyingglass",
                         description: Text(searchTerm.isEmpty ? "Try a hut, summit, or trailhead." : "Try another name.")
                     )
@@ -707,7 +796,7 @@ struct ExplorePlaceSearch: View {
             }
             .navigationTitle("Find a place")
             .navigationBarTitleDisplayMode(.inline)
-            .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search Rila")
+            .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search huts and summits")
             .task(id: searchTerm) {
                 let term = searchTerm
                 guard !term.isEmpty else {
@@ -763,8 +852,11 @@ private struct InteractiveRilaMap: UIViewRepresentable {
     let routeID: UUID?
     let currentPosition: MapPoint?
     let reports: [StoredReport]
+    let selectedReportID: String?
     let pickingReportLocation: Bool
     let pickCenterRequest: UUID?
+    let selectedPlace: Place?
+    let onPlaceVisibility: (String?) -> Void
     let onReport: (StoredReport) -> Void
     let onPickReportLocation: (MapPoint) -> Void
     let onLoaded: () -> Void
@@ -800,7 +892,13 @@ private struct InteractiveRilaMap: UIViewRepresentable {
         context.coordinator.updateRoute(route, id: routeID, on: map)
         context.coordinator.updatePosition(currentPosition, on: map)
         context.coordinator.updateReports(reports, on: map)
+        if selectedReportID == nil {
+            context.coordinator.clearReportSelection(on: map)
+        }
         context.coordinator.onReport = onReport
+        context.coordinator.onPlaceVisibility = onPlaceVisibility
+        context.coordinator.selectedPlace = selectedPlace
+        context.coordinator.updatePlaceVisibility(on: map)
         context.coordinator.onPickReportLocation = onPickReportLocation
         context.coordinator.locationPicker?.isEnabled = pickingReportLocation
         if pickingReportLocation, let request = pickCenterRequest,
@@ -868,8 +966,12 @@ private struct InteractiveRilaMap: UIViewRepresentable {
         private var locationMarker: MLNPointAnnotation?
         private var reportMarkers: [String: MLNPointAnnotation] = [:]
         private var visibleReports: [ObjectIdentifier: StoredReport] = [:]
+        private weak var selectedReportMarker: MLNPointAnnotation?
         weak var locationPicker: UITapGestureRecognizer?
         var onReport: ((StoredReport) -> Void)?
+        var selectedPlace: Place?
+        var onPlaceVisibility: ((String?) -> Void)?
+        private var lastVisiblePlaceID: String?
         var onPickReportLocation: ((MapPoint) -> Void)?
 
         init(resources: ExploreMapResources, onLoaded: @escaping () -> Void, onFailure: @escaping () -> Void) {
@@ -930,12 +1032,36 @@ private struct InteractiveRilaMap: UIViewRepresentable {
             guard let point = annotation as? MLNPointAnnotation,
                   locationPicker?.isEnabled == false,
                   let report = visibleReports[ObjectIdentifier(point)], ExploreReports.current(report) else { return }
-            mapView.deselectAnnotation(annotation, animated: false)
+            selectedReportMarker = point
             DispatchQueue.main.async { [weak self] in self?.onReport?(report) }
         }
 
+        func clearReportSelection(on map: MLNMapView) {
+            guard let selectedReportMarker else { return }
+            map.deselectAnnotation(selectedReportMarker, animated: false)
+            self.selectedReportMarker = nil
+        }
+
+        func mapView(_ mapView: MLNMapView, regionDidChangeAnimated animated: Bool) {
+            updatePlaceVisibility(on: mapView)
+        }
+
+        func updatePlaceVisibility(on map: MLNMapView) {
+            let visibleID = selectedPlace.flatMap { place -> String? in
+                let coordinate = MapPoint(latE7: place.latE7, lonE7: place.lonE7).coordinate
+                let point = map.convert(coordinate, toPointTo: map)
+                return map.bounds.contains(point) ? place.id : nil
+            }
+            guard visibleID != lastVisiblePlaceID else { return }
+            lastVisiblePlaceID = visibleID
+            DispatchQueue.main.async { [weak self] in
+                guard let self, self.lastVisiblePlaceID == visibleID else { return }
+                self.onPlaceVisibility?(visibleID)
+            }
+        }
+
         func mapView(_ mapView: MLNMapView, strokeColorForShapeAnnotation annotation: MLNShape) -> UIColor {
-            UIColor.systemBlue
+            UIColor(red: 0, green: 107 / 255, blue: 133 / 255, alpha: 1)
         }
 
         func mapView(_ mapView: MLNMapView, lineWidthForPolylineAnnotation annotation: MLNPolyline) -> CGFloat {
@@ -951,7 +1077,8 @@ private struct InteractiveRilaMap: UIViewRepresentable {
             let image = UIGraphicsImageRenderer(size: CGSize(width: 24, height: 24)).image { context in
                 context.cgContext.setFillColor(UIColor.white.cgColor)
                 context.cgContext.fillEllipse(in: CGRect(x: 1, y: 1, width: 22, height: 22))
-                context.cgContext.setFillColor((isLocation ? UIColor.systemBlue : UIColor.systemOrange).cgColor)
+                let reportColor = UIColor(red: 136 / 255, green: 72 / 255, blue: 42 / 255, alpha: 1)
+                context.cgContext.setFillColor((isLocation ? UIColor.systemBlue : reportColor).cgColor)
                 context.cgContext.fillEllipse(in: CGRect(x: 4, y: 4, width: 16, height: 16))
                 if !isLocation {
                     context.cgContext.setFillColor(UIColor.white.cgColor)
