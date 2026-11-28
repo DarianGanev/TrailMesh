@@ -19,8 +19,9 @@
         android:allowBackup="false"
         android:fullBackupContent="false"
         android:dataExtractionRules="@xml/data_extraction_rules"
+        android:icon="@mipmap/ic_trailmesh"
         android:label="TrailMesh"
-        android:theme="@android:style/Theme.Material.Light.NoActionBar">
+        android:theme="@style/TrailMesh">
         <service android:name=".session.FieldReportSessionService" android:exported="false" android:foregroundServiceType="connectedDevice" />
         <activity android:name=".MainActivity" android:exported="true">
             <intent-filter>
