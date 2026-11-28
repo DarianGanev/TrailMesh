@@ -28,9 +28,11 @@ final class ExploreLocation: NSObject, @preconcurrency CLLocationManagerDelegate
     @ObservationIgnored private var deadline: Task<Void, Never>?
     private(set) var fix: CLLocation?
     private(set) var issue: Issue?
+    private(set) var authorization: CLAuthorizationStatus = .notDetermined
 
     override init() {
         super.init()
+        authorization = manager.authorizationStatus
         manager.delegate = self
         manager.desiredAccuracy = kCLLocationAccuracyBest
         manager.activityType = .fitness
@@ -103,6 +105,7 @@ final class ExploreLocation: NSObject, @preconcurrency CLLocationManagerDelegate
     }
 
     func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
+        authorization = manager.authorizationStatus
         updateRequest()
     }
 
@@ -238,16 +241,18 @@ struct ExploreRoutePlanner: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section("Route") {
-                    Button { selecting = .start } label: {
-                        LabeledContent("From", value: start?.name ?? "Current location")
+                Section {
+                    endpointButton("Start", place: start?.name ?? "Current location", icon: "location") {
+                        selecting = .start
+                    }
+                    endpointButton("Destination", place: destination?.name ?? "Choose a place", icon: "mountain.2") {
+                        selecting = .destination
                     }
                     if start != nil {
                         Button("Use current location") { start = nil; route.clear(); location.requestFix(for: .planner) }
                     }
-                    Button { selecting = .destination } label: {
-                        LabeledContent("To", value: destination?.name ?? "Choose a place")
-                    }
+                }
+                Section {
                     Picker("Maximum trail grade", selection: Binding(
                         get: { route.maximumTrailGrade },
                         set: { route.setMaximumTrailGrade($0) }
@@ -278,13 +283,13 @@ struct ExploreRoutePlanner: View {
                 Section {
                     if route.loading { ProgressView("Finding a trail…") }
                     else {
-                        Button("Find route", action: calculate)
+                        Button("Find a trail route", action: calculate)
                             .disabled(destination == nil || (start == nil && location.recentFix == nil))
                     }
                     if let error = route.error { Text(error).foregroundStyle(.secondary) }
                 }
             }
-            .navigationTitle("Plan a route")
+            .navigationTitle("Plan a hike")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() } }
@@ -305,6 +310,30 @@ struct ExploreRoutePlanner: View {
                 location.cancelFix(for: .planner)
             }
         }
+    }
+
+    private func endpointButton(_ title: String, place: String, icon: String,
+                                select: @escaping () -> Void) -> some View {
+        Button(action: select) {
+            HStack(spacing: 12) {
+                Image(systemName: icon)
+                    .foregroundStyle(AtlasStyle.accent)
+                    .frame(width: 24)
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(title)
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                    Text(place)
+                        .font(.headline)
+                        .foregroundStyle(.primary)
+                }
+                Spacer(minLength: 0)
+            }
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
     }
 
     private func calculate() {

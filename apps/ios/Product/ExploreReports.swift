@@ -64,6 +64,7 @@ final class ExploreReports {
     private(set) var appendFailed = false
     private var cursor: ReportPageCursor?
     private var requestID: UUID?
+    private var pageRegion: String?
 
     func mapReports(in manifest: RegionManifest, at date: Date) -> [StoredReport] {
         guard markerRegion == manifest.key else { return [] }
@@ -100,8 +101,14 @@ final class ExploreReports {
         return ReportBounds(south: bounds[1], north: bounds[3], west: bounds[0], east: bounds[2])
     }
 
-    func page(in manifest: RegionManifest, more: Bool = false) async {
-        if more, loading || !hasMore { return }
+    func page(in manifest: RegionManifest?, more: Bool = false) async {
+        if more, loading || !hasMore || pageRegion != manifest?.key { return }
+        if pageRegion != manifest?.key {
+            pageRegion = manifest?.key
+            entries = []
+            cursor = nil
+            hasMore = false
+        }
         let id = UUID()
         requestID = id
         loading = true
@@ -110,7 +117,10 @@ final class ExploreReports {
         defer { if requestID == id { loading = false } }
         do {
             let repository = try await ProductReportStorage.shared.repository()
-            let queryBounds = Self.reportBounds(in: manifest)
+            // With no downloaded map, show all verified history kept on this phone.
+            let queryBounds = manifest.map { Self.reportBounds(in: $0) } ?? ReportBounds(
+                south: -900_000_000, north: 900_000_000, west: -1_800_000_000, east: 1_800_000_000
+            )
             var next = more ? cursor : nil
             var batch: [StoredReport] = []
             var remaining = false
@@ -287,6 +297,19 @@ enum ReportCategory: String, CaseIterable, Identifiable {
         }
     }
 
+    var icon: String {
+        switch self {
+        case .water: "drop"
+        case .obstruction: "exclamationmark.octagon"
+        case .trail: "point.topleft.down.to.point.bottomright.curvepath"
+        case .weather: "cloud"
+        case .campsite: "tent"
+        case .hut: "house"
+        case .crowding: "person.2"
+        case .note: "text.bubble"
+        }
+    }
+
     static func title(for report: StoredReport) -> String {
         ReportCategory(rawValue: report.category)?.title ?? "Trail report"
     }
@@ -294,9 +317,9 @@ enum ReportCategory: String, CaseIterable, Identifiable {
 
 struct ExploreReportsList: View {
     let entries: ExploreReports
-    let manifest: RegionManifest
-    let compose: () -> Void
-    let onMap: (StoredReport) -> Void
+    let manifest: RegionManifest?
+    let compose: (() -> Void)?
+    let onMap: ((StoredReport) -> Void)?
     let refreshMarkers: () -> Void
 
     @Environment(\.dismiss) private var dismiss
@@ -322,21 +345,17 @@ struct ExploreReportsList: View {
                              : (expired ? "No expired reports in this view." : "No recent reports in this view."))
                             .foregroundStyle(.secondary)
                     }
-                    ForEach(matching, id: \.bundleID) { report in
-                        NavigationLink {
-                            ExploreReportDetails(report: report, onMap: { onMap(report) })
-                        } label: {
-                            HStack(alignment: .top) {
-                                VStack(alignment: .leading, spacing: 4) {
-                                    Text(ReportCategory.title(for: report)).foregroundStyle(.primary)
-                                    Text(report.status.capitalized).foregroundStyle(.secondary)
-                                }
-                                Spacer()
-                                Text(ExploreReportDetails.date(report.observedAt), style: .relative)
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
+                    if manifest != nil {
+                        ForEach(matching, id: \.bundleID, content: reportRow)
+                    } else {
+                        let months = Dictionary(grouping: matching) { report in
+                            let observed = ExploreReportDetails.date(report.observedAt)
+                            return Calendar.current.dateInterval(of: .month, for: observed)?.start ?? observed
+                        }
+                        ForEach(months.keys.sorted(by: >), id: \.self) { month in
+                            Section(month.formatted(.dateTime.month(.wide).year())) {
+                                ForEach(months[month] ?? [], id: \.bundleID, content: reportRow)
                             }
-                            .frame(minHeight: 44)
                         }
                     }
                     if entries.loading { ProgressView("Loading reports…") }
@@ -350,15 +369,42 @@ struct ExploreReportsList: View {
                 }
                 .refreshable { await entries.page(in: manifest) }
             }
-            .navigationTitle("Trail reports")
+            .task(id: manifest?.key) { await entries.page(in: manifest) }
+            .navigationTitle(manifest == nil ? "Saved reports" : "Trail reports")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() } }
-                ToolbarItem(placement: .primaryAction) { Button("New report", action: compose) }
+                if let compose {
+                    ToolbarItem(placement: .primaryAction) {
+                        Button(action: compose) { Label("New report", systemImage: "square.and.pencil") }
+                    }
+                }
             }
         }
     }
 
+    private func reportRow(_ report: StoredReport) -> some View {
+        NavigationLink {
+            let showOnMap = onMap.map { action in { action(report) } }
+            ExploreReportDetails(report: report, onMap: showOnMap)
+        } label: {
+            HStack(alignment: .top, spacing: 12) {
+                Image(systemName: ReportCategory(rawValue: report.category)?.icon ?? "text.bubble")
+                    .foregroundStyle(.secondary)
+                    .frame(width: 24)
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(ReportCategory.title(for: report)).font(.headline)
+                    Text(report.status.capitalized).foregroundStyle(.secondary)
+                }
+                Spacer()
+                Text(ExploreReportDetails.date(report.observedAt), style: .relative)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            .frame(minHeight: 44)
+        }
+    }
 }
 
 private struct ExploreReportStorageActions: View {
