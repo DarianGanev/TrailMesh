@@ -60,7 +60,7 @@ internal class FieldRoutes(
         else updateGuidance("Route ready. Open the hike to start guidance.")
     }
 
-    fun open() {
+    fun open(initialDestination: MountainPlace? = null) {
         if (computing) {
             AlertDialog.Builder(activity).setMessage("Finding a hiking route...").setPositiveButton("Close", null).show()
             return
@@ -76,6 +76,7 @@ internal class FieldRoutes(
             controls.show()
             return
         }
+        if (session.destination == null) session.destination = initialDestination
         val sheet = atlas.sheet(if (session.route == null) "Plan a hike" else "Review your hike")
         sheet.choice("Start", session.origin?.name ?: "Choose a start", R.drawable.ic_atlas_locate) {
             sheet.dialog.dismiss()

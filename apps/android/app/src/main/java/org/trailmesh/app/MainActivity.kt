@@ -633,7 +633,10 @@ class MainActivity : Activity() {
         val reports = button("Reports") { fieldReports.show(reportBounds(state)) }.apply {
             withControlIcon(R.drawable.ic_atlas_reports)
         }
-        val routes = button("Plan a hike", primary = true) { fieldRoutes?.open() }.apply {
+        val routes = button("Plan a hike", primary = true) {
+            val visibleBounds = nativeMap?.projection?.visibleRegion?.latLngBounds
+            fieldRoutes?.open(selectedPlace?.takeIf { visibleBounds?.contains(it.point.latLng()) == true })
+        }.apply {
             withControlIcon(R.drawable.ic_atlas_route, Color.WHITE)
         }.also { hikeButton = it }
         val bottom = column().apply {
@@ -772,9 +775,15 @@ class MainActivity : Activity() {
         sheet.note("Downloaded and verified. $size MB on this device.")
         sheet.row("Show on map") {
             sheet.dialog.dismiss()
+            val installed = region.state.value as? ExploreRegionState.Ready ?: return@row
             selectedPlace = null
-            renderMapHeading()
-            nativeMap?.moveCamera(CameraUpdateFactory.newLatLngBounds(bounds(state), dp(20)))
+            val map = nativeMap
+            if (map == null) {
+                if (mapView == null) render(installed)
+            } else {
+                renderMapHeading()
+                map.moveCamera(CameraUpdateFactory.newLatLngBounds(bounds(installed), dp(20)))
+            }
         }
         sheet.row("Remove download") {
             sheet.dialog.dismiss()
