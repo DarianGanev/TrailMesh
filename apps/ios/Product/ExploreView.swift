@@ -20,6 +20,7 @@ struct ExploreView: View {
     @State private var route = ExploreRoute()
     @State private var location = ExploreLocation()
     @State private var showingRoutes = false
+    @State private var plannerDestination: Place?
     @State private var followsHikePosition = true
     @State private var locating = false
     @State private var locationNotice: String?
@@ -57,6 +58,7 @@ struct ExploreView: View {
     @State private var showingSearch = false
     @State private var selectedPlace: Place?
     @State private var visiblePlaceID: String?
+    @State private var mapViewport = ExploreMapViewport()
     @State private var cameraRequest: ExploreCameraRequest?
     @State private var loadedStyleURL: URL?
     #if TRAILMESH_DEVELOPMENT
@@ -299,7 +301,7 @@ struct ExploreView: View {
             && scenePhase == .active && creditedStyleURL != resources.styleURL
         return ZStack {
             InteractiveRilaMap(
-                resources: resources, cameraRequest: cameraRequest,
+                resources: resources, viewport: mapViewport, cameraRequest: cameraRequest,
                 route: route.result, routeID: route.geometryID,
                 currentPosition: location.recentFix.flatMap { MapPoint(coordinate: $0.coordinate) },
                 reports: reports.mapReports(in: resources.region.manifest, at: reportClock),
@@ -389,6 +391,7 @@ struct ExploreView: View {
                 if !pickingMapPoint {
                     if route.result == nil {
                         Button {
+                            plannerDestination = selectedPlace.flatMap { mapViewport.contains($0) ? $0 : nil }
                             showingRoutes = true
                         } label: {
                             Label("Plan a hike", systemImage: "point.topleft.down.to.point.bottomright.curvepath")
@@ -468,7 +471,7 @@ struct ExploreView: View {
             showLocationIssue(issue)
         }
         .sheet(isPresented: $showingRoutes) {
-            ExploreRoutePlanner(index: resources.places, initialDestination: visiblePlaceID == selectedPlace?.id ? selectedPlace : nil, region: resources.region,
+            ExploreRoutePlanner(index: resources.places, initialDestination: plannerDestination, region: resources.region,
                                 route: route, location: location) {
                 if let result = route.result {
                     cameraRequest = ExploreCameraRequest(command: .route(result.points))
@@ -845,8 +848,20 @@ private struct ExploreCameraRequest {
     let command: ExploreCameraCommand
 }
 
+@MainActor
+private final class ExploreMapViewport {
+    weak var map: MLNMapView?
+
+    func contains(_ place: Place) -> Bool {
+        guard let map else { return false }
+        let coordinate = MapPoint(latE7: place.latE7, lonE7: place.lonE7).coordinate
+        return map.bounds.contains(map.convert(coordinate, toPointTo: map))
+    }
+}
+
 private struct InteractiveRilaMap: UIViewRepresentable {
     let resources: ExploreMapResources
+    let viewport: ExploreMapViewport
     let cameraRequest: ExploreCameraRequest?
     let route: HikingRoute?
     let routeID: UUID?
@@ -869,6 +884,7 @@ private struct InteractiveRilaMap: UIViewRepresentable {
     func makeUIView(context: Context) -> MLNMapView {
         OfflineHTTPBlocker.configureRenderer()
         let map = MLNMapView(frame: .zero, styleURL: resources.styleURL)
+        viewport.map = map
         map.delegate = context.coordinator
         map.minimumZoomLevel = 8
         map.maximumZoomLevel = Double(resources.region.manifest.maxZoom) + 2
