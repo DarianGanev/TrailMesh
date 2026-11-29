@@ -11,7 +11,10 @@ final class AtlasUITests: XCTestCase {
         XCTAssertTrue(plan.waitForExistence(timeout: 20))
         let enabled = XCTNSPredicateExpectation(predicate: NSPredicate(format: "enabled == true"), object: plan)
         XCTAssertEqual(XCTWaiter.wait(for: [enabled], timeout: 20), .completed)
-        XCTAssertGreaterThan(search.frame.minY, app.frame.midY, "Map tools belong above the bottom actions")
+        let settings = app.buttons["Settings"]
+        XCTAssertGreaterThan(search.frame.minY, app.frame.midY, "Map tools belong in the lower half")
+        XCTAssertLessThanOrEqual(settings.frame.maxY, min(plan.frame.minY, reports.frame.minY),
+                                 "The entire tool rail belongs above the bottom actions")
         XCTAssertEqual(plan.frame.midY, reports.frame.midY, accuracy: 8, "Map actions share one row at default text size")
         capture("atlas-explore")
 
@@ -42,7 +45,7 @@ final class AtlasUITests: XCTestCase {
         capture("atlas-offline-maps")
         try closeSheet(app)
 
-        app.buttons["Settings"].tap()
+        settings.tap()
         let storage = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Offline maps and storage")).firstMatch
         XCTAssertTrue(storage.waitForExistence(timeout: 8))
         capture("atlas-settings")

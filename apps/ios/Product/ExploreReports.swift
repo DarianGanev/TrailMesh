@@ -326,26 +326,29 @@ struct ExploreReportsList: View {
     @State private var selectedReport: StoredReport?
 
     var body: some View {
-        Group {
+        ZStack {
+            AtlasSheet(title: manifest == nil ? "Saved reports" : "Trail reports") {
+                TimelineView(.periodic(from: .now, by: 30)) { context in
+                    reportList(at: context.date)
+                }
+            } footer: {
+                if let compose {
+                    AtlasFooter {
+                        Button("Leave a report", action: compose).buttonStyle(AtlasActionStyle())
+                    }
+                }
+            }
+            .refreshable { await entries.page(in: manifest) }
+            .opacity(selectedReport == nil ? 1 : 0)
+            .allowsHitTesting(selectedReport == nil)
+            .accessibilityHidden(selectedReport != nil)
+
             if let selectedReport {
                 ExploreReportDetails(report: selectedReport,
                                      onMap: onMap.map { action in { action(selectedReport) } },
                                      back: { self.selectedReport = nil })
-            } else {
-                AtlasSheet(title: manifest == nil ? "Saved reports" : "Trail reports") {
-                    TimelineView(.periodic(from: .now, by: 30)) { context in
-                        reportList(at: context.date)
-                    }
-                } footer: {
-                    if let compose {
-                        AtlasFooter {
-                            Button("Leave a report", action: compose).buttonStyle(AtlasActionStyle())
-                        }
-                    }
-                }
             }
         }
-        .refreshable { await entries.page(in: manifest) }
         .task(id: manifest?.key) { await entries.page(in: manifest) }
     }
 

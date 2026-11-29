@@ -20,9 +20,10 @@ final class ExploreMapResources: Sendable {
     let region: InstalledRegion
     let styleURL: URL
     let places: PlaceIndex
+    private let store: RegionStore
     private let lease: PackLease
 
-    init(region: InstalledRegion, lease: PackLease) throws {
+    init(region: InstalledRegion, store: RegionStore, lease: PackLease) throws {
         let style = try LocalStyle.resolve(
             Data(contentsOf: region.root.appendingPathComponent("style.json")),
             root: region.root,
@@ -32,7 +33,12 @@ final class ExploreMapResources: Sendable {
         styleURL = URL.temporaryDirectory.appendingPathComponent("trailmesh-explore-\(UUID().uuidString).json")
         try Self.exploreStyle(style).write(to: styleURL, options: .atomic)
         self.region = region
+        self.store = store
         self.lease = lease
+    }
+
+    func routingLease() async throws -> PackLease {
+        try await store.lease(region)
     }
 
     // Presentation changes are applied only after resolving the verified local sources.
@@ -249,8 +255,8 @@ final class ExploreModel {
     private func prepareMap(_ region: InstalledRegion) async {
         do {
             let lease = try await store.lease(region)
-            let resources = try await Task.detached(priority: .userInitiated) {
-                try ExploreMapResources(region: region, lease: lease)
+            let resources = try await Task.detached(priority: .userInitiated) { [store] in
+                try ExploreMapResources(region: region, store: store, lease: lease)
             }.value
             state = .ready(resources)
         } catch {

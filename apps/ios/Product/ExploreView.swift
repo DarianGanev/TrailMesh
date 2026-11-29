@@ -44,6 +44,7 @@ struct ExploreView: View {
     @State private var reportClock = Date.now
     @State private var showingOfflineMaps = false
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.dynamicTypeSize) private var typeSize
     @AppStorage(AtlasAppearance.preferenceKey) private var appearance = AtlasAppearance.system
     @AppStorage("trailmesh.completedWelcome") private var completedWelcome = false
     @State private var showingWelcome = false
@@ -494,8 +495,7 @@ struct ExploreView: View {
             showLocationIssue(issue)
         }
         .sheet(isPresented: $showingRoutes) {
-            ExploreRoutePlanner(index: resources.places, initialDestination: plannerDestination, region: resources.region,
-                                route: route, location: location) {
+            ExploreRoutePlanner(resources: resources, initialDestination: plannerDestination, route: route, location: location) {
                 if let result = route.result {
                     cameraRequest = ExploreCameraRequest(command: .route(result.points))
                 }
@@ -541,7 +541,7 @@ struct ExploreView: View {
             Label("Plan a hike", systemImage: "point.topleft.down.to.point.bottomright.curvepath")
         }
         .buttonStyle(AtlasActionStyle(expanded: false))
-        .fixedSize(horizontal: true, vertical: false)
+        .fixedSize(horizontal: !typeSize.isAccessibilitySize, vertical: false)
     }
 
     private func mapTools(mapLoaded: Bool) -> some View {
@@ -609,26 +609,35 @@ struct ExploreView: View {
     }
 
     private func reportSharingPill(mapAvailable: Bool) -> some View {
-        HStack(spacing: 0) {
-            Button(action: openReports) {
-                pillLabel("Reports", icon: "text.bubble")
+        let reportsButton = Button(action: openReports) {
+            pillLabel("Reports", icon: "text.bubble")
+        }
+        let nearbyButton = Button {
+            if mapAvailable { showingNearby = true } else { needsMapForNearby = true }
+        } label: {
+            pillLabel(nearby.state == .running ? "Sharing" : "Nearby",
+                      icon: "antenna.radiowaves.left.and.right")
+        }
+        .accessibilityHint("Opens nearby report sharing")
+        return Group {
+            if typeSize.isAccessibilitySize {
+                VStack(alignment: .leading, spacing: 0) {
+                    reportsButton
+                    AtlasDivider().frame(width: 44).padding(.leading, 9)
+                    nearbyButton
+                }
+            } else {
+                HStack(spacing: 0) {
+                    reportsButton
+                    AtlasStyle.rule.frame(width: 1, height: 20).accessibilityHidden(true)
+                    nearbyButton
+                }
+                .fixedSize(horizontal: true, vertical: false)
             }
-            Rectangle()
-                .fill(.secondary.opacity(0.28))
-                .frame(width: 1, height: 20)
-                .accessibilityHidden(true)
-            Button {
-                if mapAvailable { showingNearby = true } else { needsMapForNearby = true }
-            } label: {
-                pillLabel(nearby.state == .running ? "Sharing" : "Nearby",
-                          icon: "antenna.radiowaves.left.and.right")
-            }
-            .accessibilityHint("Opens nearby report sharing")
         }
         .buttonStyle(.plain)
         .foregroundStyle(AtlasStyle.ink)
-        .exploreGlass(in: Capsule())
-        .fixedSize(horizontal: true, vertical: false)
+        .exploreGlass(in: RoundedRectangle(cornerRadius: 22))
     }
 
     private func pillLabel(_ title: String, icon: String) -> some View {

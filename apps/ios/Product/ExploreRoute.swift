@@ -148,7 +148,7 @@ final class ExploreRoute {
         clear()
     }
 
-    func calculate(region: InstalledRegion, from: MapPoint, to: MapPoint, destination: String) async {
+    func calculate(resources: ExploreMapResources, from: MapPoint, to: MapPoint, destination: String) async {
         let id = UUID()
         let grade = maximumTrailGrade
         requestID = id
@@ -161,9 +161,9 @@ final class ExploreRoute {
         let router = OfflineHikingRouter()
         do {
             try Task.checkCancellation()
-            let lease = try await RilaRegion.makeStore().lease(region)
+            let lease = try await resources.routingLease()
             guard requestID == id, !Task.isCancelled else { lease.close(); return }
-            try await router.open(region, lease: lease)
+            try await router.open(resources.region, lease: lease)
             guard requestID == id, !Task.isCancelled else { await router.close(); return }
             let route = try await router.route(from: from, to: to, maximumHikingDifficulty: grade)
             await router.close()
@@ -220,9 +220,8 @@ final class ExploreRoute {
 }
 
 struct ExploreRoutePlanner: View {
-    let index: PlaceIndex
+    let resources: ExploreMapResources
     let initialDestination: Place?
-    let region: InstalledRegion
     let route: ExploreRoute
     let location: ExploreLocation
     let showRoute: () -> Void
@@ -292,7 +291,7 @@ struct ExploreRoutePlanner: View {
             }
         }
         .sheet(item: $selecting) { endpoint in
-            ExplorePlaceSearch(index: index) { place in
+            ExplorePlaceSearch(index: resources.places) { place in
                 if endpoint == .start {
                     start = place
                     location.cancelFix(for: .planner)
@@ -338,7 +337,7 @@ struct ExploreRoutePlanner: View {
         else { from = location.recentFix.flatMap { MapPoint(coordinate: $0.coordinate) } }
         guard let from else { location.requestFix(for: .planner); return }
         request = Task {
-            await route.calculate(region: region, from: from,
+            await route.calculate(resources: resources, from: from,
                 to: MapPoint(latE7: destination.latE7, lonE7: destination.lonE7), destination: destination.name)
         }
     }
