@@ -345,7 +345,7 @@ struct ExploreView: View {
         }
         .overlay(alignment: .top) {
             if !pickingMapPoint {
-                mapHeading(resources.region.manifest)
+                mapHeading(resources)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .opacity(mapLoaded ? 1 : 0)
                 .accessibilityHidden(!mapLoaded)
@@ -516,15 +516,17 @@ struct ExploreView: View {
         }
     }
 
-    private func mapHeading(_ manifest: RegionManifest) -> some View {
+    private func mapHeading(_ resources: ExploreMapResources) -> some View {
+        let manifest = resources.region.manifest
         let region = manifest.id == RilaRegion.id ? "Rila National Park" : manifest.name
+        let headingPlace = selectedPlace ?? resources.openingPlace
         return VStack(alignment: .leading, spacing: 3) {
             if route.navigating {
                 Text(route.destination).font(.subheadline.weight(.semibold)).foregroundStyle(AtlasStyle.muted)
                 Text(hikeInstruction).font(.title2.weight(.semibold))
-            } else if let selectedPlace, visiblePlaceID == selectedPlace.id {
+            } else if let headingPlace, visiblePlaceID == headingPlace.id {
                 Text(region).font(.subheadline.weight(.semibold)).foregroundStyle(AtlasStyle.muted)
-                Text(selectedPlace.name).font(.largeTitle.weight(.semibold))
+                Text(selectedPlace?.name ?? RilaRegion.openingSummitName).font(.largeTitle.weight(.semibold))
             } else {
                 Text(region).font(.title.weight(.semibold))
             }
@@ -1091,7 +1093,8 @@ private struct InteractiveRilaMap: UIViewRepresentable {
         }
 
         func updatePlaceVisibility(on map: MLNMapView) {
-            let visibleID = selectedPlace.flatMap { place -> String? in
+            let headingPlace = selectedPlace ?? (map.zoomLevel >= 12 ? resources.openingPlace : nil)
+            let visibleID = headingPlace.flatMap { place -> String? in
                 let coordinate = MapPoint(latE7: place.latE7, lonE7: place.lonE7).coordinate
                 let point = map.convert(coordinate, toPointTo: map)
                 return map.bounds.contains(point) ? place.id : nil
@@ -1143,6 +1146,7 @@ private struct InteractiveRilaMap: UIViewRepresentable {
         }
 
         func mapViewDidFinishLoadingMap(_ mapView: MLNMapView) {
+            updatePlaceVisibility(on: mapView)
             DispatchQueue.main.async { self.onLoaded() }
         }
 

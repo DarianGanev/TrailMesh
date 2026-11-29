@@ -546,10 +546,14 @@ jobs:
         run: |
           simulator='${{ steps.simulator.outputs.id }}'
           video="$RUNNER_TEMP/AtlasScreenshots/cold-start.mp4"
-          xcrun simctl terminate "$simulator" org.trailmesh.ios || true
+          xcrun simctl bootstatus "$simulator" -b
+          if ! xcrun simctl get_app_container "$simulator" org.trailmesh.ios app; then
+            xcrun simctl install "$simulator" "$RUNNER_TEMP/TrailMeshProductTests/Build/Products/Debug-iphonesimulator/TrailMesh.app"
+          fi
+          xcrun simctl terminate "$simulator" org.trailmesh.ios 2>/dev/null || true
           xcrun simctl io "$simulator" recordVideo --codec=h264 "$video" > "$RUNNER_TEMP/atlas-launch-recording.log" 2>&1 &
           recorder=$!
-          trap 'kill -INT "$recorder" 2>/dev/null || true' EXIT
+          trap 'status=$?; kill -INT "$recorder" 2>/dev/null || true; if [ "$status" -ne 0 ]; then cat "$RUNNER_TEMP/atlas-launch-recording.log"; fi' EXIT
           sleep 1
           SIMCTL_CHILD_TRAILMESH_ATLAS_TEST_STORE="$RUNNER_TEMP/AtlasRegionStore" \
           SIMCTL_CHILD_TRAILMESH_ATLAS_TEST_HASH="$(cat "$RUNNER_TEMP/Rila/manifest.sha256")" \
@@ -557,8 +561,8 @@ jobs:
           sleep 4
           kill -INT "$recorder"
           wait "$recorder" || test -s "$video"
-          trap - EXIT
           test -s "$video"
+          trap - EXIT
       - name: Retain offline map screenshots and native test evidence
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
