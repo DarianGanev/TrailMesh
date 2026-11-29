@@ -441,7 +441,7 @@ jobs:
     needs: [change-detection, map-region-build]
     if: needs.change-detection.outputs.ios == 'true'
     runs-on: macos-26
-    timeout-minutes: 35
+    timeout-minutes: 45
     defaults:
       run:
         working-directory: apps/ios
@@ -522,6 +522,25 @@ jobs:
           assert any(b'Reopened existing verified app-private pack' in p.read_bytes() for p in evidence.rglob('*') if p.is_file()), 'Restart test must reuse the saved pack'
           assert any(p.suffix == '.png' for p in evidence.rglob('*')), 'Offline map screenshot is required'
           PY
+      - name: Capture the native iPhone Atlas flows
+        shell: bash
+        run: |
+          set -o pipefail
+          atlas_store="$RUNNER_TEMP/AtlasRegionStore"
+          region_key="$(python3 -c 'import json, sys; m=json.load(open(sys.argv[1])); print(m["id"]+"/"+m["revision"])' "$RUNNER_TEMP/Rila/pack/manifest.json")"
+          mkdir -p "$(dirname "$atlas_store/$region_key")"
+          cp -R "$RUNNER_TEMP/Rila/pack" "$atlas_store/$region_key"
+          export TEST_RUNNER_TRAILMESH_ATLAS_TEST_STORE="$atlas_store"
+          export TEST_RUNNER_TRAILMESH_ATLAS_TEST_HASH="$(cat "$RUNNER_TEMP/Rila/manifest.sha256")"
+          xcodebuild test -project Product/TrailMesh.xcodeproj -scheme TrailMeshVisuals \
+            -destination "platform=iOS Simulator,id=${{ steps.simulator.outputs.id }}" \
+            -derivedDataPath "$RUNNER_TEMP/TrailMeshProductTests" \
+            -resultBundlePath "$RUNNER_TEMP/TrailMeshAtlas.xcresult" \
+            -parallel-testing-enabled NO ARCHS=arm64 CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO \
+            | tee "$RUNNER_TEMP/trailmesh-atlas-ui.log"
+          grep -Eq 'testExploreAndAtlasSheets.*passed' "$RUNNER_TEMP/trailmesh-atlas-ui.log"
+          grep -Eq 'testEmptyMapOffersRegionCatalog.*passed' "$RUNNER_TEMP/trailmesh-atlas-ui.log"
+          xcrun xcresulttool export attachments --path "$RUNNER_TEMP/TrailMeshAtlas.xcresult" --output-path "$RUNNER_TEMP/AtlasScreenshots"
       - name: Retain offline map screenshots and native test evidence
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -531,6 +550,8 @@ jobs:
             ${{ runner.temp }}/TrailMeshMapTests.xcresult
             ${{ runner.temp }}/TrailMeshMapRestart.xcresult
             ${{ runner.temp }}/MapScreenshots/
+            ${{ runner.temp }}/AtlasScreenshots/
+            ${{ runner.temp }}/TrailMeshAtlas.xcresult
             apps/ios/Product/TrailMesh.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved
           if-no-files-found: error
           retention-days: 7

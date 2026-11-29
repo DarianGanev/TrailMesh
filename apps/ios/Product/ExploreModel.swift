@@ -92,6 +92,13 @@ final class ExploreModel {
     private let manifestHash: String
     private(set) var state: State = .checking
     private(set) var storageNotice: String?
+    var hasDownloadedMap: Bool {
+        switch state {
+        case .ready, .mapFailed: true
+        default: false
+        }
+    }
+
     var attribution: String {
         if case .ready(let resources) = state { return resources.region.manifest.attribution }
         return RilaRegion.attribution
@@ -99,6 +106,18 @@ final class ExploreModel {
     @ObservationIgnored private var opening = false
     @ObservationIgnored private var operation: Task<Void, Never>?
     @ObservationIgnored private var cancellation: InstallCancellation?
+
+    static func forLaunch() -> ExploreModel {
+        #if targetEnvironment(simulator) && TRAILMESH_DEVELOPMENT
+        let environment = ProcessInfo.processInfo.environment
+        if let root = environment["TRAILMESH_ATLAS_TEST_STORE"], root.hasPrefix("/"),
+           let hash = environment["TRAILMESH_ATLAS_TEST_HASH"],
+           hash.range(of: "^[a-f0-9]{64}$", options: .regularExpression) != nil {
+            return ExploreModel(store: RegionStore(root: URL(fileURLWithPath: root)), manifestHash: hash)
+        }
+        #endif
+        return ExploreModel()
+    }
 
     init(store: RegionStore = RilaRegion.makeStore(), manifestHash: String = RilaRegion.manifestHash) {
         self.store = store

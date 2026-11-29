@@ -239,76 +239,73 @@ struct ExploreRoutePlanner: View {
     }
 
     var body: some View {
-        NavigationStack {
-            Form {
-                Section {
-                    endpointButton("Start", place: start?.name ?? "Current location", icon: "location") {
-                        selecting = .start
-                    }
-                    endpointButton("Destination", place: destination?.name ?? "Choose a place", icon: "mountain.2") {
-                        selecting = .destination
-                    }
-                    if start != nil {
-                        Button("Use current location") { start = nil; route.clear(); location.requestFix(for: .planner) }
-                    }
+        AtlasSheet(title: "Plan a hike") {
+            VStack(spacing: 0) {
+                endpointButton("Start", place: start?.name ?? "Current location", icon: "location") {
+                    selecting = .start
                 }
-                Section {
-                    Picker("Maximum trail grade", selection: Binding(
-                        get: { route.maximumTrailGrade },
-                        set: { route.setMaximumTrailGrade($0) }
-                    )) {
-                        ForEach(0...6, id: \.self) { grade in
-                            Text("Grade \(grade)").tag(grade)
-                        }
-                    }
-                    .disabled(route.loading)
+                AtlasDivider()
+                endpointButton("Destination", place: destination?.name ?? "Choose a place", icon: "mountain.2") {
+                    selecting = .destination
                 }
-                if start == nil, location.recentFix == nil {
-                    Section {
-                        Button("Get current location") { location.requestFix(for: .planner) }
-                        if let issue = location.issue {
-                            Text(issue == .denied ? "Location access is off. Choose a starting place or enable access in Settings." : "Location isn’t precise enough. Try again or choose a place.")
-                                .foregroundStyle(.secondary)
-                        }
-                    }
-                }
-                if let routeResult = route.result {
-                    Section("Last calculated route") {
-                        LabeledContent("Destination", value: route.destination)
-                        LabeledContent("Distance", value: routeResult.distanceKm.formatted(.number.precision(.fractionLength(1))) + " km")
-                        LabeledContent("Estimated time", value: Duration.seconds(routeResult.timeSeconds).formatted(.units(allowed: [.hours, .minutes], width: .abbreviated)))
-                        Button("Show this route on map") { showRoute(); dismiss() }
-                    }
-                }
-                Section {
-                    if route.loading { ProgressView("Finding a trail…") }
-                    else {
-                        Button("Find a trail route", action: calculate)
-                            .disabled(destination == nil || (start == nil && location.recentFix == nil))
-                    }
-                    if let error = route.error { Text(error).foregroundStyle(.secondary) }
+                AtlasDivider()
+            }
+            if start != nil {
+                Button("Use current location") { start = nil; route.clear(); location.requestFix(for: .planner) }
+                    .frame(minHeight: 44)
+            } else if location.recentFix == nil {
+                Button("Get current location") { location.requestFix(for: .planner) }
+                    .frame(minHeight: 44)
+                if let issue = location.issue {
+                    Text(issue == .denied ? "Location access is off. Choose a starting place or enable access in Settings." : "Location isn’t precise enough. Try again or choose a place.")
+                        .font(.subheadline).foregroundStyle(AtlasStyle.muted)
                 }
             }
-            .navigationTitle("Plan a hike")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() } }
-            }
-            .sheet(item: $selecting) { endpoint in
-                ExplorePlaceSearch(index: index) { place in
-                    if endpoint == .start {
-                        start = place
-                        location.cancelFix(for: .planner)
-                    } else { destination = place }
-                    route.clear()
-                    selecting = nil
+            Picker("Maximum trail grade", selection: Binding(
+                get: { route.maximumTrailGrade },
+                set: { route.setMaximumTrailGrade($0) }
+            )) {
+                ForEach(0...6, id: \.self) { grade in
+                    Text("Grade \(grade)").tag(grade)
                 }
             }
-            .onAppear { if destination == nil { destination = initialDestination } }
-            .onDisappear {
-                request?.cancel()
-                location.cancelFix(for: .planner)
+            .pickerStyle(.menu)
+            .frame(minHeight: 44, alignment: .leading)
+            .disabled(route.loading)
+            if let error = route.error { Text(error).foregroundStyle(AtlasStyle.muted) }
+            if let routeResult = route.result {
+                Text("Last calculated route").font(.headline).accessibilityAddTraits(.isHeader)
+                LabeledContent("Destination", value: route.destination)
+                LabeledContent("Distance", value: routeResult.distanceKm.formatted(.number.precision(.fractionLength(1))) + " km")
+                LabeledContent("Estimated time", value: Duration.seconds(routeResult.timeSeconds).formatted(.units(allowed: [.hours, .minutes], width: .abbreviated)))
+                Button("Show this route on map") { showRoute(); dismiss() }.frame(minHeight: 44)
             }
+        } footer: {
+            AtlasFooter {
+                if route.loading {
+                    ProgressView("Finding a trail…").frame(maxWidth: .infinity, minHeight: 48)
+                } else {
+                    Button("Find a trail route", action: calculate)
+                        .buttonStyle(AtlasActionStyle())
+                        .disabled(destination == nil || (start == nil && location.recentFix == nil))
+                }
+            }
+        }
+        .sheet(item: $selecting) { endpoint in
+            ExplorePlaceSearch(index: index) { place in
+                if endpoint == .start {
+                    start = place
+                    location.cancelFix(for: .planner)
+                } else { destination = place }
+                route.clear()
+                selecting = nil
+            }
+            .atlasPresentation(0.39)
+        }
+        .onAppear { if destination == nil { destination = initialDestination } }
+        .onDisappear {
+            request?.cancel()
+            location.cancelFix(for: .planner)
         }
     }
 
@@ -323,17 +320,19 @@ struct ExploreRoutePlanner: View {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(title)
                         .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                    Text(place)
-                        .font(.headline)
-                        .foregroundStyle(.primary)
+                        .foregroundStyle(AtlasStyle.muted)
+                    Text(place).font(.headline)
                 }
                 Spacer(minLength: 0)
+                Image(systemName: "chevron.down").font(.caption).accessibilityHidden(true)
             }
-            .frame(minHeight: 44)
+            .padding(.vertical, 8)
+            .frame(minHeight: 54)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .accessibilityLabel(title)
+        .accessibilityValue(place)
     }
 
     private func calculate() {

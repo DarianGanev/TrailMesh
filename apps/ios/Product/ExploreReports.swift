@@ -322,87 +322,95 @@ struct ExploreReportsList: View {
     let onMap: ((StoredReport) -> Void)?
     let refreshMarkers: () -> Void
 
-    @Environment(\.dismiss) private var dismiss
     @State private var expired = false
+    @State private var selectedReport: StoredReport?
 
     var body: some View {
-        NavigationStack {
-            TimelineView(.periodic(from: .now, by: 30)) { context in
-                List {
-                    Picker("Reports", selection: $expired) {
-                        Text("Recent").tag(false)
-                        Text("Expired").tag(true)
+        Group {
+            if let selectedReport {
+                ExploreReportDetails(report: selectedReport,
+                                     onMap: onMap.map { action in { action(selectedReport) } },
+                                     back: { self.selectedReport = nil })
+            } else {
+                AtlasSheet(title: manifest == nil ? "Saved reports" : "Trail reports") {
+                    TimelineView(.periodic(from: .now, by: 30)) { context in
+                        reportList(at: context.date)
                     }
-                    .pickerStyle(.segmented)
-                    let matching = entries.entries.filter { ExploreReports.current($0, at: context.date) != expired }
-                    if let error = entries.error {
-                        Text(error).foregroundStyle(.secondary)
-                        Button("Try again") {
-                            Task { await entries.page(in: manifest, more: entries.appendFailed) }
+                } footer: {
+                    if let compose {
+                        AtlasFooter {
+                            Button("Leave a report", action: compose).buttonStyle(AtlasActionStyle())
                         }
-                    } else if matching.isEmpty, !entries.loading {
-                        Text(entries.hasMore ? "More reports are available to check."
-                             : (expired ? "No expired reports in this view." : "No recent reports in this view."))
-                            .foregroundStyle(.secondary)
-                    }
-                    if manifest != nil {
-                        ForEach(matching, id: \.bundleID, content: reportRow)
-                    } else {
-                        let months = Dictionary(grouping: matching) { report in
-                            let observed = ExploreReportDetails.date(report.observedAt)
-                            return Calendar.current.dateInterval(of: .month, for: observed)?.start ?? observed
-                        }
-                        ForEach(months.keys.sorted(by: >), id: \.self) { month in
-                            Section(month.formatted(.dateTime.month(.wide).year())) {
-                                ForEach(months[month] ?? [], id: \.bundleID, content: reportRow)
-                            }
-                        }
-                    }
-                    if entries.loading { ProgressView("Loading reports…") }
-                    if entries.hasMore, !entries.loading, !entries.appendFailed {
-                        Button("Load more reports") { Task { await entries.page(in: manifest, more: true) } }
-                    }
-                    ExploreReportStorageActions(reports: entries) {
-                        refreshMarkers()
-                        await entries.page(in: manifest)
-                    }
-                }
-                .refreshable { await entries.page(in: manifest) }
-            }
-            .task(id: manifest?.key) { await entries.page(in: manifest) }
-            .navigationTitle(manifest == nil ? "Saved reports" : "Trail reports")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() } }
-                if let compose {
-                    ToolbarItem(placement: .primaryAction) {
-                        Button(action: compose) { Label("New report", systemImage: "square.and.pencil") }
                     }
                 }
             }
         }
+        .refreshable { await entries.page(in: manifest) }
+        .task(id: manifest?.key) { await entries.page(in: manifest) }
+    }
+
+    private func reportList(at date: Date) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Picker("Reports", selection: $expired) {
+                Text("Recent").tag(false)
+                Text("Expired").tag(true)
+            }
+            .pickerStyle(.segmented)
+            let matching = entries.entries.filter { ExploreReports.current($0, at: date) != expired }
+            if let error = entries.error {
+                Text(error).foregroundStyle(AtlasStyle.muted)
+                Button("Try again") { Task { await entries.page(in: manifest, more: entries.appendFailed) } }
+                    .frame(minHeight: 44)
+            } else if matching.isEmpty, !entries.loading {
+                Text(entries.hasMore ? "More reports are available to check."
+                     : (expired ? "No expired reports." : "No recent reports here yet."))
+                if !expired, !entries.hasMore, manifest != nil {
+                    Text("Share trail or water conditions when you have something to add.")
+                        .font(.subheadline).foregroundStyle(AtlasStyle.muted)
+                }
+            }
+            if manifest != nil {
+                ForEach(matching, id: \.bundleID, content: reportRow)
+            } else {
+                let months = Dictionary(grouping: matching) { report in
+                    let observed = ExploreReportDetails.date(report.observedAt)
+                    return Calendar.current.dateInterval(of: .month, for: observed)?.start ?? observed
+                }
+                ForEach(months.keys.sorted(by: >), id: \.self) { month in
+                    Text(month.formatted(.dateTime.month(.wide).year()))
+                        .font(.subheadline.weight(.semibold)).accessibilityAddTraits(.isHeader)
+                    ForEach(months[month] ?? [], id: \.bundleID, content: reportRow)
+                }
+            }
+            if entries.loading { ProgressView("Loading reports…") }
+            if entries.hasMore, !entries.loading, !entries.appendFailed {
+                Button("Load more reports") { Task { await entries.page(in: manifest, more: true) } }
+                    .frame(minHeight: 44)
+            }
+            AtlasDivider()
+            DisclosureGroup("Report storage") {
+                ExploreReportStorageActions(reports: entries) {
+                    refreshMarkers()
+                    await entries.page(in: manifest)
+                }
+            }
+            .frame(minHeight: 44)
+        }
     }
 
     private func reportRow(_ report: StoredReport) -> some View {
-        NavigationLink {
-            let showOnMap = onMap.map { action in { action(report) } }
-            ExploreReportDetails(report: report, onMap: showOnMap)
-        } label: {
-            HStack(alignment: .top, spacing: 12) {
-                Image(systemName: ReportCategory(rawValue: report.category)?.icon ?? "text.bubble")
-                    .foregroundStyle(.secondary)
-                    .frame(width: 24)
-                    .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(ReportCategory.title(for: report)).font(.headline)
-                    Text(report.status.capitalized).foregroundStyle(.secondary)
+        VStack(spacing: 0) {
+            Button { selectedReport = report } label: {
+                HStack(spacing: 12) {
+                    AtlasRow(title: ReportCategory.title(for: report), subtitle: report.status.capitalized,
+                             icon: ReportCategory(rawValue: report.category)?.icon ?? "text.bubble")
+                    Text(ExploreReportDetails.date(report.observedAt), style: .relative)
+                        .font(.caption).monospacedDigit().foregroundStyle(AtlasStyle.muted)
                 }
-                Spacer()
-                Text(ExploreReportDetails.date(report.observedAt), style: .relative)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                .contentShape(Rectangle())
             }
-            .frame(minHeight: 44)
+            .buttonStyle(.plain)
+            AtlasDivider()
         }
     }
 }
@@ -416,13 +424,13 @@ private struct ExploreReportStorageActions: View {
     @State private var notice: String?
 
     var body: some View {
-        Section("Report storage") {
+        VStack(alignment: .leading, spacing: 5) {
             Button("Recover after a clock change") { confirm(.recoverClock) }
-                .disabled(working)
+                .frame(minHeight: 44).disabled(working)
             Button("Remove expired reports") { confirm(.removeExpired) }
-                .disabled(working)
+                .frame(minHeight: 44).disabled(working)
             if working { ProgressView("Updating report storage…") }
-            if let notice { Text(notice).foregroundStyle(.secondary) }
+            if let notice { Text(notice).foregroundStyle(AtlasStyle.muted) }
         }
         .confirmationDialog(action?.title ?? "Report storage", isPresented: $showingConfirmation,
                             titleVisibility: .visible, presenting: action) { selected in
@@ -455,36 +463,33 @@ struct ExploreReportDetails: View {
     let report: StoredReport
     var onMap: (() -> Void)?
 
+    var back: (() -> Void)? = nil
+
     var body: some View {
-        List {
-            Section {
-                Text(report.status.capitalized).font(.headline)
-                if !report.note.isEmpty { Text(report.note) }
-                if let onMap {
-                    Button("Show on map", action: onMap).frame(minHeight: 44)
-                }
+        AtlasSheet(ReportCategory.title(for: report), back: back) {
+            if report.isQuarantined {
+                Text("Archived after a device clock correction.").foregroundStyle(AtlasStyle.muted)
+            } else if !ExploreReports.current(report) {
+                Text("This observation has expired.").foregroundStyle(AtlasStyle.muted)
             }
-            Section("Timing") {
-                if report.isQuarantined {
-                    Text("Archived after a device clock correction.")
-                } else if !ExploreReports.current(report) {
-                    Text("This report has expired.")
-                }
+            Text(report.status.capitalized).font(.headline)
+            if !report.note.isEmpty { Text(report.note) }
+            AtlasDivider()
+            VStack(alignment: .leading, spacing: 8) {
                 LabeledContent("Observed", value: Self.date(report.observedAt).formatted())
                 LabeledContent("Saved here", value: Self.date(report.admittedAt).formatted())
                 LabeledContent("Expires", value: Self.date(report.effectiveExpiresAt).formatted())
                 if report.effectiveExpiresAt != report.expiresAt {
                     LabeledContent("Signed expiry", value: Self.date(report.expiresAt).formatted())
                 }
-            }
-            Section("Location and source") {
                 LabeledContent("Reported accuracy", value: "\(report.accuracy.formatted()) m")
-                Text("Signature checked. The trail conditions come from the reporter.")
-                    .foregroundStyle(.secondary)
             }
+            .font(.subheadline)
+            .monospacedDigit()
+            Text("Signature checked. The trail conditions come from the reporter.")
+                .font(.caption).foregroundStyle(AtlasStyle.muted)
+            if let onMap { Button("Show on map", action: onMap).frame(minHeight: 44) }
         }
-        .navigationTitle(ReportCategory.title(for: report))
-        .navigationBarTitleDisplayMode(.inline)
     }
 
     static func date(_ ms: Int64) -> Date {
@@ -501,77 +506,82 @@ struct ExploreReportComposer: View {
     let saved: (MapPoint) -> Void
     let refreshMarkers: () -> Void
 
-    @Environment(\.dismiss) private var dismiss
     @State private var waitingForLocation = false
     @State private var saving = false
     @State private var storageNeedsAttention = false
     @State private var error: String?
 
     var body: some View {
-        NavigationStack {
-            Form {
-                Section("Observation") {
-                    Picker("Category", selection: $form.category) {
-                        ForEach(ReportCategory.allCases) { category in
-                            Text(category.title).tag(category)
-                        }
-                    }
-                    Picker("Status", selection: $form.status) {
-                        ForEach(form.category.statuses, id: \.self) { Text($0.capitalized) }
-                    }
-                    TextField("Notes (optional)", text: $form.note, axis: .vertical)
-                        .lineLimit(2...5)
-                    if form.note.unicodeScalars.count > 500 || form.note.utf8.count > 2048 {
-                        Text("Shorten the note to 500 characters or fewer. Some characters use more space.")
-                            .foregroundStyle(.secondary)
-                    }
-                }
-                Section("Report location") {
-                    if let position = form.position {
-                        LabeledContent(position.isGPS ? "Current location" : "Map pin",
-                                       value: "About \(position.accuracy) m")
-                    }
-                    Button("Use current location", action: requestLocation)
-                    Button("Choose on map", action: pickPin)
-                    if waitingForLocation { ProgressView("Getting your location…") }
-                    if let error { Text(error).foregroundStyle(.secondary) }
-                }
-                Section {
-                    Toggle("I understand this report is public", isOn: $form.publicConsent)
-                } footer: {
-                    Text("Other hikers may receive this report and its location. It expires after 24 hours.")
-                }
-                Section {
-                    Button(saving ? "Saving…" : "Save report", action: save)
-                        .disabled(saving || waitingForLocation || !form.canSave)
-                }
-                if storageNeedsAttention {
-                    ExploreReportStorageActions(reports: reports) {
-                        error = nil
-                        refreshMarkers()
-                    }
+        AtlasSheet(title: "Leave a report", canClose: !saving) {
+            Picker("Report type", selection: $form.category) {
+                ForEach(ReportCategory.allCases) { category in
+                    Text(category.title).tag(category)
                 }
             }
-            .disabled(saving)
-            .interactiveDismissDisabled(saving)
-            .navigationTitle("New report")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() }.disabled(saving) }
+            .frame(minHeight: 44)
+            Picker("Status", selection: $form.status) {
+                ForEach(form.category.statuses, id: \.self) { Text($0.capitalized) }
             }
-            .onDisappear {
-                location.cancelFix(for: .composer)
+            .frame(minHeight: 44)
+            VStack(alignment: .leading, spacing: 4) {
+                Text("What did you observe?").font(.subheadline.weight(.semibold))
+                TextField("Describe what you saw", text: $form.note, axis: .vertical)
+                    .lineLimit(2...5)
+                    .padding(10)
+                    .background(AtlasStyle.subtle, in: RoundedRectangle(cornerRadius: 12))
             }
-            .onChange(of: location.fix) { _, _ in
-                if waitingForLocation, !saving, location.recentFix != nil { applyLocation() }
+            if form.note.unicodeScalars.count > 500 || form.note.utf8.count > 2048 {
+                Text("Shorten the note to 500 characters or fewer. Some characters use more space.")
+                    .font(.subheadline).foregroundStyle(AtlasStyle.muted)
             }
-            .onChange(of: location.issue) { _, issue in
-                if waitingForLocation, let issue {
-                    waitingForLocation = false
-                    error = issue == .denied ? "Location access is off. Choose a point on the map." : "Couldn’t get a precise location. Try again or choose on the map."
+            Text("Report location").font(.subheadline.weight(.semibold)).accessibilityAddTraits(.isHeader)
+            VStack(spacing: 0) {
+                Button(action: pickPin) {
+                    AtlasRow(title: "Choose a point on the map", subtitle: positionDetail(isGPS: false), icon: "mappin")
                 }
+                .buttonStyle(.plain)
+                AtlasDivider()
+                Button(action: requestLocation) {
+                    AtlasRow(title: "Use current location", subtitle: positionDetail(isGPS: true), icon: "location")
+                }
+                .buttonStyle(.plain)
+                AtlasDivider()
+            }
+            if waitingForLocation { ProgressView("Getting your location…") }
+            if let error { Text(error).foregroundStyle(AtlasStyle.muted) }
+            Toggle("I understand this is a public report", isOn: $form.publicConsent)
+            Text("Other hikers may receive this report and its location. It expires after 24 hours.")
+                .font(.subheadline).foregroundStyle(AtlasStyle.muted)
+            if storageNeedsAttention {
+                ExploreReportStorageActions(reports: reports) {
+                    error = nil
+                    refreshMarkers()
+                }
+            }
+        } footer: {
+            AtlasFooter {
+                Button(saving ? "Saving…" : "Save report", action: save)
+                    .buttonStyle(AtlasActionStyle())
+                    .disabled(saving || waitingForLocation || !form.canSave)
             }
         }
+        .disabled(saving)
+        .interactiveDismissDisabled(saving)
+        .onDisappear { location.cancelFix(for: .composer) }
+        .onChange(of: location.fix) { _, _ in
+            if waitingForLocation, !saving, location.recentFix != nil { applyLocation() }
+        }
+        .onChange(of: location.issue) { _, issue in
+            if waitingForLocation, let issue {
+                waitingForLocation = false
+                error = issue == .denied ? "Location access is off. Choose a point on the map." : "Couldn’t get a precise location. Try again or choose on the map."
+            }
+        }
+    }
+
+    private func positionDetail(isGPS: Bool) -> String? {
+        guard let position = form.position, position.isGPS == isGPS else { return nil }
+        return "Selected, about \(position.accuracy) m accuracy"
     }
 
     private func requestLocation() {

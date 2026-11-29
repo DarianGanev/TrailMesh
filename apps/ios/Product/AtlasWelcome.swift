@@ -15,8 +15,10 @@ struct AtlasStartup: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color(red: 18 / 255, green: 45 / 255, blue: 38 / 255).ignoresSafeArea())
+        .accessibilityIdentifier("atlas.startup")
         .task {
-            withAnimation(.easeInOut(duration: 0.65)) { revealed = true }
+            if reduceMotion { revealed = true }
+            else { withAnimation(.easeInOut(duration: 1.05)) { revealed = true } }
         }
     }
 }
