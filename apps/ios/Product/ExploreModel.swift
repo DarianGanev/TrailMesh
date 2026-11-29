@@ -6,6 +6,8 @@ enum RilaRegion {
     static let releaseDirectory = URL(string: "https://github.com/DarianGanev/TrailMesh/releases/download/maps-rila-osm-2026-11-16-v1/")!
     static let manifestHash = "862f354fa7ee81ba88c841767773607efc91f5c875c564e9faedcb196ac2c10f"
     static let id = "rila"
+    static let openingSummitID = "node/274078291"
+    static let openingSummitName = "Malyovitsa"
     static let revision = "osm-2026-11-16-v1"
     static let attribution = "© OpenStreetMap contributors, ODbL 1.0. Terrain: Mapzen Terrain Tiles, EU-DEM and USGS."
 
@@ -20,19 +22,29 @@ final class ExploreMapResources: Sendable {
     let region: InstalledRegion
     let styleURL: URL
     let places: PlaceIndex
+    let openingPlace: Place?
+    private let store: RegionStore
     private let lease: PackLease
 
-    init(region: InstalledRegion, lease: PackLease) throws {
+    init(region: InstalledRegion, store: RegionStore, lease: PackLease) throws {
         let style = try LocalStyle.resolve(
             Data(contentsOf: region.root.appendingPathComponent("style.json")),
             root: region.root,
             files: Set(region.manifest.files.map(\.path))
         )
-        places = try PlaceIndex(data: Data(contentsOf: region.root.appendingPathComponent("places.json")))
+        let places = try PlaceIndex(data: Data(contentsOf: region.root.appendingPathComponent("places.json")))
+        self.places = places
+        openingPlace = region.manifest.id == RilaRegion.id
+            ? places.places.first { $0.id == RilaRegion.openingSummitID } : nil
         styleURL = URL.temporaryDirectory.appendingPathComponent("trailmesh-explore-\(UUID().uuidString).json")
         try Self.exploreStyle(style).write(to: styleURL, options: .atomic)
         self.region = region
+        self.store = store
         self.lease = lease
+    }
+
+    func routingLease() async throws -> PackLease {
+        try await store.lease(region)
     }
 
     // Presentation changes are applied only after resolving the verified local sources.
@@ -43,24 +55,44 @@ final class ExploreMapResources: Sendable {
             var layer = source
             var paint = layer["paint"] as? [String: Any] ?? [:]
             switch layer["id"] as? String {
+            case "paper":
+                paint["background-color"] = "#e9e6d6"
             case "mountain-relief":
                 paint["hillshade-shadow-color"] = "#586664"
+                paint["hillshade-highlight-color"] = "#fffdf5"
                 paint["hillshade-exaggeration"] = 0.49
             case "footpaths":
                 paint["line-color"] = "#4b5350"
+                paint["line-width"] = ["interpolate", ["linear"], ["zoom"], 10, 1.05, 15, 2.1] as [Any]
+                paint["line-dasharray"] = [2.1, 1.65]
+            case "tracks":
+                paint["line-color"] = "#827d63"
+            case "trail-names":
+                layer["minzoom"] = 13.5
+                paint["text-color"] = "#4b5350"
+            case "water":
+                paint["fill-color"] = "#7aa9bb"
             case "streams":
                 paint["line-color"] = "#357f9e"
+                paint["line-opacity"] = 0.8
             case "huts", "peaks":
                 guard var layout = layer["layout"] as? [String: Any] else { return source }
                 if let field = layout["text-field"] as? [Any], field.count == 3,
                    field.first as? String == "concat" {
                     layout["text-field"] = field[2]
                 }
-                layout["icon-image"] = (layer["id"] as? String) == "huts" ? "trailmesh-hut" : "trailmesh-peak"
+                let isHut = (layer["id"] as? String) == "huts"
+                layout["icon-image"] = isHut ? "trailmesh-hut" : "trailmesh-peak"
+                layout["text-size"] = isHut ? 13 : 12
+                layout["icon-padding"] = 6
                 layout["text-anchor"] = "left"
                 layout["text-offset"] = [0.8, 0]
+                layout["text-max-width"] = 12
+                layout["text-padding"] = 5
                 layout["text-optional"] = true
                 paint["text-color"] = "#252c26"
+                paint["text-halo-width"] = 1.5
+                paint["text-halo-color"] = "#fffdf3"
                 layer["layout"] = layout
             default:
                 return source
@@ -92,6 +124,13 @@ final class ExploreModel {
     private let manifestHash: String
     private(set) var state: State = .checking
     private(set) var storageNotice: String?
+    var hasDownloadedMap: Bool {
+        switch state {
+        case .ready, .mapFailed: true
+        default: false
+        }
+    }
+
     var attribution: String {
         if case .ready(let resources) = state { return resources.region.manifest.attribution }
         return RilaRegion.attribution
@@ -99,6 +138,18 @@ final class ExploreModel {
     @ObservationIgnored private var opening = false
     @ObservationIgnored private var operation: Task<Void, Never>?
     @ObservationIgnored private var cancellation: InstallCancellation?
+
+    static func forLaunch() -> ExploreModel {
+        #if targetEnvironment(simulator) && TRAILMESH_DEVELOPMENT
+        let environment = ProcessInfo.processInfo.environment
+        if let root = environment["TRAILMESH_ATLAS_TEST_STORE"], root.hasPrefix("/"),
+           let hash = environment["TRAILMESH_ATLAS_TEST_HASH"],
+           hash.range(of: "^[a-f0-9]{64}$", options: .regularExpression) != nil {
+            return ExploreModel(store: RegionStore(root: URL(fileURLWithPath: root)), manifestHash: hash)
+        }
+        #endif
+        return ExploreModel()
+    }
 
     init(store: RegionStore = RilaRegion.makeStore(), manifestHash: String = RilaRegion.manifestHash) {
         self.store = store
@@ -210,8 +261,8 @@ final class ExploreModel {
     private func prepareMap(_ region: InstalledRegion) async {
         do {
             let lease = try await store.lease(region)
-            let resources = try await Task.detached(priority: .userInitiated) {
-                try ExploreMapResources(region: region, lease: lease)
+            let resources = try await Task.detached(priority: .userInitiated) { [store] in
+                try ExploreMapResources(region: region, store: store, lease: lease)
             }.value
             state = .ready(resources)
         } catch {

@@ -16,7 +16,7 @@ struct ExploreView: View {
         }
     }
 
-    @State private var model = ExploreModel()
+    @State private var model = ExploreModel.forLaunch()
     @State private var route = ExploreRoute()
     @State private var location = ExploreLocation()
     @State private var showingRoutes = false
@@ -44,6 +44,7 @@ struct ExploreView: View {
     @State private var reportClock = Date.now
     @State private var showingOfflineMaps = false
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.dynamicTypeSize) private var typeSize
     @AppStorage(AtlasAppearance.preferenceKey) private var appearance = AtlasAppearance.system
     @AppStorage("trailmesh.completedWelcome") private var completedWelcome = false
     @State private var showingWelcome = false
@@ -64,6 +65,7 @@ struct ExploreView: View {
     #if TRAILMESH_DEVELOPMENT
     @StateObject private var diagnostics = ReportDevelopmentModel()
     @State private var showingDiagnostics = false
+    @State private var openDiagnosticsAfterSettings = false
     #endif
 
     var body: some View {
@@ -71,12 +73,8 @@ struct ExploreView: View {
             Group {
                 switch model.state {
                 case .checking:
-                    if initialMapCheckComplete {
-                        ProgressView("Checking saved maps…")
-                            .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    } else {
-                        AtlasStartup()
-                    }
+                    ProgressView("Checking saved maps…")
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
                 case .removing:
                     ProgressView("Removing map…")
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -101,6 +99,11 @@ struct ExploreView: View {
                 }
             }
             .background(AtlasStyle.surface)
+            .allowsHitTesting(initialMapCheckComplete)
+            .accessibilityHidden(!initialMapCheckComplete)
+            .overlay {
+                if !initialMapCheckComplete { AtlasStartup() }
+            }
             .toolbar(.hidden, for: .navigationBar)
             .onChange(of: scenePhase, initial: true) { _, phase in
                 synchronizeNearbyForeground()
@@ -130,32 +133,18 @@ struct ExploreView: View {
                 reportSheet(destination)
             }
             .sheet(isPresented: $showingOfflineMaps) {
-                NavigationStack {
-                    AtlasOfflineMaps(model: model)
-                        .toolbar {
-                            ToolbarItem(placement: .confirmationAction) {
-                                Button("Done") { showingOfflineMaps = false }
-                            }
-                        }
-                }
-                .presentationDragIndicator(.visible)
+                AtlasOfflineMaps(model: model, showOnMap: showRegionOnMap).atlasPresentation(0.42)
             }
             .sheet(isPresented: $showingSettings, onDismiss: completeSettingsAction) {
-                NavigationStack {
-                    AtlasSettings(appearance: $appearance, model: model, location: location) {
-                        replayAfterSettings = true
-                        showingSettings = false
-                    } openReports: {
-                        openReportsAfterSettings = true
-                        showingSettings = false
-                    }
-                    .toolbar {
-                        ToolbarItem(placement: .confirmationAction) {
-                            Button("Done") { showingSettings = false }
-                        }
-                    }
-                }
-                .presentationDragIndicator(.visible)
+                AtlasSettings(appearance: $appearance, model: model, location: location,
+                              openWalkthrough: {
+                                  replayAfterSettings = true
+                                  showingSettings = false
+                              }, openReports: {
+                                  openReportsAfterSettings = true
+                                  showingSettings = false
+                              }, showRegion: showRegionOnMap, openDiagnostics: settingsDiagnosticsAction)
+                    .atlasPresentation(0.70)
             }
             .fullScreenCover(isPresented: $showingWelcome, onDismiss: openCatalogAfterWelcome) {
                 AtlasWelcome { chooseMap in
@@ -182,13 +171,42 @@ struct ExploreView: View {
         .tint(AtlasStyle.accent)
         .task {
             guard !initialMapCheckComplete else { return }
+            let clock = ContinuousClock()
+            let earliestDismissal = clock.now + .milliseconds(1_800)
             await model.reopen()
+            do { try await clock.sleep(until: earliestDismissal) }
+            catch { return }
             initialMapCheckComplete = true
             if !completedWelcome { showingWelcome = true }
         }
     }
 
+    private func showRegionOnMap() {
+        selectedPlace = nil
+        cameraRequest = ExploreCameraRequest(command: .overview)
+        showingOfflineMaps = false
+        showingSettings = false
+    }
+
+    private var settingsDiagnosticsAction: (() -> Void)? {
+        #if TRAILMESH_DEVELOPMENT
+        return {
+            openDiagnosticsAfterSettings = true
+            showingSettings = false
+        }
+        #else
+        return nil
+        #endif
+    }
+
     private func completeSettingsAction() {
+        #if TRAILMESH_DEVELOPMENT
+        if openDiagnosticsAfterSettings {
+            openDiagnosticsAfterSettings = false
+            showingDiagnostics = true
+            return
+        }
+        #endif
         if replayAfterSettings {
             replayAfterSettings = false
             showingWelcome = true
@@ -236,6 +254,7 @@ struct ExploreView: View {
             ExploreReportsList(entries: reports, manifest: manifest, compose: compose, onMap: showOnMap) {
                 markerRevision = UUID()
             }
+            .atlasPresentation(0.56)
         case .compose:
             if let manifest = activeManifest {
                 ExploreReportComposer(form: reportDraft, reports: reports, location: location, manifest: manifest) {
@@ -250,16 +269,10 @@ struct ExploreView: View {
                 } refreshMarkers: {
                     markerRevision = UUID()
                 }
+                .atlasPresentation(0.74)
             }
         case .details(let report):
-            NavigationStack {
-                ExploreReportDetails(report: report)
-                    .toolbar {
-                        ToolbarItem(placement: .cancellationAction) {
-                            Button("Close") { reportDestination = nil }
-                        }
-                    }
-            }
+            ExploreReportDetails(report: report).atlasPresentation(0.53, translucent: false)
         }
     }
 
@@ -297,7 +310,7 @@ struct ExploreView: View {
 
     private func mapPage(_ resources: ExploreMapResources) -> some View {
         let mapLoaded = loadedStyleURL == resources.styleURL
-        let showInitialCredit = mapLoaded && !showingOfflineMaps && !showingWelcome && !showingSettings
+        let showInitialCredit = initialMapCheckComplete && mapLoaded && !showingOfflineMaps && !showingWelcome && !showingSettings
             && scenePhase == .active && creditedStyleURL != resources.styleURL
         return ZStack {
             InteractiveRilaMap(
@@ -332,19 +345,29 @@ struct ExploreView: View {
         }
         .overlay(alignment: .top) {
             if !pickingMapPoint {
-                HStack(alignment: .top) {
-                    if mapLoaded {
-                        mapHeading(resources.region.manifest)
-                    }
-                    Spacer(minLength: 12)
-                    mapTools(mapLoaded: mapLoaded)
+                mapHeading(resources)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .opacity(mapLoaded ? 1 : 0)
+                .accessibilityHidden(!mapLoaded)
+                .padding(.horizontal, 20)
+                .padding(.top, 14)
+                .padding(.bottom, 35)
+                .background(alignment: .top) {
+                    LinearGradient(colors: [AtlasStyle.mapWash.opacity(0.96), .clear],
+                                   startPoint: .top, endPoint: .bottom)
+                        .ignoresSafeArea(edges: .top)
+                        .allowsHitTesting(false)
                 }
-                .padding(.horizontal, 16)
-                .padding(.top, 6)
+                .allowsHitTesting(false)
             }
         }
         .overlay(alignment: .bottom) {
-            VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: 10) {
+                if !pickingMapPoint {
+                    mapTools(mapLoaded: mapLoaded)
+                        .frame(maxWidth: .infinity, alignment: .trailing)
+                        .padding(.bottom, showInitialCredit || route.result != nil || locationNotice != nil || reportNotice != nil ? 0 : 24)
+                }
                 if !mapLoaded {
                     ProgressView("Opening map…")
                         .padding(12)
@@ -388,21 +411,6 @@ struct ExploreView: View {
                         .accessibilityAddTraits(.updatesFrequently)
                         .onTapGesture { self.reportNotice = nil }
                 }
-                if !pickingMapPoint {
-                    if route.result == nil {
-                        Button {
-                            plannerDestination = selectedPlace.flatMap { mapViewport.contains($0) ? $0 : nil }
-                            showingRoutes = true
-                        } label: {
-                            Label("Plan a hike", systemImage: "point.topleft.down.to.point.bottomright.curvepath")
-                                .frame(minHeight: 44)
-                        }
-                        .buttonStyle(.borderedProminent)
-                        .disabled(!mapLoaded)
-                    }
-                    reportSharingPill(mapAvailable: true)
-                        .disabled(!mapLoaded)
-                }
                 if showInitialCredit {
                     Button {
                         showingCredits = true
@@ -418,9 +426,24 @@ struct ExploreView: View {
                     .buttonStyle(.plain)
                     .accessibilityHint("Opens map credits")
                 }
+                if !pickingMapPoint {
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 8) {
+                            if route.result == nil { planButton }
+                            Spacer(minLength: 0)
+                            reportSharingPill(mapAvailable: true)
+                        }
+                        VStack(alignment: .leading, spacing: 8) {
+                            if route.result == nil { planButton }
+                            reportSharingPill(mapAvailable: true)
+                        }
+                    }
+                    .disabled(!mapLoaded)
+                }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 16)
+            .padding(.horizontal, 18)
+            .padding(.bottom, 8)
         }
         .task(id: showInitialCredit) {
             guard showInitialCredit else { return }
@@ -457,6 +480,7 @@ struct ExploreView: View {
                 pickerNotice = nil
                 pickingNearbyArea = true
             }
+            .atlasPresentation(0.68)
         }
         .onChange(of: location.fix) { _, fix in
             route.updateGuidance(using: location.recentFix)
@@ -471,12 +495,12 @@ struct ExploreView: View {
             showLocationIssue(issue)
         }
         .sheet(isPresented: $showingRoutes) {
-            ExploreRoutePlanner(index: resources.places, initialDestination: plannerDestination, region: resources.region,
-                                route: route, location: location) {
+            ExploreRoutePlanner(resources: resources, initialDestination: plannerDestination, route: route, location: location) {
                 if let result = route.result {
                     cameraRequest = ExploreCameraRequest(command: .route(result.points))
                 }
             }
+            .atlasPresentation(0.53)
         }
         .sheet(isPresented: $showingSearch) {
             ExplorePlaceSearch(index: resources.places) { place in
@@ -484,39 +508,42 @@ struct ExploreView: View {
                 cameraRequest = ExploreCameraRequest(command: .place(place))
                 showingSearch = false
             }
-            .presentationDetents([.medium, .large])
-            .presentationDragIndicator(.visible)
+            .atlasPresentation(0.39)
         }
         .sheet(isPresented: $showingCredits) {
-            NavigationStack {
-                AtlasMapCredits(attribution: resources.region.manifest.attribution)
-                    .toolbar {
-                        ToolbarItem(placement: .confirmationAction) {
-                            Button("Done") { showingCredits = false }
-                        }
-                    }
-            }
+            AtlasMapCredits(attribution: resources.region.manifest.attribution)
+                .atlasPresentation(0.43, translucent: false)
         }
     }
 
-    private func mapHeading(_ manifest: RegionManifest) -> some View {
-        VStack(alignment: .leading, spacing: 3) {
-            let hasPlace = selectedPlace?.id != nil && selectedPlace?.id == visiblePlaceID
-            Text(manifest.id == RilaRegion.id ? "Rila" : manifest.name)
-                .font(hasPlace || route.navigating ? .subheadline.weight(.semibold) : .title2.bold())
-                .foregroundStyle(hasPlace || route.navigating ? .secondary : .primary)
+    private func mapHeading(_ resources: ExploreMapResources) -> some View {
+        let manifest = resources.region.manifest
+        let region = manifest.id == RilaRegion.id ? "Rila National Park" : manifest.name
+        let headingPlace = selectedPlace ?? resources.openingPlace
+        return VStack(alignment: .leading, spacing: 3) {
             if route.navigating {
-                Text(hikeInstruction)
-                    .font(.headline)
-            } else if let selectedPlace, visiblePlaceID == selectedPlace.id {
-                Text(selectedPlace.name)
-                    .font(.title2.bold())
+                Text(route.destination).font(.subheadline.weight(.semibold)).foregroundStyle(AtlasStyle.muted)
+                Text(hikeInstruction).font(.title2.weight(.semibold))
+            } else if let headingPlace, visiblePlaceID == headingPlace.id {
+                Text(region).font(.subheadline.weight(.semibold)).foregroundStyle(AtlasStyle.muted)
+                Text(selectedPlace?.name ?? RilaRegion.openingSummitName).font(.largeTitle.weight(.semibold))
+            } else {
+                Text(region).font(.title.weight(.semibold))
             }
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 10)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 18))
+        .foregroundStyle(AtlasStyle.ink)
         .accessibilityAddTraits(.isHeader)
+    }
+
+    private var planButton: some View {
+        Button {
+            plannerDestination = selectedPlace.flatMap { mapViewport.contains($0) ? $0 : nil }
+            showingRoutes = true
+        } label: {
+            Label("Plan a hike", systemImage: "point.topleft.down.to.point.bottomright.curvepath")
+        }
+        .buttonStyle(AtlasActionStyle(expanded: false))
+        .fixedSize(horizontal: !typeSize.isAccessibilitySize, vertical: false)
     }
 
     private func mapTools(mapLoaded: Bool) -> some View {
@@ -530,18 +557,16 @@ struct ExploreView: View {
                 .disabled(!mapLoaded)
             toolDivider
             mapTool("Settings", icon: "gearshape") { showingSettings = true }
-            #if TRAILMESH_DEVELOPMENT
-            toolDivider
-            developerMenu
-            #endif
         }
-        .exploreGlass(in: RoundedRectangle(cornerRadius: 22))
+        .padding(.vertical, 2)
+        .exploreGlass(in: RoundedRectangle(cornerRadius: 23))
     }
 
     private func mapTool(_ title: String, icon: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Label(title, systemImage: icon)
                 .labelStyle(.iconOnly)
+                .foregroundStyle(AtlasStyle.ink)
                 .frame(width: 48, height: 46)
                 .contentShape(Rectangle())
         }
@@ -562,25 +587,6 @@ struct ExploreView: View {
             if let issue = location.issue { showLocationIssue(issue) }
         }
     }
-
-    #if TRAILMESH_DEVELOPMENT
-    private var developerMenu: some View {
-        Menu {
-            Button("Research diagnostics") { showingDiagnostics = true }
-            if showsMap {
-                Button("Region overview") {
-                    selectedPlace = nil
-                    cameraRequest = ExploreCameraRequest(command: .overview)
-                }
-            }
-        } label: {
-            Label("Developer tools", systemImage: "ellipsis")
-                .labelStyle(.iconOnly)
-                .frame(width: 48, height: 46)
-        }
-        .foregroundStyle(.primary)
-    }
-    #endif
 
     private func leavePointPicker() {
         pickCenterRequest = nil
@@ -605,32 +611,42 @@ struct ExploreView: View {
     }
 
     private func reportSharingPill(mapAvailable: Bool) -> some View {
-        HStack(spacing: 0) {
-            Button(action: openReports) {
-                pillLabel("Reports", icon: "text.bubble")
+        let reportsButton = Button(action: openReports) {
+            pillLabel("Reports", icon: "text.bubble")
+        }
+        let nearbyButton = Button {
+            if mapAvailable { showingNearby = true } else { needsMapForNearby = true }
+        } label: {
+            pillLabel(nearby.state == .running ? "Sharing" : "Nearby",
+                      icon: "antenna.radiowaves.left.and.right")
+        }
+        .accessibilityHint("Opens nearby report sharing")
+        return Group {
+            if typeSize.isAccessibilitySize {
+                VStack(alignment: .leading, spacing: 0) {
+                    reportsButton
+                    AtlasDivider().frame(width: 44).padding(.leading, 9)
+                    nearbyButton
+                }
+            } else {
+                HStack(spacing: 0) {
+                    reportsButton
+                    AtlasStyle.rule.frame(width: 1, height: 20).accessibilityHidden(true)
+                    nearbyButton
+                }
+                .fixedSize(horizontal: true, vertical: false)
             }
-            Rectangle()
-                .fill(.secondary.opacity(0.28))
-                .frame(width: 1, height: 20)
-                .accessibilityHidden(true)
-            Button {
-                if mapAvailable { showingNearby = true } else { needsMapForNearby = true }
-            } label: {
-                pillLabel(nearby.state == .running ? "Sharing" : "Nearby",
-                          icon: "antenna.radiowaves.left.and.right")
-            }
-            .accessibilityHint("Opens nearby report sharing")
         }
         .buttonStyle(.plain)
-        .foregroundStyle(.primary)
-        .exploreGlass(in: Capsule())
+        .foregroundStyle(AtlasStyle.ink)
+        .exploreGlass(in: RoundedRectangle(cornerRadius: 22))
     }
 
     private func pillLabel(_ title: String, icon: String) -> some View {
         Label(title, systemImage: icon)
             .font(.subheadline.weight(.semibold))
             .frame(minHeight: 44)
-            .padding(.horizontal, 12)
+            .padding(.horizontal, 9)
             .contentShape(Rectangle())
     }
 
@@ -693,9 +709,6 @@ struct ExploreView: View {
         VStack(spacing: 0) {
             HStack {
                 Spacer()
-                #if TRAILMESH_DEVELOPMENT
-                developerMenu
-                #endif
                 mapTool("Settings", icon: "gearshape") { showingSettings = true }
                     .exploreGlass(in: Circle())
             }
@@ -704,18 +717,17 @@ struct ExploreView: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 12) {
                         Text(title)
-                            .font(.largeTitle.bold())
+                            .font(.largeTitle.weight(.semibold))
                             .accessibilityAddTraits(.isHeader)
                         Text(detail)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(AtlasStyle.muted)
                             .fixedSize(horizontal: false, vertical: true)
                         Button {
                             showingOfflineMaps = true
                         } label: {
-                            Label("Browse offline maps", systemImage: "map")
-                                .frame(minHeight: 44)
+                            Label("Browse offline maps", systemImage: "arrow.down.to.line")
                         }
-                        .buttonStyle(.borderedProminent)
+                        .buttonStyle(AtlasActionStyle(expanded: false))
                     }
                     .frame(maxWidth: 400, alignment: .leading)
                     .padding(24)
@@ -725,6 +737,7 @@ struct ExploreView: View {
             reportSharingPill(mapAvailable: false)
                 .padding(.vertical, 12)
         }
+        .foregroundStyle(AtlasStyle.ink)
         .background(AtlasStyle.surface.ignoresSafeArea())
     }
 }
@@ -762,64 +775,81 @@ struct ExplorePlaceSearch: View {
     let index: PlaceIndex
     let select: (Place) -> Void
 
-    @Environment(\.dismiss) private var dismiss
     @State private var query = ""
     @State private var results: [Place] = []
     @State private var resultsQuery: String?
+    @FocusState private var searchFocused: Bool
     private var searchTerm: String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
 
     var body: some View {
-        NavigationStack {
-            Group {
-                if !searchTerm.isEmpty, resultsQuery != searchTerm {
-                    ProgressView("Searching…")
-                } else if searchTerm.isEmpty || results.isEmpty {
-                    ContentUnavailableView(
-                        searchTerm.isEmpty ? "Find a place" : "No matching places",
-                        systemImage: "magnifyingglass",
-                        description: Text(searchTerm.isEmpty ? "Try a hut, summit, or trailhead." : "Try another name.")
-                    )
-                } else {
-                    List(results, id: \.id) { place in
+        AtlasSheet("Find a place") {
+            HStack(spacing: 10) {
+                Image(systemName: "magnifyingglass").accessibilityHidden(true)
+                TextField("Search huts and summits", text: $query)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .submitLabel(.search)
+                    .focused($searchFocused)
+                if !query.isEmpty {
+                    Button { query = "" } label: {
+                        Label("Clear search", systemImage: "xmark")
+                            .labelStyle(.iconOnly)
+                            .font(.subheadline)
+                            .frame(width: 44, height: 44)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(.horizontal, 12)
+            .frame(minHeight: 46)
+            .background(AtlasStyle.subtle, in: RoundedRectangle(cornerRadius: 14))
+            .overlay {
+                RoundedRectangle(cornerRadius: 14)
+                    .strokeBorder(searchFocused ? AtlasStyle.accent : AtlasStyle.rule, lineWidth: searchFocused ? 2 : 1)
+                    .allowsHitTesting(false)
+            }
+            if !searchTerm.isEmpty, resultsQuery != searchTerm {
+                ProgressView("Searching…")
+            } else if results.isEmpty {
+                Text(searchTerm.isEmpty ? "Try a hut, summit, or trailhead." : "No matching places. Try another name.")
+                    .font(.subheadline).foregroundStyle(AtlasStyle.muted)
+            } else {
+                LazyVStack(spacing: 0) {
+                    ForEach(results, id: \.id) { place in
                         Button {
                             if resultsQuery == searchTerm { select(place) }
                         } label: {
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text(place.name)
-                                Text(Self.kindName(place.kind))
-                                    .font(.subheadline)
-                                    .foregroundStyle(.secondary)
-                            }
-                            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                            .contentShape(Rectangle())
+                            AtlasRow(title: place.name, subtitle: Self.kindName(place.kind), icon: Self.kindIcon(place.kind))
                         }
-                        .foregroundStyle(.primary)
+                        .buttonStyle(.plain)
+                        AtlasDivider()
                     }
                 }
             }
-            .navigationTitle("Find a place")
-            .navigationBarTitleDisplayMode(.inline)
-            .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search huts and summits")
-            .task(id: searchTerm) {
-                let term = searchTerm
-                guard !term.isEmpty else {
-                    results = []
-                    resultsQuery = nil
-                    return
-                }
-                do {
-                    try await Task.sleep(for: .milliseconds(120))
-                    let matches = await Task.detached { [index] in index.search(term) }.value
-                    try Task.checkCancellation()
-                    results = matches
-                    resultsQuery = term
-                } catch {}
+        }
+        .task(id: searchTerm) {
+            let term = searchTerm
+            guard !term.isEmpty else {
+                results = []
+                resultsQuery = nil
+                return
             }
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Close") { dismiss() }
-                }
-            }
+            do {
+                try await Task.sleep(for: .milliseconds(120))
+                let matches = await Task.detached { [index] in index.search(term) }.value
+                try Task.checkCancellation()
+                results = matches
+                resultsQuery = term
+            } catch {}
+        }
+    }
+
+    private static func kindIcon(_ kind: String) -> String {
+        switch kind {
+        case "hut", "shelter": "house"
+        case "peak": "mountain.2"
+        default: "mappin"
         }
     }
 
@@ -891,8 +921,8 @@ private struct InteractiveRilaMap: UIViewRepresentable {
         map.isPitchEnabled = false
         map.isRotateEnabled = false
         map.showsLogoView = false
-        let trailArea = CLLocationCoordinate2D(latitude: 42.181, longitude: 23.369)
-        map.setCenter(trailArea, zoomLevel: 12.3, animated: false)
+        let trailArea = CLLocationCoordinate2D(latitude: 42.183, longitude: 23.3725)
+        map.setCenter(trailArea, zoomLevel: 12.45, animated: false)
         map.showsAttributionButton = false
         let picker = UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.pickReportLocation(_:)))
         picker.isEnabled = false
@@ -1063,7 +1093,8 @@ private struct InteractiveRilaMap: UIViewRepresentable {
         }
 
         func updatePlaceVisibility(on map: MLNMapView) {
-            let visibleID = selectedPlace.flatMap { place -> String? in
+            let headingPlace = selectedPlace ?? (map.zoomLevel >= 12 ? resources.openingPlace : nil)
+            let visibleID = headingPlace.flatMap { place -> String? in
                 let coordinate = MapPoint(latE7: place.latE7, lonE7: place.lonE7).coordinate
                 let point = map.convert(coordinate, toPointTo: map)
                 return map.bounds.contains(point) ? place.id : nil
@@ -1115,6 +1146,7 @@ private struct InteractiveRilaMap: UIViewRepresentable {
         }
 
         func mapViewDidFinishLoadingMap(_ mapView: MLNMapView) {
+            updatePlaceVisibility(on: mapView)
             DispatchQueue.main.async { self.onLoaded() }
         }
 

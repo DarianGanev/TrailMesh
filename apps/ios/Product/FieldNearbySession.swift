@@ -155,67 +155,66 @@ struct FieldNearbyView: View {
     let route: HikingRoute?
     let pickArea: () -> Void
     @State private var consent = false
-    @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
 
     var body: some View {
-        NavigationStack {
-            List {
+        AtlasSheet(title: nearby.intended ? "Nearby" : "Share with nearby hikers") {
+            if nearby.intended {
+                AtlasRow(title: status,
+                         subtitle: nearby.scope == .route ? "Along your planned route" : "Within 5 km of your selected point",
+                         icon: nearby.state == .running ? "antenna.radiowaves.left.and.right" : "pause.circle")
+                if nearby.received > 0 { Text("Reports saved on this phone: \(nearby.received)") }
+                Text("Keep TrailMesh open while you share.").foregroundStyle(AtlasStyle.muted)
+                if nearby.state == .paused(.storageFailure) || (nearby.state == .paused(.radioUnavailable) && nearby.bluetooth == .poweredOn) {
+                    Button("Try again") { nearby.retry() }.frame(minHeight: 44)
+                }
+                if nearby.bluetooth == .unauthorized || nearby.state == .paused(.radioUnavailable) {
+                    Button("Open Settings") {
+                        if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
+                    }
+                    .frame(minHeight: 44)
+                }
+            } else {
+                if nearby.wasInterrupted {
+                    Text("Your previous session ended when TrailMesh closed.")
+                        .font(.subheadline).foregroundStyle(AtlasStyle.muted)
+                    Button("Dismiss previous session") { nearby.stop() }.frame(minHeight: 44)
+                } else if nearby.didStop {
+                    Label("Sharing stopped", systemImage: "stop.circle")
+                }
+                Text("Choose where to exchange public trail reports.")
+                VStack(spacing: 0) {
+                    Button { nearby.selectRoute() } label: {
+                        AtlasRow(title: "Your planned route", subtitle: route == nil ? "Plan a route first" : nil,
+                                 icon: nearby.scope == .route && route != nil ? "checkmark.circle.fill" : "circle")
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(route == nil)
+                    .accessibilityAddTraits(nearby.scope == .route && route != nil ? .isSelected : [])
+                    AtlasDivider()
+                    Button(action: pickArea) {
+                        AtlasRow(title: "An area on the map", subtitle: nearby.area == nil ? nil : "Area selected",
+                                 icon: nearby.scope == .area ? "checkmark.circle.fill" : "circle")
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(nearby.scope == .area ? .isSelected : [])
+                    AtlasDivider()
+                }
+                Toggle("Share public reports this session", isOn: $consent)
+                Text("Other hikers can receive the report’s location, time and note. Your route and live location stay on this phone. Sharing pauses when TrailMesh leaves the foreground.")
+                    .font(.subheadline).foregroundStyle(AtlasStyle.muted)
+            }
+        } footer: {
+            AtlasFooter {
                 if nearby.intended {
-                    Section {
-                        Label(status, systemImage: nearby.state == .running ? "antenna.radiowaves.left.and.right" : "pause.circle")
-                        Text(nearby.scope == .route ? "Using the route selected at start" : "Using the area within 5 km of your selected point")
-                        if nearby.received > 0 {
-                            Text("Reports saved on this phone: \(nearby.received)")
-                        }
-                    } footer: {
-                        Text("Keep TrailMesh open for Nearby to work.")
-                    }
-                    if nearby.state == .paused(.storageFailure) || (nearby.state == .paused(.radioUnavailable) && nearby.bluetooth == .poweredOn) {
-                        Button("Try again") { nearby.retry() }
-                    }
-                    if nearby.bluetooth == .unauthorized || nearby.state == .paused(.radioUnavailable) {
-                        Button("Open Settings") {
-                            if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
-                        }
-                    }
                     Button("Stop sharing", role: .destructive) { nearby.stop(); consent = false }
+                        .buttonStyle(AtlasActionStyle(destructive: true))
                 } else {
-                    if nearby.wasInterrupted {
-                        Text("Your previous session ended when TrailMesh closed. Start again to share.")
-                        Button("Dismiss previous session") { nearby.stop() }
-                    } else if nearby.didStop {
-                        Label("Sharing stopped", systemImage: "stop.circle")
-                    }
-                    Section("Choose where to share") {
-                        Button {
-                            nearby.selectRoute()
-                        } label: {
-                            Label("Selected route", systemImage: nearby.scope == .route ? "checkmark.circle.fill" : "circle")
-                        }
-                        Button {
-                            pickArea()
-                        } label: {
-                            Label(nearby.area == nil ? "Choose area on map" : "Change map area",
-                                  systemImage: nearby.scope == .area ? "checkmark.circle.fill" : "mappin")
-                        }
-                        if nearby.scope == .route && !nearby.canStart(route: route) {
-                            Text("Plan a route first, or choose an area on the map.")
-                                .foregroundStyle(.secondary)
-                        }
-                    }
-                    Section {
-                        Toggle("Share public reports this session", isOn: $consent)
-                        Button("Start sharing") { nearby.start(route: route, consent: consent) }
-                            .disabled(!consent || !nearby.canStart(route: route))
-                    } footer: {
-                        Text("Nearby phones can relay signed public reports, including the location, time and note attached to each report. Your route and live location stay on this phone. Sharing pauses when TrailMesh leaves the foreground.")
-                    }
+                    Button("Start sharing") { nearby.start(route: route, consent: consent) }
+                        .buttonStyle(AtlasActionStyle())
+                        .disabled(!consent || !nearby.canStart(route: route))
                 }
             }
-            .navigationTitle("Nearby")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
         }
     }
 

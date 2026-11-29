@@ -132,6 +132,8 @@ final class NativeOfflineMapsTests: XCTestCase {
         XCTAssertTrue(resources.styleURL.isFileURL)
         let style = try String(contentsOf: resources.styleURL, encoding: .utf8)
         XCTAssertTrue(style.contains("file:"))
+        let routeLease = try await resources.routingLease()
+        routeLease.close()
     }
 
     @MainActor

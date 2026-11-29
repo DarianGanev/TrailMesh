@@ -148,7 +148,7 @@ final class ExploreRoute {
         clear()
     }
 
-    func calculate(region: InstalledRegion, from: MapPoint, to: MapPoint, destination: String) async {
+    func calculate(resources: ExploreMapResources, from: MapPoint, to: MapPoint, destination: String) async {
         let id = UUID()
         let grade = maximumTrailGrade
         requestID = id
@@ -161,9 +161,9 @@ final class ExploreRoute {
         let router = OfflineHikingRouter()
         do {
             try Task.checkCancellation()
-            let lease = try await RilaRegion.makeStore().lease(region)
+            let lease = try await resources.routingLease()
             guard requestID == id, !Task.isCancelled else { lease.close(); return }
-            try await router.open(region, lease: lease)
+            try await router.open(resources.region, lease: lease)
             guard requestID == id, !Task.isCancelled else { await router.close(); return }
             let route = try await router.route(from: from, to: to, maximumHikingDifficulty: grade)
             await router.close()
@@ -220,9 +220,8 @@ final class ExploreRoute {
 }
 
 struct ExploreRoutePlanner: View {
-    let index: PlaceIndex
+    let resources: ExploreMapResources
     let initialDestination: Place?
-    let region: InstalledRegion
     let route: ExploreRoute
     let location: ExploreLocation
     let showRoute: () -> Void
@@ -239,101 +238,101 @@ struct ExploreRoutePlanner: View {
     }
 
     var body: some View {
-        NavigationStack {
-            Form {
-                Section {
-                    endpointButton("Start", place: start?.name ?? "Current location", icon: "location") {
-                        selecting = .start
-                    }
-                    endpointButton("Destination", place: destination?.name ?? "Choose a place", icon: "mountain.2") {
-                        selecting = .destination
-                    }
-                    if start != nil {
-                        Button("Use current location") { start = nil; route.clear(); location.requestFix(for: .planner) }
-                    }
+        AtlasSheet(title: "Plan a hike") {
+            VStack(spacing: 0) {
+                endpointButton("Start", place: start?.name ?? "Current location") {
+                    selecting = .start
                 }
-                Section {
-                    Picker("Maximum trail grade", selection: Binding(
-                        get: { route.maximumTrailGrade },
-                        set: { route.setMaximumTrailGrade($0) }
-                    )) {
-                        ForEach(0...6, id: \.self) { grade in
-                            Text("Grade \(grade)").tag(grade)
-                        }
-                    }
-                    .disabled(route.loading)
+                AtlasDivider()
+                endpointButton("Destination", place: destination?.name ?? "Choose a place") {
+                    selecting = .destination
                 }
-                if start == nil, location.recentFix == nil {
-                    Section {
-                        Button("Get current location") { location.requestFix(for: .planner) }
-                        if let issue = location.issue {
-                            Text(issue == .denied ? "Location access is off. Choose a starting place or enable access in Settings." : "Location isn’t precise enough. Try again or choose a place.")
-                                .foregroundStyle(.secondary)
-                        }
-                    }
-                }
-                if let routeResult = route.result {
-                    Section("Last calculated route") {
-                        LabeledContent("Destination", value: route.destination)
-                        LabeledContent("Distance", value: routeResult.distanceKm.formatted(.number.precision(.fractionLength(1))) + " km")
-                        LabeledContent("Estimated time", value: Duration.seconds(routeResult.timeSeconds).formatted(.units(allowed: [.hours, .minutes], width: .abbreviated)))
-                        Button("Show this route on map") { showRoute(); dismiss() }
-                    }
-                }
-                Section {
-                    if route.loading { ProgressView("Finding a trail…") }
-                    else {
-                        Button("Find a trail route", action: calculate)
-                            .disabled(destination == nil || (start == nil && location.recentFix == nil))
-                    }
-                    if let error = route.error { Text(error).foregroundStyle(.secondary) }
+                AtlasDivider()
+            }
+            if start != nil {
+                Button("Use current location") { start = nil; route.clear(); location.requestFix(for: .planner) }
+                    .frame(minHeight: 44)
+            } else if location.recentFix == nil {
+                Button("Get current location") { location.requestFix(for: .planner) }
+                    .frame(minHeight: 44)
+                if let issue = location.issue {
+                    Text(issue == .denied ? "Location access is off. Choose a starting place or enable access in Settings." : "Location isn’t precise enough. Try again or choose a place.")
+                        .font(.subheadline).foregroundStyle(AtlasStyle.muted)
                 }
             }
-            .navigationTitle("Plan a hike")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() } }
+            HStack(spacing: 12) {
+                Text("Maximum trail grade")
+                Spacer(minLength: 0)
+                Picker("Maximum trail grade", selection: Binding(
+                    get: { route.maximumTrailGrade },
+                    set: { route.setMaximumTrailGrade($0) }
+                )) {
+                    ForEach(0...6, id: \.self) { grade in
+                        Text("Grade \(grade)").tag(grade)
+                    }
+                }
+                .pickerStyle(.menu)
+                .labelsHidden()
+                .disabled(route.loading)
             }
-            .sheet(item: $selecting) { endpoint in
-                ExplorePlaceSearch(index: index) { place in
-                    if endpoint == .start {
-                        start = place
-                        location.cancelFix(for: .planner)
-                    } else { destination = place }
-                    route.clear()
-                    selecting = nil
+            .frame(minHeight: 44, alignment: .leading)
+            if let error = route.error { Text(error).foregroundStyle(AtlasStyle.muted) }
+            if let routeResult = route.result {
+                Text("Last calculated route").font(.headline).accessibilityAddTraits(.isHeader)
+                LabeledContent("Destination", value: route.destination)
+                LabeledContent("Distance", value: routeResult.distanceKm.formatted(.number.precision(.fractionLength(1))) + " km")
+                LabeledContent("Estimated time", value: Duration.seconds(routeResult.timeSeconds).formatted(.units(allowed: [.hours, .minutes], width: .abbreviated)))
+                Button("Show this route on map") { showRoute(); dismiss() }.frame(minHeight: 44)
+            }
+        } footer: {
+            AtlasFooter {
+                if route.loading {
+                    ProgressView("Finding a trail…").frame(maxWidth: .infinity, minHeight: 48)
+                } else {
+                    Button("Find a trail route", action: calculate)
+                        .buttonStyle(AtlasActionStyle())
+                        .disabled(destination == nil || (start == nil && location.recentFix == nil))
                 }
             }
-            .onAppear { if destination == nil { destination = initialDestination } }
-            .onDisappear {
-                request?.cancel()
-                location.cancelFix(for: .planner)
+        }
+        .sheet(item: $selecting) { endpoint in
+            ExplorePlaceSearch(index: resources.places) { place in
+                if endpoint == .start {
+                    start = place
+                    location.cancelFix(for: .planner)
+                } else { destination = place }
+                route.clear()
+                selecting = nil
             }
+            .atlasPresentation(0.39)
+        }
+        .onAppear { if destination == nil { destination = initialDestination } }
+        .onDisappear {
+            request?.cancel()
+            location.cancelFix(for: .planner)
         }
     }
 
-    private func endpointButton(_ title: String, place: String, icon: String,
+    private func endpointButton(_ title: String, place: String,
                                 select: @escaping () -> Void) -> some View {
         Button(action: select) {
             HStack(spacing: 12) {
-                Image(systemName: icon)
-                    .foregroundStyle(AtlasStyle.accent)
-                    .frame(width: 24)
-                    .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 4) {
                     Text(title)
                         .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                    Text(place)
-                        .font(.headline)
-                        .foregroundStyle(.primary)
+                        .foregroundStyle(AtlasStyle.muted)
+                    Text(place).font(.headline)
                 }
                 Spacer(minLength: 0)
+                Image(systemName: "chevron.down").font(.caption).accessibilityHidden(true)
             }
-            .frame(minHeight: 44)
+            .padding(.vertical, 8)
+            .frame(minHeight: 54)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .accessibilityLabel(title)
+        .accessibilityValue(place)
     }
 
     private func calculate() {
@@ -343,7 +342,7 @@ struct ExploreRoutePlanner: View {
         else { from = location.recentFix.flatMap { MapPoint(coordinate: $0.coordinate) } }
         guard let from else { location.requestFix(for: .planner); return }
         request = Task {
-            await route.calculate(region: region, from: from,
+            await route.calculate(resources: resources, from: from,
                 to: MapPoint(latE7: destination.latE7, lonE7: destination.lonE7), destination: destination.name)
         }
     }

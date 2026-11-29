@@ -29,16 +29,23 @@ enum AtlasAppearance: String, CaseIterable, Identifiable {
 }
 
 enum AtlasStyle {
-    static let accent = Color(uiColor: UIColor { traits in
-        if traits.userInterfaceStyle == .dark {
-            return UIColor(red: 145 / 255, green: 203 / 255, blue: 211 / 255, alpha: 1)
-        }
-        return UIColor(red: 22 / 255, green: 75 / 255, blue: 86 / 255, alpha: 1)
-    })
-    static let surface = Color(uiColor: UIColor { traits in
-        if traits.userInterfaceStyle == .dark { return .systemBackground }
-        return UIColor(red: 246 / 255, green: 248 / 255, blue: 247 / 255, alpha: 1)
-    })
+    static let ink = adaptive(0x102c35, 0xedf5f4)
+    static let muted = adaptive(0x455b60, 0xb8cbcd)
+    static let accent = adaptive(0x164b56, 0xa0d7e2)
+    static let onAccent = adaptive(0xffffff, 0x0b2730)
+    static let surface = adaptive(0xf6f8f7, 0x172629)
+    static let subtle = adaptive(0xe7eeee, 0x23373b)
+    static let rule = adaptive(0xcad8d8, 0x405356)
+    static let mapWash = adaptive(0xeaf3ed, 0x172527)
+
+    private static func adaptive(_ light: UInt32, _ dark: UInt32) -> Color {
+        Color(uiColor: UIColor { traits in
+            let rgb = traits.userInterfaceStyle == .dark ? dark : light
+            return UIColor(red: CGFloat((rgb >> 16) & 0xff) / 255,
+                           green: CGFloat((rgb >> 8) & 0xff) / 255,
+                           blue: CGFloat(rgb & 0xff) / 255, alpha: 1)
+        })
+    }
 }
 
 struct AtlasSettings: View {
@@ -47,117 +54,153 @@ struct AtlasSettings: View {
     let location: ExploreLocation
     let openWalkthrough: () -> Void
     let openReports: () -> Void
+    let showRegion: () -> Void
+    var openDiagnostics: (() -> Void)? = nil
+    @State private var page: Page?
+
+    private enum Page { case maps, permissions, appearance, sharing, credits }
 
     var body: some View {
-        List {
-            Section("On this phone") {
-                NavigationLink {
-                    AtlasOfflineMaps(model: model)
-                } label: {
-                    Label("Offline maps and storage", systemImage: "square.3.layers.3d")
-                }
-                NavigationLink {
-                    AtlasPermissions(location: location)
-                } label: {
-                    Label("Location and Bluetooth", systemImage: "location")
-                }
-                Picker("Appearance", selection: $appearance) {
-                    ForEach(AtlasAppearance.allCases) { option in
-                        Text(option.name).tag(option)
+        switch page {
+        case .maps:
+            AtlasOfflineMaps(model: model, back: showSettings, showOnMap: showRegion)
+        case .permissions:
+            AtlasPermissions(location: location, back: showSettings)
+        case .appearance:
+            AtlasSheet("Appearance", back: showSettings) {
+                ForEach(AtlasAppearance.allCases) { option in
+                    Button { appearance = option } label: {
+                        AtlasRow(title: option.name, icon: appearance == option ? "checkmark.circle.fill" : "circle")
                     }
-                }
-                .pickerStyle(.navigationLink)
-            }
-            Section("Your data") {
-                NavigationLink {
-                    List {
-                        Section("Nearby sharing") {
-                            Text("Nearby exchanges public reports while TrailMesh is open and you have started a sharing session.")
-                        }
-                        Section("Report storage") {
-                            Text("Reports are saved on this phone. You can clear eligible expired history from Trail reports.")
-                            Button("Open saved reports", action: openReports)
-                        }
-                    }
-                    .navigationTitle("Sharing and privacy")
-                    .navigationBarTitleDisplayMode(.inline)
-                } label: {
-                    Label("Sharing and privacy", systemImage: "antenna.radiowaves.left.and.right")
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(appearance == option ? .isSelected : [])
+                    AtlasDivider()
                 }
             }
-            Section("About TrailMesh") {
-                Button(action: openWalkthrough) {
-                    Label("How TrailMesh works", systemImage: "questionmark.circle")
+        case .sharing:
+            AtlasSheet("Sharing and privacy", back: showSettings) {
+                Text("Trail reports are public. Nearby can pass your report and its selected location to other hikers while TrailMesh is open.")
+                Button(action: openReports) {
+                    AtlasRow(title: "Saved reports", subtitle: "View history and remove eligible expired reports", icon: "text.bubble")
                 }
-                NavigationLink {
-                    AtlasMapCredits(attribution: model.attribution)
-                } label: {
-                    Label("Map data and licences", systemImage: "info.circle")
+                .buttonStyle(.plain)
+            }
+        case .credits:
+            AtlasMapCredits(attribution: model.attribution, back: showSettings)
+        case nil:
+            AtlasSheet("Settings") {
+                group("On this phone") {
+                    setting("Offline maps and storage", subtitle: model.hasDownloadedMap ? "Rila is downloaded" : nil,
+                            icon: "square.3.layers.3d", page: .maps)
+                    setting("Location and Bluetooth", icon: "location", page: .permissions)
+                    setting("Appearance", icon: "sun.max", detail: appearance.name, page: .appearance)
                 }
-                if let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String {
-                    LabeledContent("App version", value: version)
+                group("Your data") {
+                    setting("Sharing and privacy", icon: "antenna.radiowaves.left.and.right", page: .sharing)
+                }
+                group("About TrailMesh") {
+                    Button(action: openWalkthrough) { AtlasRow(title: "How TrailMesh works", icon: "questionmark.circle") }
+                        .buttonStyle(.plain)
+                    AtlasDivider()
+                    setting("Map data and licences", icon: "info.circle", page: .credits)
+                    if let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String {
+                        LabeledContent("App version", value: version).foregroundStyle(AtlasStyle.muted)
+                    }
+                    if let openDiagnostics {
+                        Button(action: openDiagnostics) { AtlasRow(title: "Developer tools", icon: "ellipsis") }
+                            .buttonStyle(.plain)
+                    }
                 }
             }
         }
-        .navigationTitle("Settings")
-        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private func showSettings() { page = nil }
+
+    private func setting(_ title: String, subtitle: String? = nil, icon: String, detail: String? = nil, page: Page) -> some View {
+        VStack(spacing: 0) {
+            Button { self.page = page } label: {
+                AtlasRow(title: title, subtitle: subtitle, icon: icon, detail: detail)
+            }
+            .buttonStyle(.plain)
+            AtlasDivider()
+        }
+    }
+
+    private func group<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(AtlasStyle.muted)
+                .accessibilityAddTraits(.isHeader)
+            content()
+        }
     }
 }
 
 struct AtlasOfflineMaps: View {
     let model: ExploreModel
+    var back: (() -> Void)? = nil
+    let showOnMap: () -> Void
+    @State private var detail = false
+    @State private var credits = false
     @State private var replacing = false
     @State private var removing = false
 
     var body: some View {
-        List {
-            switch model.state {
-            case .ready(let resources):
-                Section("Downloaded") {
-                    regionRow(resources.region.manifest.name)
-                    LabeledContent("Map storage", value: ByteCountFormatter.string(
-                        fromByteCount: resources.region.manifest.files.reduce(0) { $0 + $1.bytes },
-                        countStyle: .file
-                    ))
-                    Button("Remove downloaded map", role: .destructive) { removing = true }
-                }
-            case .checking:
-                ProgressView("Checking saved maps…")
-            case .removing:
-                ProgressView("Removing map…")
-            case .downloading:
-                Section("Available regions") {
-                    regionRow("Rila National Park")
-                    ProgressView("Downloading and checking map files…")
-                    Button("Cancel download", role: .cancel) { model.cancel() }
-                }
-            case .needsDownload, .downloadFailed, .needsRepair, .mapFailed:
-                Section("Available regions") {
-                    regionRow("Rila National Park")
+        Group {
+            if credits {
+                AtlasMapCredits(attribution: model.attribution, back: { credits = false })
+            } else if detail {
+                AtlasSheet("Rila National Park", back: { detail = false }) {
                     switch model.state {
+                    case .ready(let resources):
+                        Text("Available offline").foregroundStyle(AtlasStyle.muted)
+                        Text("Includes trails, huts, and summits in the downloaded region.")
+                        LabeledContent("Map storage", value: ByteCountFormatter.string(
+                            fromByteCount: resources.region.manifest.files.reduce(0) { $0 + $1.bytes }, countStyle: .file
+                        ))
+                        Button("Show on map", action: showOnMap).frame(minHeight: 44)
+                        Button("Remove downloaded map", role: .destructive) { removing = true }
+                            .buttonStyle(AtlasActionStyle(destructive: true))
+                    case .checking:
+                        ProgressView("Checking saved maps…")
+                    case .removing:
+                        ProgressView("Removing map…")
+                    case .downloading:
+                        ProgressView("Downloading and checking map files…")
+                        Button("Cancel download", role: .cancel) { model.cancel() }
+                            .frame(minHeight: 44)
                     case .downloadFailed(let message):
-                        Text(message).foregroundStyle(.secondary)
-                        Button("Try again") { model.download() }
+                        Text(message).foregroundStyle(AtlasStyle.muted)
+                        Button("Try again") { model.download() }.buttonStyle(AtlasActionStyle())
                     case .needsRepair(let message):
-                        Text(message).foregroundStyle(.secondary)
-                        Button("Replace download") { replacing = true }
+                        Text(message).foregroundStyle(AtlasStyle.muted)
+                        Button("Replace download") { replacing = true }.buttonStyle(AtlasActionStyle())
                     case .mapFailed:
-                        Text("TrailMesh couldn’t open the saved map.").foregroundStyle(.secondary)
-                        Button("Reopen map") { Task { await model.reopen() } }
-                    default:
-                        Button("Download map") { model.download() }
+                        Text("TrailMesh couldn’t open the saved map.")
+                        Button("Reopen map") { Task { await model.reopen() } }.buttonStyle(AtlasActionStyle())
+                    case .needsDownload:
+                        Text("Download the trails, huts, and summits in this region to use them offline.")
+                        Button("Download Rila") { model.download() }.buttonStyle(AtlasActionStyle())
                     }
+                    if let notice = model.storageNotice { Text(notice).foregroundStyle(AtlasStyle.muted) }
                 }
-            }
-            if let notice = model.storageNotice {
-                Section { Text(notice).foregroundStyle(.secondary) }
-            }
-            Section {
-                NavigationLink("Map data and licences") { AtlasMapCredits(attribution: model.attribution) }
+            } else {
+                AtlasSheet("Offline maps", back: back) {
+                    Text(model.hasDownloadedMap ? "Downloaded maps" : "Available regions")
+                        .font(.subheadline.weight(.semibold)).foregroundStyle(AtlasStyle.muted)
+                        .accessibilityAddTraits(.isHeader)
+                    Button { detail = true } label: {
+                        AtlasRow(title: "Rila National Park",
+                                 subtitle: model.hasDownloadedMap ? "Available offline" : "Trails, huts, and summits",
+                                 icon: "square.3.layers.3d")
+                    }
+                    .buttonStyle(.plain)
+                    AtlasDivider()
+                    Button("Map data and licences") { credits = true }
+                        .frame(minHeight: 44)
+                }
             }
         }
-        .navigationTitle("Offline maps")
-        .navigationBarTitleDisplayMode(.inline)
         .confirmationDialog("Replace the saved map?", isPresented: $replacing, titleVisibility: .visible) {
             Button("Replace and download", role: .destructive) { model.download(replacing: true) }
         } message: {
@@ -169,29 +212,21 @@ struct AtlasOfflineMaps: View {
             Text("You’ll need to download it again to use trails, search and routes in this region.")
         }
     }
-
-    private func regionRow(_ name: String) -> some View {
-        LabeledContent {
-            Text("Bulgaria")
-        } label: {
-            Label(name, systemImage: "map")
-        }
-    }
 }
 
 struct AtlasMapCredits: View {
     let attribution: String
+    var back: (() -> Void)? = nil
 
     var body: some View {
-        List {
-            Section("Map data") {
-                Text(attribution)
-                Link("OpenStreetMap licence", destination: URL(string: "https://www.openstreetmap.org/copyright")!)
-                Link("Terrain credits", destination: URL(string: "https://github.com/tilezen/joerd/blob/master/docs/attribution.md")!)
-            }
+        AtlasSheet("Map data and licences", back: back) {
+            Text(attribution)
+            Link("OpenStreetMap licence", destination: URL(string: "https://www.openstreetmap.org/copyright")!)
+                .frame(minHeight: 44)
+            AtlasDivider()
+            Link("Terrain credits", destination: URL(string: "https://github.com/tilezen/joerd/blob/master/docs/attribution.md")!)
+                .frame(minHeight: 44)
         }
-        .navigationTitle("Map data and licences")
-        .navigationBarTitleDisplayMode(.inline)
     }
 }
 
@@ -200,10 +235,11 @@ private struct AtlasPermissions: View {
     @Environment(\.scenePhase) private var scenePhase
     @State private var bluetooth = CBManager.authorization
     let location: ExploreLocation
+    let back: () -> Void
 
     var body: some View {
-        List {
-            Section {
+        AtlasSheet("Location and Bluetooth", back: back) {
+            VStack(alignment: .leading, spacing: 12) {
                 LabeledContent("Location", value: locationStatus)
                 Text("Location shows where you are on the map and can pin a report when you choose.")
                     .foregroundStyle(.secondary)
@@ -211,15 +247,12 @@ private struct AtlasPermissions: View {
                 Text("TrailMesh requests Bluetooth access when you start Nearby.")
                     .foregroundStyle(.secondary)
             }
-            Section {
-                Button("Open iPhone Settings") {
-                    guard let url = URL(string: UIApplication.openSettingsURLString) else { return }
-                    openURL(url)
-                }
+            Button("Open iPhone Settings") {
+                guard let url = URL(string: UIApplication.openSettingsURLString) else { return }
+                openURL(url)
             }
+            .buttonStyle(AtlasActionStyle())
         }
-        .navigationTitle("Location and Bluetooth")
-        .navigationBarTitleDisplayMode(.inline)
         .onChange(of: scenePhase, initial: true) { _, phase in
             if phase == .active { bluetooth = CBManager.authorization }
         }
