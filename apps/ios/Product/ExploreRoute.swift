@@ -260,17 +260,22 @@ struct ExploreRoutePlanner: View {
                         .font(.subheadline).foregroundStyle(AtlasStyle.muted)
                 }
             }
-            Picker("Maximum trail grade", selection: Binding(
-                get: { route.maximumTrailGrade },
-                set: { route.setMaximumTrailGrade($0) }
-            )) {
-                ForEach(0...6, id: \.self) { grade in
-                    Text("Grade \(grade)").tag(grade)
+            HStack(spacing: 12) {
+                Text("Maximum trail grade")
+                Spacer(minLength: 0)
+                Picker("Maximum trail grade", selection: Binding(
+                    get: { route.maximumTrailGrade },
+                    set: { route.setMaximumTrailGrade($0) }
+                )) {
+                    ForEach(0...6, id: \.self) { grade in
+                        Text("Grade \(grade)").tag(grade)
+                    }
                 }
+                .pickerStyle(.menu)
+                .labelsHidden()
+                .disabled(route.loading)
             }
-            .pickerStyle(.menu)
             .frame(minHeight: 44, alignment: .leading)
-            .disabled(route.loading)
             if let error = route.error { Text(error).foregroundStyle(AtlasStyle.muted) }
             if let routeResult = route.result {
                 Text("Last calculated route").font(.headline).accessibilityAddTraits(.isHeader)

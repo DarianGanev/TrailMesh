@@ -31,6 +31,7 @@ final class AtlasUITests: XCTestCase {
         let plannerTitle = app.staticTexts["atlas.sheet.title"]
         XCTAssertTrue(plannerTitle.waitForExistence(timeout: 8))
         XCTAssertEqual(plannerTitle.label, "Plan a hike")
+        XCTAssertTrue(app.staticTexts["Maximum trail grade"].exists)
         let findRoute = app.buttons["Find a trail route"]
         XCTAssertTrue(findRoute.exists)
         XCTAssertGreaterThan(findRoute.frame.midY, app.frame.maxY - 100, "The route action stays in the sheet footer")
@@ -85,7 +86,6 @@ final class AtlasUITests: XCTestCase {
         app.launchEnvironment["TRAILMESH_ATLAS_TEST_HASH"] = hash
         app.launchArguments += ["-trailmesh.completedWelcome", "YES", "-trailmesh.atlasAppearance", "light"]
         app.launch()
-        if app.staticTexts["Follow the trail"].exists { capture("atlas-startup") }
         return app
     }
 
