@@ -543,7 +543,10 @@ jobs:
           xcrun xcresulttool export attachments --path "$RUNNER_TEMP/TrailMeshAtlas.xcresult" --output-path "$RUNNER_TEMP/AtlasScreenshots"
       - name: Record the cold launch before XCTest waits for idle
         shell: bash
+        timeout-minutes: 4
         run: |
+          # With job control disabled, Bash starts background jobs with SIGINT ignored.
+          set -m
           simulator='${{ steps.simulator.outputs.id }}'
           video="$RUNNER_TEMP/AtlasScreenshots/cold-start.mp4"
           xcrun simctl bootstatus "$simulator" -b
@@ -559,6 +562,7 @@ jobs:
           SIMCTL_CHILD_TRAILMESH_ATLAS_TEST_HASH="$(cat "$RUNNER_TEMP/Rila/manifest.sha256")" \
             xcrun simctl launch "$simulator" org.trailmesh.ios -trailmesh.completedWelcome YES -trailmesh.atlasAppearance light
           sleep 4
+          echo "Stopping the simulator recording"
           kill -INT "$recorder"
           wait "$recorder" || test -s "$video"
           test -s "$video"
