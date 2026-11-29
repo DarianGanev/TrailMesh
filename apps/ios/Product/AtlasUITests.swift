@@ -16,7 +16,11 @@ final class AtlasUITests: XCTestCase {
         capture("atlas-explore")
 
         search.tap()
-        XCTAssertTrue(app.textFields["Search huts and summits"].waitForExistence(timeout: 8))
+        let query = app.textFields["Search huts and summits"]
+        XCTAssertTrue(query.waitForExistence(timeout: 8))
+        query.tap()
+        query.typeText("Malyovitsa")
+        XCTAssertTrue(app.buttons["Clear search"].waitForExistence(timeout: 8))
         capture("atlas-search")
         try closeSheet(app)
 
@@ -28,6 +32,8 @@ final class AtlasUITests: XCTestCase {
         XCTAssertTrue(findRoute.exists)
         XCTAssertGreaterThan(findRoute.frame.midY, app.frame.maxY - 100, "The route action stays in the sheet footer")
         XCTAssertLessThan(plannerTitle.frame.midX, app.buttons["Close"].frame.midX)
+        XCTAssertGreaterThan(plannerTitle.frame.minY, app.frame.minY + app.frame.height * 0.3,
+                             "The compact planner leaves room for the map")
         capture("atlas-plan")
         try closeSheet(app)
 

@@ -344,12 +344,10 @@ struct ExploreView: View {
         }
         .overlay(alignment: .top) {
             if !pickingMapPoint {
-                HStack(alignment: .top, spacing: 12) {
-                    if mapLoaded { mapHeading(resources.region.manifest).allowsHitTesting(false) }
-                    Spacer(minLength: 0)
-                    mapTool("Settings", icon: "gearshape") { showingSettings = true }
-                        .exploreGlass(in: Circle())
-                }
+                mapHeading(resources.region.manifest)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .opacity(mapLoaded ? 1 : 0)
+                .accessibilityHidden(!mapLoaded)
                 .padding(.horizontal, 20)
                 .padding(.top, 14)
                 .padding(.bottom, 35)
@@ -359,6 +357,7 @@ struct ExploreView: View {
                         .ignoresSafeArea(edges: .top)
                         .allowsHitTesting(false)
                 }
+                .allowsHitTesting(false)
             }
         }
         .overlay(alignment: .bottom) {
@@ -366,6 +365,7 @@ struct ExploreView: View {
                 if !pickingMapPoint {
                     mapTools(mapLoaded: mapLoaded)
                         .frame(maxWidth: .infinity, alignment: .trailing)
+                        .padding(.bottom, showInitialCredit || route.result != nil || locationNotice != nil || reportNotice != nil ? 0 : 24)
                 }
                 if !mapLoaded {
                     ProgressView("Opening map…")
@@ -553,7 +553,8 @@ struct ExploreView: View {
             toolDivider
             mapTool("My location", icon: "location", action: locateOnMap)
                 .disabled(!mapLoaded)
-
+            toolDivider
+            mapTool("Settings", icon: "gearshape") { showingSettings = true }
         }
         .padding(.vertical, 2)
         .exploreGlass(in: RoundedRectangle(cornerRadius: 23))
@@ -766,6 +767,7 @@ struct ExplorePlaceSearch: View {
     @State private var query = ""
     @State private var results: [Place] = []
     @State private var resultsQuery: String?
+    @FocusState private var searchFocused: Bool
     private var searchTerm: String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
 
     var body: some View {
@@ -776,10 +778,26 @@ struct ExplorePlaceSearch: View {
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
                     .submitLabel(.search)
+                    .focused($searchFocused)
+                if !query.isEmpty {
+                    Button { query = "" } label: {
+                        Label("Clear search", systemImage: "xmark")
+                            .labelStyle(.iconOnly)
+                            .font(.subheadline)
+                            .frame(width: 44, height: 44)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                }
             }
             .padding(.horizontal, 12)
             .frame(minHeight: 46)
             .background(AtlasStyle.subtle, in: RoundedRectangle(cornerRadius: 14))
+            .overlay {
+                RoundedRectangle(cornerRadius: 14)
+                    .strokeBorder(searchFocused ? AtlasStyle.accent : AtlasStyle.rule, lineWidth: searchFocused ? 2 : 1)
+                    .allowsHitTesting(false)
+            }
             if !searchTerm.isEmpty, resultsQuery != searchTerm {
                 ProgressView("Searching…")
             } else if results.isEmpty {
@@ -892,8 +910,8 @@ private struct InteractiveRilaMap: UIViewRepresentable {
         map.isPitchEnabled = false
         map.isRotateEnabled = false
         map.showsLogoView = false
-        let trailArea = CLLocationCoordinate2D(latitude: 42.181, longitude: 23.369)
-        map.setCenter(trailArea, zoomLevel: 12.3, animated: false)
+        let trailArea = CLLocationCoordinate2D(latitude: 42.183, longitude: 23.3725)
+        map.setCenter(trailArea, zoomLevel: 12.45, animated: false)
         map.showsAttributionButton = false
         let picker = UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.pickReportLocation(_:)))
         picker.isEnabled = false

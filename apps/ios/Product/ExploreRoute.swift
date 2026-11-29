@@ -241,11 +241,11 @@ struct ExploreRoutePlanner: View {
     var body: some View {
         AtlasSheet(title: "Plan a hike") {
             VStack(spacing: 0) {
-                endpointButton("Start", place: start?.name ?? "Current location", icon: "location") {
+                endpointButton("Start", place: start?.name ?? "Current location") {
                     selecting = .start
                 }
                 AtlasDivider()
-                endpointButton("Destination", place: destination?.name ?? "Choose a place", icon: "mountain.2") {
+                endpointButton("Destination", place: destination?.name ?? "Choose a place") {
                     selecting = .destination
                 }
                 AtlasDivider()
@@ -309,14 +309,10 @@ struct ExploreRoutePlanner: View {
         }
     }
 
-    private func endpointButton(_ title: String, place: String, icon: String,
+    private func endpointButton(_ title: String, place: String,
                                 select: @escaping () -> Void) -> some View {
         Button(action: select) {
             HStack(spacing: 12) {
-                Image(systemName: icon)
-                    .foregroundStyle(AtlasStyle.accent)
-                    .frame(width: 24)
-                    .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 4) {
                     Text(title)
                         .font(.subheadline)

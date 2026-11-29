@@ -137,7 +137,7 @@ private struct AtlasPresentation: ViewModifier {
             .presentationBackground {
                 if translucent && !reduceTransparency && appearance != .outdoor {
                     Rectangle().fill(.regularMaterial)
-                        .overlay { AtlasStyle.surface.opacity(0.25) }
+                        .overlay { AtlasStyle.surface.opacity(0.66) }
                 } else {
                     AtlasStyle.surface
                 }

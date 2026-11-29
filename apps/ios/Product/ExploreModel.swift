@@ -43,24 +43,44 @@ final class ExploreMapResources: Sendable {
             var layer = source
             var paint = layer["paint"] as? [String: Any] ?? [:]
             switch layer["id"] as? String {
+            case "paper":
+                paint["background-color"] = "#e9e6d6"
             case "mountain-relief":
                 paint["hillshade-shadow-color"] = "#586664"
+                paint["hillshade-highlight-color"] = "#fffdf5"
                 paint["hillshade-exaggeration"] = 0.49
             case "footpaths":
                 paint["line-color"] = "#4b5350"
+                paint["line-width"] = ["interpolate", ["linear"], ["zoom"], 10, 1.05, 15, 2.1] as [Any]
+                paint["line-dasharray"] = [2.1, 1.65]
+            case "tracks":
+                paint["line-color"] = "#827d63"
+            case "trail-names":
+                layer["minzoom"] = 13.5
+                paint["text-color"] = "#4b5350"
+            case "water":
+                paint["fill-color"] = "#7aa9bb"
             case "streams":
                 paint["line-color"] = "#357f9e"
+                paint["line-opacity"] = 0.8
             case "huts", "peaks":
                 guard var layout = layer["layout"] as? [String: Any] else { return source }
                 if let field = layout["text-field"] as? [Any], field.count == 3,
                    field.first as? String == "concat" {
                     layout["text-field"] = field[2]
                 }
-                layout["icon-image"] = (layer["id"] as? String) == "huts" ? "trailmesh-hut" : "trailmesh-peak"
+                let isHut = (layer["id"] as? String) == "huts"
+                layout["icon-image"] = isHut ? "trailmesh-hut" : "trailmesh-peak"
+                layout["text-size"] = isHut ? 13 : 12
+                layout["icon-padding"] = 6
                 layout["text-anchor"] = "left"
                 layout["text-offset"] = [0.8, 0]
+                layout["text-max-width"] = 12
+                layout["text-padding"] = 5
                 layout["text-optional"] = true
                 paint["text-color"] = "#252c26"
+                paint["text-halo-width"] = 1.5
+                paint["text-halo-color"] = "#fffdf3"
                 layer["layout"] = layout
             default:
                 return source
