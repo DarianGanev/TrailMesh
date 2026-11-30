@@ -61,6 +61,7 @@ final class ExploreReports {
     private(set) var hasMore = false
     private(set) var loading = false
     private(set) var error: String?
+    private(set) var needsClockRecovery = false
     private(set) var appendFailed = false
     private var cursor: ReportPageCursor?
     private var requestID: UUID?
@@ -137,6 +138,7 @@ final class ExploreReports {
             }
             try Task.checkCancellation()
             guard requestID == id else { return }
+            needsClockRecovery = false
             cursor = next
             hasMore = remaining
             if more {
@@ -150,7 +152,12 @@ final class ExploreReports {
         } catch {
             guard requestID == id else { return }
             appendFailed = more
-            self.error = more ? "Couldn’t load more reports." : "Reports couldn’t open. Check your device clock and try again."
+            if case .clock? = error as? ReportStoreError {
+                needsClockRecovery = true
+                self.error = "Reports are paused because this phone’s clock moved backward. Check Date & Time, then open Report storage."
+            } else {
+                self.error = more ? "Couldn’t load more reports." : "Couldn’t open saved reports."
+            }
             if !more {
                 entries = []
                 cursor = nil
@@ -185,7 +192,7 @@ final class ExploreReports {
         var confirmation: String {
             switch self {
             case .recoverClock:
-                "Confirm your device date and time are correct. This archives all saved reports on this phone and removes them from current results and sharing."
+                "Check that your phone shows the correct date and time. Recovery keeps saved reports in history and stops sharing them or showing them as current."
             case .removeExpired:
                 "Confirm your device date and time are correct. This permanently removes expired report history that is eligible for cleanup."
             }
@@ -194,7 +201,7 @@ final class ExploreReports {
         var failure: String {
             switch self {
             case .recoverClock:
-                "Clock recovery couldn’t finish. Check that your device time has been corrected backward."
+                "Couldn’t update saved reports. Try again."
             case .removeExpired:
                 "Cleanup couldn’t finish. Check the device clock and try again."
             }
@@ -373,7 +380,7 @@ struct ExploreReportsList: View {
                 }
             }
             if manifest != nil {
-                ForEach(matching, id: \.bundleID, content: reportRow)
+                reportRows(matching)
             } else {
                 let months = Dictionary(grouping: matching) { report in
                     let observed = ExploreReportDetails.date(report.observedAt)
@@ -382,7 +389,7 @@ struct ExploreReportsList: View {
                 ForEach(months.keys.sorted(by: >), id: \.self) { month in
                     Text(month.formatted(.dateTime.month(.wide).year()))
                         .font(.subheadline.weight(.semibold)).accessibilityAddTraits(.isHeader)
-                    ForEach(months[month] ?? [], id: \.bundleID, content: reportRow)
+                    reportRows(months[month] ?? [])
                 }
             }
             if entries.loading { ProgressView("Loading reports…") }
@@ -401,20 +408,26 @@ struct ExploreReportsList: View {
         }
     }
 
-    private func reportRow(_ report: StoredReport) -> some View {
-        VStack(spacing: 0) {
-            Button { selectedReport = report } label: {
-                HStack(spacing: 12) {
-                    AtlasRow(title: ReportCategory.title(for: report), subtitle: report.status.capitalized,
-                             icon: ReportCategory(rawValue: report.category)?.icon ?? "text.bubble")
-                    Text(ExploreReportDetails.date(report.observedAt), style: .relative)
-                        .font(.caption).monospacedDigit().foregroundStyle(AtlasStyle.muted)
-                }
-                .contentShape(Rectangle())
+    private func reportRows(_ reports: [StoredReport]) -> some View {
+        VStack(spacing: 4) {
+            ForEach(reports, id: \.bundleID) { report in
+                if report.bundleID != reports.first?.bundleID { AtlasDivider() }
+                reportRow(report)
             }
-            .buttonStyle(.plain)
-            AtlasDivider()
         }
+    }
+
+    private func reportRow(_ report: StoredReport) -> some View {
+        Button { selectedReport = report } label: {
+            HStack(spacing: 12) {
+                AtlasRow(title: ReportCategory.title(for: report), subtitle: report.status.capitalized,
+                         icon: ReportCategory(rawValue: report.category)?.icon ?? "text.bubble")
+                Text(ExploreReportDetails.date(report.observedAt).formatted(.relative(presentation: .named, unitsStyle: .abbreviated)))
+                    .font(.caption).foregroundStyle(AtlasStyle.muted)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
     }
 }
 
@@ -427,14 +440,23 @@ private struct ExploreReportStorageActions: View {
     @State private var notice: String?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 5) {
-            Button("Recover after a clock change") { confirm(.recoverClock) }
-                .frame(minHeight: 44).disabled(working)
-            Button("Remove expired reports") { confirm(.removeExpired) }
-                .frame(minHeight: 44).disabled(working)
+        VStack(alignment: .leading, spacing: 8) {
+            if reports.needsClockRecovery {
+                Button { confirm(.recoverClock) } label: {
+                    Label("Recover after a clock change", systemImage: "clock.arrow.circlepath")
+                }
+                .buttonStyle(.borderedProminent)
+                .disabled(working)
+            }
+            Button { confirm(.removeExpired) } label: {
+                Label("Remove expired reports", systemImage: "trash")
+            }
+            .buttonStyle(.bordered)
+            .disabled(working || reports.needsClockRecovery)
             if working { ProgressView("Updating report storage…") }
             if let notice { Text(notice).foregroundStyle(AtlasStyle.muted) }
         }
+        .controlSize(.large)
         .confirmationDialog(action?.title ?? "Report storage", isPresented: $showingConfirmation,
                             titleVisibility: .visible, presenting: action) { selected in
             Button("Confirm", role: .destructive) {
@@ -446,6 +468,11 @@ private struct ExploreReportStorageActions: View {
                         let count = try await reports.performConfirmedMaintenance(selected)
                         await didChange()
                         notice = selected.outcome(count)
+                    } catch ReportStoreError.clock {
+                        await didChange()
+                        notice = reports.needsClockRecovery
+                            ? "Set the correct date and time on this phone, then try again."
+                            : "The report clock is up to date. No reports were changed."
                     } catch {
                         notice = selected.failure
                     }
@@ -470,27 +497,36 @@ struct ExploreReportDetails: View {
 
     var body: some View {
         AtlasSheet(ReportCategory.title(for: report), back: back) {
-            if report.isQuarantined {
-                Text("Archived after a device clock correction.").foregroundStyle(AtlasStyle.muted)
-            } else if !ExploreReports.current(report) {
-                Text("This observation has expired.").foregroundStyle(AtlasStyle.muted)
-            }
-            Text(report.status.capitalized).font(.headline)
+            Text(report.status.capitalized).font(.title3.weight(.semibold))
             if !report.note.isEmpty { Text(report.note) }
-            AtlasDivider()
-            VStack(alignment: .leading, spacing: 8) {
-                LabeledContent("Observed", value: Self.date(report.observedAt).formatted())
-                LabeledContent("Saved here", value: Self.date(report.admittedAt).formatted())
-                LabeledContent("Expires", value: Self.date(report.effectiveExpiresAt).formatted())
-                if report.effectiveExpiresAt != report.expiresAt {
-                    LabeledContent("Signed expiry", value: Self.date(report.expiresAt).formatted())
+            if report.isQuarantined {
+                Text("Archived after a phone clock correction.").foregroundStyle(AtlasStyle.muted)
+            } else {
+                Text("Observed \(Self.date(report.observedAt).formatted(.relative(presentation: .named, unitsStyle: .wide)))")
+                    .font(.subheadline).foregroundStyle(AtlasStyle.muted)
+                if ExploreReports.current(report) {
+                    Text("Expires \(Self.date(report.effectiveExpiresAt).formatted(.relative(presentation: .named, unitsStyle: .wide)))")
+                        .font(.subheadline).foregroundStyle(AtlasStyle.muted)
+                } else {
+                    Text("Expired report").foregroundStyle(AtlasStyle.muted)
                 }
-                LabeledContent("Reported accuracy", value: "\(report.accuracy.formatted()) m")
             }
-            .font(.subheadline)
-            .monospacedDigit()
-            Text("Signature checked. The trail conditions come from the reporter.")
-                .font(.caption).foregroundStyle(AtlasStyle.muted)
+            AtlasDivider()
+            DisclosureGroup("Report details") {
+                VStack(alignment: .leading, spacing: 8) {
+                    LabeledContent("Observed", value: Self.date(report.observedAt).formatted(date: .abbreviated, time: .shortened))
+                    LabeledContent("Saved here", value: Self.date(report.admittedAt).formatted(date: .abbreviated, time: .shortened))
+                    LabeledContent("Expires", value: Self.date(report.effectiveExpiresAt).formatted(date: .abbreviated, time: .shortened))
+                    if report.effectiveExpiresAt != report.expiresAt {
+                        LabeledContent("Signed expiry", value: Self.date(report.expiresAt).formatted(date: .abbreviated, time: .shortened))
+                    }
+                    LabeledContent("Location accuracy", value: "About \(report.accuracy.formatted()) m")
+                    Text("Signature checked. Trail conditions come from the reporter.").font(.caption)
+                }
+                .font(.subheadline).foregroundStyle(AtlasStyle.muted)
+                .padding(.top, 8)
+            }
+            .frame(minHeight: 44)
             if let onMap { Button("Show on map", action: onMap).frame(minHeight: 44) }
         }
     }
