@@ -273,17 +273,11 @@ struct ExploreRoutePlanner: View {
                 }
                 .pickerStyle(.menu)
                 .labelsHidden()
+                .accessibilityIdentifier("atlas.route.grade")
                 .disabled(route.loading)
             }
             .frame(minHeight: 44, alignment: .leading)
             if let error = route.error { Text(error).foregroundStyle(AtlasStyle.muted) }
-            if let routeResult = route.result {
-                Text("Last calculated route").font(.headline).accessibilityAddTraits(.isHeader)
-                LabeledContent("Destination", value: route.destination)
-                LabeledContent("Distance", value: routeResult.distanceKm.formatted(.number.precision(.fractionLength(1))) + " km")
-                LabeledContent("Estimated time", value: Duration.seconds(routeResult.timeSeconds).formatted(.units(allowed: [.hours, .minutes], width: .abbreviated)))
-                Button("Show this route on map") { showRoute(); dismiss() }.frame(minHeight: 44)
-            }
         } footer: {
             AtlasFooter {
                 if route.loading {
@@ -341,9 +335,13 @@ struct ExploreRoutePlanner: View {
         if let start { from = MapPoint(latE7: start.latE7, lonE7: start.lonE7) }
         else { from = location.recentFix.flatMap { MapPoint(coordinate: $0.coordinate) } }
         guard let from else { location.requestFix(for: .planner); return }
+        request?.cancel()
         request = Task {
             await route.calculate(resources: resources, from: from,
                 to: MapPoint(latE7: destination.latE7, lonE7: destination.lonE7), destination: destination.name)
+            guard !Task.isCancelled, route.result != nil else { return }
+            showRoute()
+            dismiss()
         }
     }
 }

@@ -12,11 +12,9 @@ final class AtlasUITests: XCTestCase {
         let enabled = XCTNSPredicateExpectation(predicate: NSPredicate(format: "enabled == true"), object: plan)
         XCTAssertEqual(XCTWaiter.wait(for: [enabled], timeout: 20), .completed)
         let park = app.staticTexts["Rila National Park"]
-        let summit = app.staticTexts["Malyovitsa"]
-        XCTAssertTrue(summit.waitForExistence(timeout: 8))
+        let summit = app.staticTexts["Мальовица"]
         XCTAssertTrue(park.exists)
-        XCTAssertLessThan(park.frame.maxY, summit.frame.minY)
-        XCTAssertLessThan(park.frame.height, summit.frame.height)
+        XCTAssertFalse(app.staticTexts["Malyovitsa"].exists, "Launch must leave the map place unselected")
         let settings = app.buttons["Settings"]
         XCTAssertGreaterThan(search.frame.minY, app.frame.midY, "Map tools belong in the lower half")
         XCTAssertLessThanOrEqual(settings.frame.maxY, min(plan.frame.minY, reports.frame.minY),
@@ -31,7 +29,18 @@ final class AtlasUITests: XCTestCase {
         query.typeText("Malyovitsa")
         XCTAssertTrue(app.buttons["Clear search"].waitForExistence(timeout: 8))
         capture("atlas-search")
-        try closeSheet(app)
+        try choosePlace("Мальовица", in: app)
+        XCTAssertTrue(summit.waitForExistence(timeout: 8))
+        XCTAssertLessThan(park.frame.maxY, summit.frame.minY)
+        XCTAssertLessThan(park.frame.height, summit.frame.height)
+        capture("atlas-selected-place")
+
+        let panStart = app.coordinate(withNormalizedOffset: CGVector(dx: 0.78, dy: 0.34))
+        let panEnd = app.coordinate(withNormalizedOffset: CGVector(dx: 0.15, dy: 0.34))
+        panStart.press(forDuration: 0.05, thenDragTo: panEnd)
+        let summitGone = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: summit)
+        XCTAssertEqual(XCTWaiter.wait(for: [summitGone], timeout: 8), .completed)
+        XCTAssertTrue(park.exists)
 
         plan.tap()
         let plannerTitle = app.staticTexts["atlas.sheet.title"]
@@ -45,7 +54,27 @@ final class AtlasUITests: XCTestCase {
         XCTAssertGreaterThan(plannerTitle.frame.minY, app.frame.minY + app.frame.height * 0.3,
                              "The compact planner leaves room for the map")
         capture("atlas-plan")
-        try closeSheet(app)
+
+        app.buttons["Start"].tap()
+        try findPlace("Malyovitsa Hut", selecting: "Хижа Мальовица", in: app)
+        app.buttons["Destination"].tap()
+        try findPlace("Malyovitsa", selecting: "Мальовица", in: app)
+        let grade = app.descendants(matching: .any).matching(identifier: "atlas.route.grade").firstMatch
+        XCTAssertTrue(grade.waitForExistence(timeout: 8))
+        if !grade.isHittable { app.scrollViews.firstMatch.swipeUp() }
+        grade.tap()
+        let gradeThree = app.buttons["Grade 3"]
+        XCTAssertTrue(gradeThree.waitForExistence(timeout: 8))
+        gradeThree.tap()
+        XCTAssertTrue(findRoute.isEnabled)
+        findRoute.tap()
+        let startHike = app.buttons["Start hike"]
+        XCTAssertTrue(startHike.waitForExistence(timeout: 30))
+        XCTAssertFalse(plannerTitle.exists, "A ready route should go straight to the map")
+        XCTAssertTrue(app.descendants(matching: .any).matching(identifier: "atlas.route.distance").firstMatch.isHittable)
+        XCTAssertTrue(app.descendants(matching: .any).matching(identifier: "atlas.route.estimate").firstMatch.isHittable)
+        capture("atlas-route-preview")
+        app.buttons["Clear route"].tap()
 
         app.buttons["Offline maps"].tap()
         XCTAssertTrue(app.staticTexts["Downloaded maps"].waitForExistence(timeout: 8))
@@ -66,14 +95,33 @@ final class AtlasUITests: XCTestCase {
         app.buttons["Nearby"].tap()
         XCTAssertTrue(app.buttons["Start sharing"].waitForExistence(timeout: 8))
         capture("atlas-nearby")
+        let area = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "An area on the map")).firstMatch
+        XCTAssertTrue(area.waitForExistence(timeout: 8))
+        if !area.isHittable { app.scrollViews.firstMatch.swipeUp() }
+        area.tap()
+        let center = app.buttons["Use map center"]
+        XCTAssertTrue(center.waitForExistence(timeout: 8))
+        capture("atlas-nearby-area")
+        center.tap()
+        let selection = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "label CONTAINS %@", "Area selected")).firstMatch
+        XCTAssertTrue(selection.waitForExistence(timeout: 8))
         try closeSheet(app)
+    }
 
-        let panStart = app.coordinate(withNormalizedOffset: CGVector(dx: 0.78, dy: 0.34))
-        let panEnd = app.coordinate(withNormalizedOffset: CGVector(dx: 0.15, dy: 0.34))
-        panStart.press(forDuration: 0.05, thenDragTo: panEnd)
-        let summitGone = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: summit)
-        XCTAssertEqual(XCTWaiter.wait(for: [summitGone], timeout: 8), .completed)
-        XCTAssertTrue(park.exists)
+    @MainActor
+    private func findPlace(_ query: String, selecting name: String, in app: XCUIApplication) throws {
+        let field = app.textFields["Search huts and summits"]
+        XCTAssertTrue(field.waitForExistence(timeout: 8))
+        field.tap()
+        field.typeText(query)
+        try choosePlace(name, in: app)
+    }
+
+    @MainActor
+    private func choosePlace(_ name: String, in app: XCUIApplication) throws {
+        let button = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", name)).firstMatch
+        try XCTUnwrap(button.waitForExistence(timeout: 8) ? button : nil, "The named place must exist in the offline pack").tap()
     }
 
     @MainActor

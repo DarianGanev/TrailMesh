@@ -6,8 +6,6 @@ enum RilaRegion {
     static let releaseDirectory = URL(string: "https://github.com/DarianGanev/TrailMesh/releases/download/maps-rila-osm-2026-11-16-v1/")!
     static let manifestHash = "862f354fa7ee81ba88c841767773607efc91f5c875c564e9faedcb196ac2c10f"
     static let id = "rila"
-    static let openingSummitID = "node/274078291"
-    static let openingSummitName = "Malyovitsa"
     static let revision = "osm-2026-11-16-v1"
     static let attribution = "© OpenStreetMap contributors, ODbL 1.0. Terrain: Mapzen Terrain Tiles, EU-DEM and USGS."
 
@@ -22,7 +20,6 @@ final class ExploreMapResources: Sendable {
     let region: InstalledRegion
     let styleURL: URL
     let places: PlaceIndex
-    let openingPlace: Place?
     private let store: RegionStore
     private let lease: PackLease
 
@@ -32,10 +29,7 @@ final class ExploreMapResources: Sendable {
             root: region.root,
             files: Set(region.manifest.files.map(\.path))
         )
-        let places = try PlaceIndex(data: Data(contentsOf: region.root.appendingPathComponent("places.json")))
-        self.places = places
-        openingPlace = region.manifest.id == RilaRegion.id
-            ? places.places.first { $0.id == RilaRegion.openingSummitID } : nil
+        places = try PlaceIndex(data: Data(contentsOf: region.root.appendingPathComponent("places.json")))
         styleURL = URL.temporaryDirectory.appendingPathComponent("trailmesh-explore-\(UUID().uuidString).json")
         try Self.exploreStyle(style).write(to: styleURL, options: .atomic)
         self.region = region
