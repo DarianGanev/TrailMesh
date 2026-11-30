@@ -71,8 +71,12 @@ final class AtlasUITests: XCTestCase {
         let startHike = app.buttons["Start hike"]
         XCTAssertTrue(startHike.waitForExistence(timeout: 30))
         XCTAssertFalse(plannerTitle.exists, "A ready route should go straight to the map")
-        XCTAssertTrue(app.descendants(matching: .any).matching(identifier: "atlas.route.distance").firstMatch.isHittable)
-        XCTAssertTrue(app.descendants(matching: .any).matching(identifier: "atlas.route.estimate").firstMatch.isHittable)
+        for identifier in ["atlas.route.distance", "atlas.route.estimate"] {
+            let metric = app.descendants(matching: .any).matching(identifier: identifier).firstMatch
+            XCTAssertTrue(metric.exists, "\(identifier) should be exposed to accessibility")
+            XCTAssertFalse(metric.frame.isEmpty)
+            XCTAssertTrue(app.frame.contains(metric.frame), "\(identifier) should appear without scrolling")
+        }
         capture("atlas-route-preview")
         app.buttons["Clear route"].tap()
 

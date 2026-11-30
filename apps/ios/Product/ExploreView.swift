@@ -718,10 +718,15 @@ struct ExploreView: View {
 
     @ViewBuilder
     private func routeMetrics(_ result: HikingRoute) -> some View {
-        Label(result.distanceKm.formatted(.number.precision(.fractionLength(1))) + " km", systemImage: "point.topleft.down.to.point.bottomright.curvepath")
+        let distance = result.distanceKm.formatted(.number.precision(.fractionLength(1)))
+        Label("\(distance) km", systemImage: "point.topleft.down.to.point.bottomright.curvepath")
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Distance, \(distance) kilometers")
             .accessibilityIdentifier("atlas.route.distance")
         let estimate = Duration.seconds(result.timeSeconds).formatted(.units(allowed: [.hours, .minutes], width: .abbreviated))
         Label("About \(estimate)", systemImage: "clock")
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Estimated time, \(estimate)")
             .accessibilityIdentifier("atlas.route.estimate")
     }
 
