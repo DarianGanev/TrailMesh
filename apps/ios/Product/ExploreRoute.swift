@@ -134,7 +134,6 @@ final class ExploreRoute {
     private(set) var result: HikingRoute?
     private(set) var destination = ""
     private(set) var navigating = false
-    private(set) var loading = false
     private(set) var error: String?
     private(set) var geometryID: UUID?
     private(set) var maximumTrailGrade = 2
@@ -155,8 +154,6 @@ final class ExploreRoute {
         result = nil
         geometryID = nil
         error = nil
-        loading = true
-        defer { if requestID == id { loading = false } }
 
         let router = OfflineHikingRouter()
         do {
@@ -194,7 +191,6 @@ final class ExploreRoute {
         geometryID = nil
         result = nil
         error = nil
-        loading = false
         navigating = false
         turnInstruction = nil
         lastMatch = nil
@@ -238,6 +234,7 @@ struct ExploreRoutePlanner: View {
     }
 
     var body: some View {
+        let calculating = request != nil
         AtlasSheet(title: "Plan a hike") {
             VStack(spacing: 0) {
                 endpointButton("Start", place: start?.name ?? "Current location") {
@@ -249,12 +246,13 @@ struct ExploreRoutePlanner: View {
                 }
                 AtlasDivider()
             }
+            .disabled(calculating)
             if start != nil {
                 Button("Use current location") { start = nil; route.clear(); location.requestFix(for: .planner) }
-                    .frame(minHeight: 44)
+                    .frame(minHeight: 44).disabled(calculating)
             } else if location.recentFix == nil {
                 Button("Get current location") { location.requestFix(for: .planner) }
-                    .frame(minHeight: 44)
+                    .frame(minHeight: 44).disabled(calculating)
                 if let issue = location.issue {
                     Text(issue == .denied ? "Location access is off. Choose a starting place or enable access in Settings." : "Location isn’t precise enough. Try again or choose a place.")
                         .font(.subheadline).foregroundStyle(AtlasStyle.muted)
@@ -274,13 +272,13 @@ struct ExploreRoutePlanner: View {
                 .pickerStyle(.menu)
                 .labelsHidden()
                 .accessibilityIdentifier("atlas.route.grade")
-                .disabled(route.loading)
+                .disabled(calculating)
             }
             .frame(minHeight: 44, alignment: .leading)
             if let error = route.error { Text(error).foregroundStyle(AtlasStyle.muted) }
         } footer: {
             AtlasFooter {
-                if route.loading {
+                if calculating {
                     ProgressView("Finding a trail…").frame(maxWidth: .infinity, minHeight: 48)
                 } else {
                     Button("Find a trail route", action: calculate)
@@ -330,16 +328,16 @@ struct ExploreRoutePlanner: View {
     }
 
     private func calculate() {
-        guard let destination else { return }
+        guard request == nil, selecting == nil, let destination else { return }
         let from: MapPoint?
         if let start { from = MapPoint(latE7: start.latE7, lonE7: start.lonE7) }
         else { from = location.recentFix.flatMap { MapPoint(coordinate: $0.coordinate) } }
         guard let from else { location.requestFix(for: .planner); return }
-        request?.cancel()
         request = Task {
+            defer { request = nil }
             await route.calculate(resources: resources, from: from,
                 to: MapPoint(latE7: destination.latE7, lonE7: destination.lonE7), destination: destination.name)
-            guard !Task.isCancelled, route.result != nil else { return }
+            guard !Task.isCancelled, selecting == nil, route.result != nil else { return }
             showRoute()
             dismiss()
         }
