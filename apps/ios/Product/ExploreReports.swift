@@ -169,11 +169,17 @@ final class ExploreReports {
     func save(_ draft: ReportDraft) async throws {
         let repository = try await ProductReportStorage.shared.repository()
         let identity = try await ProductReportStorage.shared.identity()
-        let outcome = try await repository.author(draft, identity: identity, clock: { Self.now() })
-        switch outcome {
-        case .stored: break
-        case .rejected(.quota): throw SaveFailure.storageLimit
-        default: throw SaveFailure.invalid
+        do {
+            let outcome = try await repository.author(draft, identity: identity, clock: { Self.now() })
+            needsClockRecovery = false
+            switch outcome {
+            case .stored: break
+            case .rejected(.quota): throw SaveFailure.storageLimit
+            default: throw SaveFailure.invalid
+            }
+        } catch ReportStoreError.clock {
+            needsClockRecovery = true
+            throw ReportStoreError.clock
         }
     }
 
@@ -224,6 +230,7 @@ final class ExploreReports {
         case .removeExpired:
             count = try await repository.reclaimExpiredReportsAfterUserConfirmation(clock: { Self.now() })
         }
+        needsClockRecovery = false
         requestID = nil
         markerRequestID = nil
         loading = false
@@ -593,7 +600,8 @@ struct ExploreReportComposer: View {
                 .font(.subheadline).foregroundStyle(AtlasStyle.muted)
             if storageNeedsAttention {
                 ExploreReportStorageActions(reports: reports) {
-                    error = nil
+                    if reports.needsClockRecovery { await reports.page(in: manifest) }
+                    if !reports.needsClockRecovery { error = nil }
                     refreshMarkers()
                 }
             }
