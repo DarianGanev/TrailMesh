@@ -1,7 +1,7 @@
 package org.trailmesh.app.maps
 
 import org.trailmesh.app.AtlasPalette
-import org.trailmesh.app.R
+import org.trailmesh.app.AtlasUi
 import android.app.Activity
 import android.app.AlertDialog
 import android.app.Dialog
@@ -10,7 +10,6 @@ import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.RippleDrawable
-import android.os.Build
 import android.view.Gravity
 import android.text.InputFilter
 import android.view.View
@@ -19,7 +18,6 @@ import android.widget.ArrayAdapter
 import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
-import android.widget.ScrollView
 import android.widget.Spinner
 import android.widget.TextView
 import kotlinx.coroutines.CancellationException
@@ -48,6 +46,7 @@ internal data class ReportPoint(val point: MapPoint, val accuracyM: Long)
 
 internal class FieldReports(
     private val activity: Activity,
+    private val atlas: AtlasUi,
     private val scope: CoroutineScope,
     private val chooseMapPoint: ((ReportPoint) -> Unit) -> Unit,
     private val currentLocation: ((ReportPoint?) -> Unit) -> Unit,
@@ -55,7 +54,6 @@ internal class FieldReports(
     private val saved: () -> Unit,
 ) {
     private val palette = AtlasPalette(activity)
-    private val PAPER get() = palette.paper
     private val INK get() = palette.ink
     private val ACCENT get() = if (palette.dark) palette.ink else palette.action
     private val TINT get() = palette.tinted
@@ -83,9 +81,9 @@ internal class FieldReports(
             try { block(repository) } finally { repository.close() }
         }
 
-    private fun registerRefresh(dialog: Dialog, refresh: () -> Unit, cleanup: () -> Unit) {
+    private fun registerRefresh(dialog: Dialog, refresh: () -> Unit, cleanup: () -> Unit): () -> Unit {
         activeReports[dialog] = refresh
-        dialog.setOnDismissListener {
+        return {
             activeReports.remove(dialog)
             cleanup()
         }
@@ -114,33 +112,24 @@ internal class FieldReports(
         var currentPage: ReportPageCursor? = null
         var loading: Job? = null
         var displayGeneration = 0
-        val dialog = Dialog(activity, if (palette.dark) R.style.TrailMesh_Dark else R.style.TrailMesh)
-        val back = action("Back to map") { dialog.dismiss() }.apply { setTextColor(ACCENT) }
-        val header = LinearLayout(activity).apply { gravity = Gravity.CENTER_VERTICAL }
-        header.addView(text("Trail reports").apply {
-            textSize = 24f
-            typeface = Typeface.DEFAULT_BOLD
-            if (Build.VERSION.SDK_INT >= 28) isAccessibilityHeading = true
-        }, LinearLayout.LayoutParams(0, -2, 1f))
-        if (withoutMap == null) header.addView(action("New report") {
-            dialog.dismiss()
-            newReport()
-        }.apply {
-            background = controlBackground(TINT, 9)
-            setTextColor(ACCENT)
-        })
-        val screen = column().apply {
-            setBackgroundColor(PAPER)
-            setPadding(dp(14), dp(8), dp(14), dp(8))
-            addView(back, LinearLayout.LayoutParams(-2, -2))
-            addView(header)
-            if (withoutMap != null) addView(action("Browse offline maps") {
-                dialog.dismiss()
-                withoutMap()
-            }, LinearLayout.LayoutParams(-2, -2))
-            addView(scroll(panel, horizontalPadding = 0), LinearLayout.LayoutParams(-1, 0, 1f))
+        var storageBusy = false
+        var clockRecoveryNeeded = false
+        val sheet = atlas.sheet("Trail reports", 0.56f)
+        val dialog = sheet.dialog
+        val storage = column().apply { visibility = View.GONE }
+        val storageMessage = text("").apply { visibility = View.GONE }
+        val recoverClock = atlas.button("Recover after a clock change", primary = true) {}
+        val removeExpired = atlas.button("Remove expired reports") {}
+        fun updateStorage() {
+            recoverClock.visibility = if (clockRecoveryNeeded) View.VISIBLE else View.GONE
+            recoverClock.isEnabled = !storageBusy
+            removeExpired.isEnabled = !storageBusy && !clockRecoveryNeeded
         }
-        dialog.setContentView(screen)
+        sheet.content(panel)
+        sheet.footer(atlas.button(if (withoutMap == null) "Leave a report" else "Browse offline maps", primary = true) {
+            dialog.dismiss()
+            if (withoutMap == null) newReport() else withoutMap()
+        })
 
         fun load(cursor: ReportPageCursor? = null) {
             currentPage = cursor
@@ -153,6 +142,8 @@ internal class FieldReports(
                 try {
                     val result = page(bounds, history, cursor)
                     if (!dialog.isShowing || generation != displayGeneration) return@launch
+                    clockRecoveryNeeded = false
+                    updateStorage()
                     val candidates = fieldRows(result.reports)
                     next = result.nextCursor.takeIf { result.hasMore }
                     do {
@@ -163,15 +154,16 @@ internal class FieldReports(
                             rows.addView(text(if (result.hasMore) "No matching reports on this page."
                                 else if (history) "No older reports in this area." else "No recent reports in this area."))
                         }
-                        for (item in reports) {
+                        for ((index, item) in reports.withIndex()) {
                             rows.addView(action("${reportTitle(item)}\n${age(item.observedAt)}") {
                                 details(item, showOnMap = withoutMap == null, beforeShowOnMap = dialog::dismiss)
                             }.apply {
                                 gravity = Gravity.START or Gravity.CENTER_VERTICAL
                                 minimumHeight = dp(66)
                             }, LinearLayout.LayoutParams(-1, -2))
-                            rows.addView(View(activity).apply { setBackgroundColor(LINE) },
-                                LinearLayout.LayoutParams(-1, dp(1)))
+                            if (index < reports.lastIndex) rows.addView(
+                                View(activity).apply { setBackgroundColor(LINE) }, LinearLayout.LayoutParams(-1, dp(1)),
+                            )
                         }
                         if (next != null) rows.addView(action("More reports") { load(next) })
                         val expiry = candidates.filter { it.isCurrentAt(now) }
@@ -182,6 +174,9 @@ internal class FieldReports(
                     throw cancelled
                 } catch (error: Exception) {
                     if (!dialog.isShowing || generation != displayGeneration) return@launch
+                    clockRecoveryNeeded = (error as? ReportStoreException)?.reason == StoreFailure.CLOCK
+                    if (clockRecoveryNeeded) storage.visibility = View.VISIBLE
+                    updateStorage()
                     rows.removeAllViews()
                     rows.addView(text(readError(error)))
                     rows.addView(action("Try again") { load(cursor) })
@@ -190,7 +185,7 @@ internal class FieldReports(
         }
 
         val recent = action("Recent") {}
-        val older = action("History") {}
+        val older = action("Expired") {}
         fun selectHistory(showHistory: Boolean) {
             history = showHistory
             filterAppearance(recent, !showHistory)
@@ -203,13 +198,53 @@ internal class FieldReports(
         filters.addView(older, LinearLayout.LayoutParams(0, -2, 1f))
         panel.addView(filters)
         panel.addView(rows)
-        registerRefresh(dialog, { load(currentPage) }, { loading?.cancel() })
-        dialog.show()
-        dialog.window?.let { window ->
-            window.setLayout(-1, -1)
-            @Suppress("DEPRECATION")
-            window.decorView.systemUiVisibility = if (palette.dark) 0 else View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR
+        sheet.row("Report storage") {
+            storage.visibility = if (storage.visibility == View.VISIBLE) View.GONE else View.VISIBLE
         }
+        fun confirmStorage(recover: Boolean) {
+            val title = if (recover) "Recover after a clock change" else "Remove expired reports"
+            val body = if (recover) {
+                "Check your phone’s date and time first. Recovery holds previously saved reports so they cannot reappear as current."
+            } else {
+                "Check that your phone’s date and time are correct. This removes eligible expired reports from this phone."
+            }
+            AlertDialog.Builder(activity).setTitle(title).setMessage(body)
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton("Confirm") { _, _ ->
+                    storageBusy = true
+                    updateStorage()
+                    storageMessage.visibility = View.VISIBLE
+                    storageMessage.text = "Updating report storage…"
+                    scope.launch {
+                        try {
+                            val count = withRepository {
+                                if (recover) it.recoverClockAfterUserConfirmation(System::currentTimeMillis)
+                                else it.reclaimExpiredReportsAfterUserConfirmation(System::currentTimeMillis)
+                            }
+                            storageMessage.text = if (recover) "Report clock recovered."
+                                else if (count == 0) "No expired reports to remove."
+                                else if (count == 1) "Removed 1 expired report." else "Removed $count expired reports."
+                            saved()
+                        } catch (cancelled: CancellationException) {
+                            throw cancelled
+                        } catch (error: Exception) {
+                            storageMessage.text = readError(error)
+                            clockRecoveryNeeded = (error as? ReportStoreException)?.reason == StoreFailure.CLOCK
+                        } finally {
+                            storageBusy = false
+                            updateStorage()
+                        }
+                    }
+                }.show()
+        }
+        recoverClock.setOnClickListener { confirmStorage(recover = true) }
+        removeExpired.setOnClickListener { confirmStorage(recover = false) }
+        storage.addView(recoverClock)
+        storage.addView(removeExpired)
+        storage.addView(storageMessage)
+        sheet.content(storage)
+        updateStorage()
+        sheet.show(registerRefresh(dialog, { load(currentPage) }, { loading?.cancel() }))
         selectHistory(false)
     }
 
@@ -229,31 +264,31 @@ internal class FieldReports(
                 report.isCurrentAt(now) -> "Current"
                 else -> "Expired"
             }
-            status.text = "$state. $location."
+            status.text = if (report.isCurrentAt(now)) "Observed ${age(report.observedAt).replaceFirstChar { it.lowercase() }}"
+                else state
         }
         updateStatus()
-        val panel = column().apply {
-            if (report.note.isNotBlank()) addView(text(report.note))
-            addView(status)
-            addView(text(
+        val sheet = atlas.sheet(display(report.category), 0.53f)
+        sheet.content(atlas.text(display(report.status), 17f, bold = true))
+        if (report.note.isNotBlank()) sheet.note(report.note)
+        sheet.content(status)
+        val metadata = text(
                 "Observed ${time.format(Date(report.observedAt))}\n" +
                     "Saved on this phone ${time.format(Date(report.admittedAt))}\n" +
                     "Effective expiry ${time.format(Date(report.effectiveExpiresAt))}" +
                     (if (report.expiresAt != report.effectiveExpiresAt)
                         "\nPublished expiry ${time.format(Date(report.expiresAt))}" else "") +
-                    "\n\n$source. Signature verified. Author identity and observation unverified.",
-            ))
+                    "\n$location. $source.\n\nSignature checked. The trail conditions come from the reporter.",
+        ).apply { visibility = View.GONE }
+        sheet.row("Report details") {
+            metadata.visibility = if (metadata.visibility == View.VISIBLE) View.GONE else View.VISIBLE
         }
-        val dialog = AlertDialog.Builder(activity)
-            .setTitle(reportTitle(report))
-            .setView(scroll(panel))
-            .setNegativeButton("Close", null)
-            .apply {
-                if (showOnMap) setPositiveButton("Show on map") { _, _ ->
-                    beforeShowOnMap()
-                    centerOn(MapPoint(report.latE7, report.lonE7))
-                }
-            }.show()
+        sheet.content(metadata)
+        if (showOnMap) sheet.row("Show on map") {
+            sheet.dialog.dismiss()
+            beforeShowOnMap()
+            centerOn(MapPoint(report.latE7, report.lonE7))
+        }
         var expiry: Job? = null
         fun refresh() {
             expiry?.cancel()
@@ -264,34 +299,30 @@ internal class FieldReports(
                 updateStatus()
             } else null
         }
-        registerRefresh(dialog, ::refresh) {
+        sheet.show(registerRefresh(sheet.dialog, ::refresh) {
             expiry?.cancel()
             onClosed()
-        }
+        })
         refresh()
     }
 
     fun newReport(locationMessage: String = "Choose where you saw the condition.") {
         if (saving) return
-        val panel = column()
-        panel.addView(text(locationMessage))
-        val prompt = AlertDialog.Builder(activity)
-            .setTitle("Report location")
-            .setView(scroll(panel))
-            .setNegativeButton("Cancel", null)
-            .create()
-        panel.addView(action("Use my location") {
+        val sheet = atlas.sheet("Report location", 0.39f)
+        val prompt = sheet.dialog
+        sheet.note(locationMessage)
+        sheet.row("Use my location") {
             prompt.dismiss()
             currentLocation { point ->
                 if (point != null) compose(point)
                 else newReport("A recent location is unavailable. You can choose a point on the map.")
             }
-        })
-        panel.addView(action("Choose on map") {
+        }
+        sheet.row("Choose on map") {
             prompt.dismiss()
             chooseMapPoint(::compose)
-        })
-        prompt.show()
+        }
+        sheet.show()
     }
 
     private fun compose(location: ReportPoint) {
@@ -322,15 +353,13 @@ internal class FieldReports(
         panel.addView(text("This public report includes the chosen location and your note. Nearby hikers may receive it."))
         val status = text("")
         panel.addView(status)
-        val dialog = AlertDialog.Builder(activity)
-            .setTitle("New report")
-            .setView(scroll(panel))
-            .setPositiveButton("Save public report", null)
-            .setNegativeButton("Cancel", null)
-            .create()
-        dialog.show()
-        val submit = dialog.getButton(AlertDialog.BUTTON_POSITIVE)
-        val cancel = dialog.getButton(AlertDialog.BUTTON_NEGATIVE)
+        val sheet = atlas.sheet("Leave a report", 0.74f)
+        val dialog = sheet.dialog
+        sheet.content(panel)
+        val submit = atlas.button("Save public report", primary = true) {}
+        sheet.footer(submit)
+        sheet.show()
+        dialog.window?.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
         submit.setOnClickListener {
             if (saving) return@setOnClickListener
             val type = TYPES[categories.selectedItemPosition.coerceAtLeast(0)]
@@ -345,8 +374,7 @@ internal class FieldReports(
                 location.accuracyM, note, now + 86_400_000L)
             saving = true
             submit.isEnabled = false
-            cancel.isEnabled = false
-            dialog.setCancelable(false)
+            sheet.setDismissEnabled(false)
             status.text = "Saving..."
             scope.launch {
                 try {
@@ -366,8 +394,7 @@ internal class FieldReports(
                     saving = false
                     if (dialog.isShowing) {
                         submit.isEnabled = true
-                        cancel.isEnabled = true
-                        dialog.setCancelable(true)
+                        sheet.setDismissEnabled(true)
                     }
                 }
             }
@@ -406,10 +433,6 @@ internal class FieldReports(
         }, null,
     )
 
-    private fun scroll(content: View, horizontalPadding: Int = 20) = ScrollView(activity).apply {
-        setPadding(dp(horizontalPadding), 0, dp(horizontalPadding), dp(8))
-        addView(content, -1, -2)
-    }
     private fun dp(value: Int) = (value * activity.resources.displayMetrics.density + 0.5f).toInt()
 
     fun reportTitle(item: StoredReport): String = "${display(item.category)}: ${display(item.status)}"

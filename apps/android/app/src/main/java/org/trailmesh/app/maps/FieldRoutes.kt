@@ -40,6 +40,7 @@ internal class FieldRoutes(
     private val session: FieldRouteSession,
     private val atlas: AtlasUi,
     private val selectPlace: ((MountainPlace) -> Unit) -> Unit,
+    private val currentLocation: ((MapPoint?) -> Unit) -> Unit,
     private val updateMap: (HikingRoute?, Boolean) -> Unit,
     private val updateGuidance: (String?) -> Unit,
     private val startLocation: () -> Unit,
@@ -51,13 +52,30 @@ internal class FieldRoutes(
     private var routeJob: Job? = null
     private var planner: android.app.Dialog? = null
     private var waitingForLocation = false
+    private var plannerNotice: String? = null
     val following: Boolean get() = session.following
+    var centersOnLocation = true
+        private set
+
+    fun toggleCentering() {
+        centersOnLocation = !centersOnLocation
+        if (centersOnLocation) startLocation()
+    }
+
+    fun startHike() {
+        if (session.route == null || following) return
+        session.following = true
+        centersOnLocation = true
+        waitingForLocation = false
+        updateGuidance("Waiting for GPS. Follow the highlighted trail.")
+        startLocation()
+    }
 
     fun restoreMap() {
         val route = session.route ?: return
         updateMap(route, false)
         if (following) locationPaused()
-        else updateGuidance("Route ready. Open the hike to start guidance.")
+        else updateGuidance(null)
     }
 
     fun open(initialDestination: MountainPlace? = null) {
@@ -77,16 +95,27 @@ internal class FieldRoutes(
             return
         }
         if (session.destination == null) session.destination = initialDestination
-        val sheet = atlas.sheet(if (session.route == null) "Plan a hike" else "Review your hike")
-        sheet.choice("Start", session.origin?.name ?: "Choose a start", R.drawable.ic_atlas_locate) {
+        val sheet = atlas.sheet("Plan a hike", 0.53f)
+        sheet.choice("Start", session.origin?.name ?: "Current location", R.drawable.ic_atlas_locate) {
             sheet.dialog.dismiss()
-            selectPlace { place -> session.origin = place; resetPreview() }
+            val start = atlas.sheet("Choose a start", 0.39f, { open() })
+            start.setting("Use current location", icon = R.drawable.ic_atlas_locate) {
+                start.dialog.dismiss()
+                session.origin = null
+                resetPreview()
+            }
+            start.row("Find a place") {
+                start.dialog.dismiss()
+                selectPlace { place -> session.origin = place; resetPreview() }
+            }
+            planner = start.dialog
+            start.show()
         }
         sheet.choice("Destination", session.destination?.name ?: "Choose a destination", R.drawable.ic_map_peak) {
             sheet.dialog.dismiss()
             selectPlace { place -> session.destination = place; resetPreview() }
         }
-        sheet.row("Maximum trail grade", "Grade ${session.maximumGrade}") {
+        sheet.setting("Maximum trail grade", "Grade ${session.maximumGrade}", R.drawable.ic_map_peak) {
             sheet.dialog.dismiss()
             val grades = Array(7) { "Grade $it" }
             AlertDialog.Builder(activity).setTitle("Maximum trail grade")
@@ -103,26 +132,25 @@ internal class FieldRoutes(
             sheet.note("${distance.format(current.distanceKm)} km. About $minutes min.")
             sheet.primary("Start guidance") {
                 sheet.dialog.dismiss()
-                session.following = true
-                waitingForLocation = false
-                updateGuidance("Waiting for GPS. Follow the highlighted trail.")
-                startLocation()
+                startHike()
             }
             sheet.row("Clear route") {
                 sheet.dialog.dismiss()
                 end()
             }
         } else {
-            sheet.primary("Find a trail route", enabled = session.origin != null && session.destination != null) {
+            plannerNotice?.let(sheet::note)
+            sheet.footer(atlas.button("Find a trail route", primary = true) {
                 sheet.dialog.dismiss()
                 compute()
-            }
+            }.apply { isEnabled = session.destination != null })
         }
         planner = sheet.dialog
         sheet.show()
     }
 
     private fun resetPreview() {
+        plannerNotice = null
         session.route = null
         updateMap(null, false)
         updateGuidance(null)
@@ -130,18 +158,37 @@ internal class FieldRoutes(
     }
 
     private fun compute() {
-        val from = session.origin ?: return
         val to = session.destination ?: return
-        if (from.id == to.id || from.point == to.point) {
-            AlertDialog.Builder(activity).setMessage("Choose a different start and destination.")
-                .setPositiveButton("OK") { _, _ -> open() }.show()
+        val from = session.origin
+        plannerNotice = null
+        if (from == null) {
+            computing = true
+            updateGuidance("Finding your location…")
+            currentLocation { point ->
+                computing = false
+                if (point == null) {
+                    updateGuidance(null)
+                    plannerNotice = "Your location is unavailable in this map. Choose a start on the map."
+                    open()
+                } else calculate(point, to.point)
+            }
+            return
+        }
+        calculate(from.point, to.point)
+    }
+
+    private fun calculate(from: MapPoint, to: MapPoint) {
+        if (from == to) {
+            updateGuidance(null)
+            plannerNotice = "Choose a different start and destination."
+            open()
             return
         }
         computing = true
         updateGuidance("Finding a hiking route...")
         routeJob = scope.launch {
             try {
-                val pending = router.route(from.point, to.point, session.maximumGrade)
+                val pending = router.route(from, to, session.maximumGrade)
                 val result = try {
                     runInterruptible(Dispatchers.IO) { pending.get() }
                 } finally {
@@ -149,7 +196,7 @@ internal class FieldRoutes(
                 }
                 session.route = result
                 updateMap(result, true)
-                updateGuidance("Route ready. Open the hike to start guidance.")
+                updateGuidance(null)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
@@ -209,6 +256,7 @@ internal class FieldRoutes(
     fun end() {
         guidanceJob?.cancel()
         session.following = false
+        centersOnLocation = true
         waitingForLocation = false
         stopLocation()
         session.route = null

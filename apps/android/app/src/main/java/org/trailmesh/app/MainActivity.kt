@@ -114,7 +114,7 @@ class MainActivity : Activity() {
     private var fieldLayers: FieldMapLayers? = null
     private var fieldRoutes: FieldRoutes? = null
     private val fieldReports by lazy {
-        FieldReports(this, scope, ::startMapPointSelection, { result ->
+        FieldReports(this, atlas, scope, ::startMapPointSelection, { result ->
             requestReportLocation { point ->
                 val installed = region.state.value as? ExploreRegionState.Ready
                 result(point?.takeIf { installed?.region?.manifest?.bounds?.contains(it.point) == true })
@@ -135,11 +135,18 @@ class MainActivity : Activity() {
         get() = locationRequested || fieldRoutes?.following == true
     private var mapReports: List<StoredReport> = emptyList()
     private var chooseReportPoint: ((ReportPoint) -> Unit)? = null
+    private var nearbyArea: MapPoint? = null
+    private var cancelMapPicking: (() -> Unit)? = null
+    private var useMapCenter: Button? = null
+    private var pickerHeading: TextView? = null
+    private var pickerTarget: View? = null
+    private var mapActionDock: View? = null
     private var guidance: TextView? = null
     private var mapHeading: TextView? = null
     private var mapRegionHeading: TextView? = null
     private var mapTitleBlock: View? = null
     private var hikeButton: Button? = null
+    private var hikePanel: LinearLayout? = null
     private var selectedPlace: MountainPlace? = null
     private val reportClockChanged = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
@@ -201,7 +208,8 @@ class MainActivity : Activity() {
         root.addView(header, LinearLayout.LayoutParams(-1, -2))
         content = FrameLayout(this)
         root.addView(content, LinearLayout.LayoutParams(-1, 0, 1f))
-        setContentView(root)
+        val screen = FrameLayout(this).apply { addView(root, FrameLayout.LayoutParams(-1, -1)) }
+        setContentView(screen)
         if (Build.VERSION.SDK_INT >= 30) {
             val lightBars = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or
                 WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
@@ -209,7 +217,28 @@ class MainActivity : Activity() {
         }
 
         scope.launch { region.state.collect(::render) }
-        if (!showNearbyOnResume && !atlasPreferences.getBoolean("welcome_complete", false)) {
+        if (savedInstanceState == null && !showNearbyOnResume) {
+            val launch = column().apply {
+                gravity = Gravity.CENTER
+                isClickable = true
+                setBackgroundColor(0xFF122D26.toInt())
+                addView(AtlasLaunchMark(this@MainActivity).apply {
+                    importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                }, LinearLayout.LayoutParams(dp(176), dp(114)))
+                addView(label("Follow the trail", 17f, Color.WHITE, true),
+                    LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(12) })
+            }
+            screen.addView(launch, FrameLayout.LayoutParams(-1, -1))
+            root.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+            scope.launch {
+                delay(1800L)
+                screen.removeView(launch)
+                root.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
+                if (!isFinishing && !isDestroyed && !atlasPreferences.getBoolean("welcome_complete", false)) {
+                    atlas.showWelcome()
+                }
+            }
+        } else if (!showNearbyOnResume && !atlasPreferences.getBoolean("welcome_complete", false)) {
             root.post { if (!isFinishing && !isDestroyed) atlas.showWelcome() }
         }
         scope.launch {
@@ -319,11 +348,17 @@ class MainActivity : Activity() {
         locationRequested = false
         locationOneShot = null
         chooseReportPoint = null
+        cancelMapPicking = null
+        useMapCenter = null
+        pickerHeading = null
+        pickerTarget = null
+        mapActionDock = null
         guidance = null
         mapHeading = null
         mapRegionHeading = null
         mapTitleBlock = null
         hikeButton = null
+        hikePanel = null
         selectedPlace = null
         pickLocation = null
         mapControls = null
@@ -591,15 +626,34 @@ class MainActivity : Activity() {
             visibility = View.GONE
             accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
         }.also { trailState.addView(it) }
-        pickLocation = LinearLayout(this).apply {
-            gravity = Gravity.CENTER_VERTICAL
-            background = mapSurface(12)
+        pickLocation = column().apply {
+            background = mapSurface(18)
+            setPadding(dp(14), dp(12), dp(14), dp(8))
             visibility = View.GONE
             addView(label("Tap the report location", 15f).apply {
-                setPadding(dp(14), 0, 0, 0)
-            }, LinearLayout.LayoutParams(0, -2, 1f))
-            addView(button("Cancel") { finishMapPointSelection() })
-        }.also { trailState.addView(it, itemParams(top = 6)) }
+                typeface = Typeface.DEFAULT_BOLD
+            }.also { pickerHeading = it })
+            val confirm = atlas.button("Use map center", primary = true) {
+                val point = nativeMap?.cameraPosition?.target?.mapPoint()
+                if (point != null && isInsideDownloadedMap(point)) {
+                    val select = chooseReportPoint
+                    finishMapPointSelection()
+                    select?.invoke(ReportPoint(point, 0))
+                }
+            }.also { useMapCenter = it }
+            addView(atlas.mapActions(confirm, atlas.button("Cancel") { cancelMapPointSelection() }))
+        }
+        pickerTarget = android.widget.ImageView(this).apply {
+            setImageResource(R.drawable.ic_atlas_map_center)
+            setColorFilter(INK)
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            visibility = View.GONE
+        }.also { overlay.addView(it, FrameLayout.LayoutParams(dp(26), dp(26), Gravity.CENTER)) }
+        overlay.addView(pickLocation, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM).apply {
+            marginStart = dp(18)
+            marginEnd = dp(18)
+            bottomMargin = dp(8)
+        })
         top.addView(trailState, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) })
         val search = mapIcon(R.drawable.ic_map_search, "Search places", group = true) {
             showPlaceSearch(state) { place ->
@@ -640,8 +694,14 @@ class MainActivity : Activity() {
                 gravity = Gravity.END
                 bottomMargin = dp(24)
             })
+            addView(column().apply {
+                background = mapSurface(18)
+                setPadding(dp(14), dp(12), dp(14), dp(8))
+                visibility = View.GONE
+            }.also { hikePanel = it }, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
             addView(atlas.mapActions(routes, sharingRow(reports)), LinearLayout.LayoutParams(-1, -2))
         }
+        mapActionDock = bottom
         overlay.addView(bottom, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM).apply {
             marginStart = dp(16)
             marginEnd = dp(16)
@@ -707,10 +767,24 @@ class MainActivity : Activity() {
 
     private fun showNearby() {
         if (nearbyPanel != null) return
-        nearbyPanel = FieldSessionPanel(this, scope, ::nearbyPlans) {
+        nearbyPanel = FieldSessionPanel(this, atlas, scope, ::nearbyPlans,
+            canChooseArea = { nativeMap != null && fieldLayers != null },
+            chooseArea = ::chooseNearbyArea,
+        ) {
             nearbyPanel = null
             refreshFieldReports()
         }.also { it.show() }
+    }
+
+    private fun chooseNearbyArea() {
+        startMapPointSelection { selection ->
+            nearbyArea = selection.point
+            root.post(::showNearby)
+        }
+        pickerHeading?.text = "Choose a 5 km sharing area"
+        useMapCenter?.visibility = View.VISIBLE
+        pickerTarget?.visibility = View.VISIBLE
+        cancelMapPicking = { root.post(::showNearby) }
     }
 
     private fun nearbyPlans(): List<FieldSessionPlan> {
@@ -724,11 +798,11 @@ class MainActivity : Activity() {
                     // When the route is too detailed, the user can explicitly choose the map area.
                 }
             }
-            val point = nativeMap?.cameraPosition?.target?.mapPoint()
+            val point = nearbyArea
             if (point != null && installed.region.manifest.bounds.contains(point)) {
                 add(FieldSessionPlan(
                     RelevanceContext(manualArea = Area(GeoPoint(point.latE7, point.lonE7), 5_000)),
-                    "Map center · Within 5 km",
+                    "Selected map area",
                 ))
             }
         }
@@ -736,7 +810,7 @@ class MainActivity : Activity() {
 
     private fun showOfflineMaps() {
         val state = region.state.value
-        val sheet = atlas.sheet("Offline maps")
+        val sheet = atlas.sheet("Offline maps", 0.42f)
         val detail = when (state) {
             is ExploreRegionState.Ready -> "Downloaded"
             is ExploreRegionState.Installing -> "Downloading"
@@ -865,7 +939,9 @@ class MainActivity : Activity() {
         fieldRoutes = FieldRoutes(this, scope, RegionRouter(
             RegionStore(File(filesDir, "offline-regions")), manifest.id, manifest.revision,
             NativeValhallaFactory(cacheDir),
-        ), region.fieldRouteSession, atlas, { select -> showPlaceSearch(state, select) }, ::showHikingRoute, ::showGuidance,
+        ), region.fieldRouteSession, atlas, { select -> showPlaceSearch(state, select) },
+            { result -> requestReportLocation { result(it?.point?.takeIf(::isInsideDownloadedMap)) } },
+            ::showHikingRoute, ::showGuidance,
             ::startFieldLocation, ::releaseUnusedLocation, ::openLocationSettings,
         )
         map.addOnMapClickListener { coordinate ->
@@ -957,19 +1033,31 @@ class MainActivity : Activity() {
         locationOneShot = null
         releaseUnusedLocation()
         chooseReportPoint = select
+        pickerHeading?.text = "Tap the report location"
+        useMapCenter?.visibility = View.GONE
         fieldActionButtons.forEach { it.isEnabled = false }
+        mapActionDock?.visibility = View.GONE
         pickLocation?.visibility = View.VISIBLE
     }
 
     private fun finishMapPointSelection() {
         chooseReportPoint = null
+        cancelMapPicking = null
         fieldActionButtons.forEach { it.isEnabled = true }
+        mapActionDock?.visibility = View.VISIBLE
+        pickerTarget?.visibility = View.GONE
         pickLocation?.visibility = View.GONE
+    }
+
+    private fun cancelMapPointSelection() {
+        val cancelled = cancelMapPicking
+        finishMapPointSelection()
+        cancelled?.invoke()
     }
 
     @Deprecated("Used for back navigation on the current View-based Explore screen")
     override fun onBackPressed() {
-        if (chooseReportPoint != null) finishMapPointSelection() else super.onBackPressed()
+        if (chooseReportPoint != null) cancelMapPointSelection() else super.onBackPressed()
     }
 
     private fun showHikingRoute(route: HikingRoute?, fit: Boolean) {
@@ -986,11 +1074,35 @@ class MainActivity : Activity() {
 
     private fun showGuidance(text: String?) {
         val following = fieldRoutes?.following == true
+        val route = region.fieldRouteSession.route
         mapTitleBlock?.visibility = if (following) View.GONE else View.VISIBLE
-        hikeButton?.text = when {
-            following -> "Hike controls"
-            region.fieldRouteSession.route != null -> "Review hike"
-            else -> "Plan a hike"
+        hikeButton?.visibility = if (route == null) View.VISIBLE else View.GONE
+        hikePanel?.apply {
+            visibility = if (route == null) View.GONE else View.VISIBLE
+            val controls = fieldRoutes
+            if (route != null && controls != null && childCount == 0) {
+                addView(label(region.fieldRouteSession.destination?.name.orEmpty(), 17f, bold = true))
+                if (!following) {
+                    val km = java.text.NumberFormat.getNumberInstance().apply { maximumFractionDigits = 1 }
+                    val minutes = (route.seconds / 60).toInt().coerceAtLeast(1)
+                    addView(label("${km.format(route.distanceKm)} km    About $minutes min", 15f, MUTED))
+                }
+                val primary = atlas.button(if (following) "Pause centering" else "Start hike", primary = true) {
+                    if (following) {
+                        controls.toggleCentering()
+                        removeAllViews()
+                        showGuidance(guidance?.text?.toString())
+                    } else {
+                        removeAllViews()
+                        controls.startHike()
+                    }
+                }.apply {
+                    if (following && !controls.centersOnLocation) this.text = "Follow location"
+                }
+                val secondary = atlas.button(if (following) "End hike" else "Clear route") { controls.end() }
+                addView(atlas.mapActions(primary, secondary))
+            }
+            if (route == null) removeAllViews()
         }
         guidance?.apply {
             this.text = text.orEmpty()
@@ -1078,6 +1190,9 @@ class MainActivity : Activity() {
         if (wantsContinuousLocation) {
             fieldLayers?.showLocation(point)
             fieldRoutes?.onLocation(fix)
+            if (fieldRoutes?.let { it.following && it.centersOnLocation } == true && fix.accuracy <= 60f) {
+                centerOn(point)
+            }
             fixExpiry?.cancel()
             fixExpiry = scope.launch {
                 delay(remainingMillis)
@@ -1131,7 +1246,7 @@ class MainActivity : Activity() {
         }
 
     private fun showPlaceSearch(state: ExploreRegionState.Ready, select: (MountainPlace) -> Unit) {
-        val sheet = atlas.sheet("Find a place")
+        val sheet = atlas.sheet("Find a place", 0.39f)
         val field = EditText(this).apply {
             hint = "Search huts and summits"
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
