@@ -2,11 +2,11 @@ package org.trailmesh.app
 
 import android.animation.ValueAnimator
 import android.app.Activity
-import android.app.AlertDialog
 import android.app.Dialog
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ApplicationInfo
+import android.content.pm.PackageManager
 import android.content.res.ColorStateList
 import android.content.res.Configuration
 import android.graphics.Canvas
@@ -69,11 +69,11 @@ internal class AtlasPalette(context: Context) {
 
 internal class AtlasUi(
     private val activity: Activity,
-    private val openMaps: () -> Unit,
-    private val openNearby: () -> Unit,
-    private val openCredits: () -> Unit,
+    private val openMaps: ((() -> Unit)?) -> Unit,
+    private val openSavedReports: () -> Unit,
+    private val openCredits: ((() -> Unit)?) -> Unit,
     private val openDiagnostics: () -> Unit,
-    private val clearExpiredReports: () -> Unit,
+    private val hasDownloadedMap: () -> Boolean,
 ) {
     val palette = AtlasPalette(activity)
     private val appearance get() = palette.appearance
@@ -101,7 +101,11 @@ internal class AtlasUi(
     fun showSettings() {
         val sheet = sheet("Settings", 0.70f)
         sheet.section("On this phone")
-        sheet.setting("Offline maps and storage", icon = R.drawable.ic_atlas_maps) { sheet.dialog.dismiss(); openMaps() }
+        sheet.setting("Offline maps and storage", icon = R.drawable.ic_atlas_maps,
+            subtitle = "Rila is downloaded".takeIf { hasDownloadedMap() }) {
+            sheet.dialog.dismiss()
+            openMaps(::showSettings)
+        }
         sheet.setting("Location and Bluetooth", icon = R.drawable.ic_atlas_locate) {
             sheet.dialog.dismiss()
             showPermissions()
@@ -128,7 +132,10 @@ internal class AtlasUi(
         }
         sheet.section("About TrailMesh")
         sheet.setting("How TrailMesh works", icon = android.R.drawable.ic_menu_help) { sheet.dialog.dismiss(); showWelcome() }
-        sheet.setting("Map data and licences", icon = android.R.drawable.ic_menu_info_details) { sheet.dialog.dismiss(); openCredits() }
+        sheet.setting("Map data and licences", icon = android.R.drawable.ic_menu_info_details) {
+            sheet.dialog.dismiss()
+            openCredits(::showSettings)
+        }
         @Suppress("DEPRECATION")
         val version = activity.packageManager.getPackageInfo(activity.packageName, 0).versionName
         if (!version.isNullOrBlank()) sheet.setting("App version", version, android.R.drawable.ic_menu_view)
@@ -140,27 +147,28 @@ internal class AtlasUi(
 
     private fun showPermissions() {
         val sheet = sheet("Location and Bluetooth", 0.70f, ::showSettings)
-        sheet.note("TrailMesh uses location to center the map and place reports. Nearby uses Bluetooth and Wi-Fi to find and share with hikers in range.")
-        sheet.row("App permissions") {
+        fun hasPermission(permission: String) = activity.checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED
+        val location = hasPermission(android.Manifest.permission.ACCESS_COARSE_LOCATION) ||
+            hasPermission(android.Manifest.permission.ACCESS_FINE_LOCATION)
+        val bluetooth = Build.VERSION.SDK_INT < 31 || hasPermission(android.Manifest.permission.BLUETOOTH_CONNECT)
+        sheet.setting("Location", if (location) "Allowed" else "Off", R.drawable.ic_atlas_locate)
+        sheet.note("Location shows where you are on the map and can pin a report when you choose.")
+        sheet.setting("Bluetooth access", if (bluetooth) "Allowed" else "Off", R.drawable.ic_atlas_nearby)
+        sheet.note("TrailMesh requests access when you start Nearby.")
+        sheet.primary("Open Android Settings") {
             activity.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
                 Uri.fromParts("package", activity.packageName, null)))
         }
-        sheet.row("Bluetooth settings") { activity.startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS)) }
         sheet.show()
     }
 
     private fun showSharing() {
         val sheet = sheet("Sharing and privacy", 0.70f, ::showSettings)
-        sheet.note("Trail reports are public. A report includes the location you choose and can reach other hikers through Nearby.")
-        sheet.row("Manage Nearby") { sheet.dialog.dismiss(); openNearby() }
-        sheet.row("Delete expired reports") {
+        sheet.note("Trail reports are public. Nearby can pass your report and its selected location to other hikers while TrailMesh is open.")
+        sheet.setting("Saved reports", icon = R.drawable.ic_atlas_reports,
+            subtitle = "View history and remove eligible expired reports") {
             sheet.dialog.dismiss()
-            show(AlertDialog.Builder(activity)
-                .setTitle("Delete expired reports?")
-                .setMessage("Check that your phone’s date and time are correct. This deletes expired reports from this phone. Downloaded maps and copies on other phones stay available.")
-                .setNegativeButton("Cancel", null)
-                .setPositiveButton("Clock is correct. Delete") { _, _ -> clearExpiredReports() }
-                .create())
+            openSavedReports()
         }
         sheet.show()
     }
@@ -193,7 +201,7 @@ internal class AtlasUi(
         fun finish(browse: Boolean) {
             activity.atlasPreferences.edit().putBoolean("welcome_complete", true).apply()
             dialog.dismiss()
-            if (browse) openMaps()
+            if (browse) openMaps(null)
         }
         fun render() {
             page.removeAllViews()
@@ -360,7 +368,7 @@ internal class AtlasUi(
             footer.visibility = View.VISIBLE
         }
 
-        fun setting(title: String, detail: String? = null, icon: Int, click: (() -> Unit)? = null) {
+        fun setting(title: String, detail: String? = null, icon: Int, subtitle: String? = null, click: (() -> Unit)? = null) {
             val row = LinearLayout(activity).apply {
                 gravity = Gravity.CENTER_VERTICAL
                 minimumHeight = dp(44)
@@ -370,7 +378,10 @@ internal class AtlasUi(
                     setColorFilter(muted)
                     importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
                 }, LinearLayout.LayoutParams(dp(20), dp(20)).apply { marginEnd = dp(12) })
-                addView(text(title, 17f, bold = true), LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+                addView(column().apply {
+                    addView(text(title, 17f, bold = true))
+                    if (subtitle != null) addView(text(subtitle, 15f, muted))
+                }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
                 if (detail != null) addView(text(detail, 15f, muted).apply {
                     fontFeatureSettings = "tnum"
                     setPaddingRelative(dp(8), 0, 0, 0)

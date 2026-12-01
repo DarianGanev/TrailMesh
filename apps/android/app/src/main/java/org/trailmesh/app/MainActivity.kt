@@ -85,7 +85,6 @@ import org.trailmesh.app.session.FIELD_NEARBY_PERMISSION_REQUEST
 import org.trailmesh.app.session.FieldReportUpdates
 import org.trailmesh.app.session.FieldSessionPanel
 import org.trailmesh.app.session.FieldSessionPlan
-import org.trailmesh.app.session.ProductReportAccess
 import org.trailmesh.app.session.ReportSessionService
 import org.trailmesh.app.persistence.ReportBounds
 import org.trailmesh.app.persistence.StoredReport
@@ -93,7 +92,8 @@ import org.trailmesh.app.persistence.StoredReport
 class MainActivity : Activity() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val atlas by lazy { AtlasUi(
-        this, ::showOfflineMaps, ::showNearby, ::showMapCredits, ::showDiagnostics, ::clearExpiredReports,
+        this, ::showOfflineMaps, ::showSavedReports, ::showMapCredits, ::showDiagnostics,
+        { region.state.value is ExploreRegionState.Ready },
     ) }
     private val PAPER get() = atlas.paper
     private val INK get() = atlas.ink
@@ -121,7 +121,6 @@ class MainActivity : Activity() {
             }
         }, ::centerOn, ::refreshFieldReports)
     }
-    private var clearingExpiredReports = false
     private val location by lazy { FieldLocation(this, ::showLocation) }
     private var locationRequested = false
     private var locationOneShot: ((ReportPoint?) -> Unit)? = null
@@ -808,9 +807,17 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun showOfflineMaps() {
+    private fun showSavedReports() {
+        val state = region.state.value as? ExploreRegionState.Ready
+        if (state == null) fieldReports.show(ReportBounds(), withoutMap = { showOfflineMaps() })
+        else fieldReports.show(reportBounds(state))
+    }
+
+    private fun showOfflineMaps(back: (() -> Unit)? = null) {
         val state = region.state.value
-        val sheet = atlas.sheet("Offline maps", 0.42f)
+        val fraction = if (back == null) 0.42f else 0.70f
+        val sheet = atlas.sheet("Offline maps", fraction, back)
+        val reopen = { showOfflineMaps(back) }
         val detail = when (state) {
             is ExploreRegionState.Ready -> "Downloaded"
             is ExploreRegionState.Installing -> "Downloading"
@@ -830,31 +837,33 @@ class MainActivity : Activity() {
         sheet.choice(name, subtitle, R.drawable.ic_atlas_maps, emphasizeLabel = true) {
             sheet.dialog.dismiss()
             when (state) {
-                is ExploreRegionState.Ready -> showInstalledMap(state)
+                is ExploreRegionState.Ready -> showInstalledMap(state, fraction, reopen)
                 is ExploreRegionState.Installing, ExploreRegionState.Cancelling -> Unit
                 ExploreRegionState.Checking -> Unit
-                else -> showMapDownload()
+                else -> showMapDownload(fraction, reopen)
             }
         }
-        sheet.row("Map data and licences") { sheet.dialog.dismiss(); showMapCredits() }
+        sheet.row("Map data and licences") { sheet.dialog.dismiss(); showMapCredits(reopen) }
         sheet.show()
     }
 
-    private fun showMapDownload() {
-        val sheet = atlas.sheet("Rila National Park")
-        sheet.note("Download trails, huts and summits for offline use. The download needs an internet connection.")
-        sheet.row("Download map", "64 MB") {
+    private fun showMapDownload(fraction: Float, back: () -> Unit) {
+        val sheet = atlas.sheet("Rila National Park", fraction, back)
+        sheet.note("Download the trails, huts, and summits in this region to use them offline.")
+        sheet.primary("Download Rila") {
             sheet.dialog.dismiss()
             region.download()
         }
         sheet.show()
     }
 
-    private fun showInstalledMap(state: ExploreRegionState.Ready) {
+    private fun showInstalledMap(state: ExploreRegionState.Ready, fraction: Float, back: () -> Unit) {
         val bytes = state.region.manifest.files.sumOf { it.bytes }
         val size = (bytes + 999_999L) / 1_000_000L
-        val sheet = atlas.sheet(state.region.manifest.displayRegionName())
-        sheet.note("Downloaded and verified. $size MB on this device.")
+        val sheet = atlas.sheet(state.region.manifest.displayRegionName(), fraction, back)
+        sheet.note("Available offline")
+        sheet.note("Includes trails, huts, and summits in the downloaded region.")
+        sheet.setting("Map storage", "$size MB", R.drawable.ic_atlas_maps)
         sheet.row("Show on map") {
             sheet.dialog.dismiss()
             val installed = region.state.value as? ExploreRegionState.Ready ?: return@row
@@ -867,12 +876,12 @@ class MainActivity : Activity() {
                 map.moveCamera(CameraUpdateFactory.newLatLngBounds(bounds(installed), dp(20)))
             }
         }
-        sheet.row("Remove download") {
+        sheet.row("Remove downloaded map") {
             sheet.dialog.dismiss()
             AlertDialog.Builder(this)
-                .setTitle("Remove the Rila map?")
-                .setMessage("You’ll need to download this map again to use it offline.")
-                .setNegativeButton("Cancel", null)
+                .setTitle("Remove the downloaded map?")
+                .setMessage("You’ll need to download it again to use trails, search and routes in this region.")
+                .setNegativeButton("Cancel") { _, _ -> showInstalledMap(state, fraction, back) }
                 .setPositiveButton("Remove") { _, _ ->
                     val routeClosed = fieldRoutes?.close()
                     fieldRoutes = null
@@ -887,49 +896,27 @@ class MainActivity : Activity() {
         sheet.show()
     }
 
-    private fun showMapCredits() {
+    private fun showMapCredits(back: (() -> Unit)? = null) {
         val installed = region.state.value as? ExploreRegionState.Ready
         val attribution = installed?.region?.manifest?.attribution ?: "© OpenStreetMap contributors"
-        val dialog = AlertDialog.Builder(this)
-            .setTitle("Map credits")
-            .setMessage(attribution + "\n\nhttps://www.openstreetmap.org/copyright")
-            .setPositiveButton("Close", null)
-            .show()
-        dialog.findViewById<TextView>(android.R.id.message)?.let {
-            android.text.util.Linkify.addLinks(it, android.text.util.Linkify.WEB_URLS)
+        val sheet = atlas.sheet("Map data and licences", 0.43f, back)
+        sheet.note(attribution)
+        sheet.row("OpenStreetMap licence") {
+            openMapSource("https://www.openstreetmap.org/copyright")
         }
+        sheet.row("Terrain credits") {
+            openMapSource("https://github.com/tilezen/joerd/blob/master/docs/attribution.md")
+        }
+        sheet.show()
     }
 
-    private fun clearExpiredReports() {
-        if (clearingExpiredReports) return
-        clearingExpiredReports = true
-        scope.launch {
-            val message = try {
-                val count = withContext(Dispatchers.IO) {
-                    val repository = ProductReportAccess.open(applicationContext)
-                    try {
-                        repository.reclaimExpiredReportsAfterUserConfirmation(System::currentTimeMillis)
-                    } finally {
-                        repository.close()
-                    }
-                }
-                refreshFieldReports()
-                when (count) {
-                    0 -> "There were no expired reports to delete."
-                    1 -> "Deleted 1 expired report from this phone."
-                    else -> "Deleted $count expired reports from this phone."
-                }
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (_: Exception) {
-                "Expired reports could not be deleted. Check the phone’s date and time and try again."
-            } finally {
-                clearingExpiredReports = false
-            }
-            if (!isFinishing && !isDestroyed) AlertDialog.Builder(this@MainActivity)
-                .setMessage(message)
-                .setPositiveButton("Close", null)
-                .show()
+    private fun openMapSource(url: String) {
+        try {
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+        } catch (_: android.content.ActivityNotFoundException) {
+            val sheet = atlas.sheet("Map data and licences")
+            sheet.note(url)
+            sheet.show()
         }
     }
 

@@ -24,7 +24,7 @@ class ExploreLaunchTest {
     fun mapActionsShareARowWhenThereIsRoomAndStackOtherwise() {
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             scenario.onActivity { activity ->
-                val atlas = AtlasUi(activity, {}, {}, {}, {}, {})
+                val atlas = AtlasUi(activity, {}, {}, {}, {}, { false })
                 val primary = TextView(activity).apply {
                     minimumWidth = 100
                     minimumHeight = 48
