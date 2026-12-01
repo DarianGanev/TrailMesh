@@ -11,6 +11,7 @@ final class AtlasUITests: XCTestCase {
         XCTAssertTrue(plan.waitForExistence(timeout: 20))
         let enabled = XCTNSPredicateExpectation(predicate: NSPredicate(format: "enabled == true"), object: plan)
         XCTAssertEqual(XCTWaiter.wait(for: [enabled], timeout: 20), .completed)
+        XCTAssertFalse(app.buttons["© OpenStreetMap"].exists)
         let park = app.staticTexts["Rila National Park"]
         let summit = app.staticTexts["Мальовица"]
         XCTAssertTrue(park.exists)

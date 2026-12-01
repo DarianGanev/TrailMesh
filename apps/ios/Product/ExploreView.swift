@@ -1,5 +1,6 @@
 import CoreLocation
 import MapLibre
+import UIKit
 import SwiftUI
 import TrailMeshMaps
 import TrailMeshReports
@@ -54,8 +55,7 @@ struct ExploreView: View {
     @State private var replayAfterSettings = false
     @State private var openReportsAfterSettings = false
     @State private var needsMapForNearby = false
-    @State private var showingCredits = false
-    @State private var creditedStyleURL: URL?
+    @AppStorage("trailmesh.launchMapCreditSeen") private var launchMapCreditSeen = false
     @State private var showingSearch = false
     @State private var selectedPlace: Place?
     @State private var visiblePlaceID: String?
@@ -102,7 +102,7 @@ struct ExploreView: View {
             .allowsHitTesting(initialMapCheckComplete)
             .accessibilityHidden(!initialMapCheckComplete)
             .overlay {
-                if !initialMapCheckComplete { AtlasStartup() }
+                if !initialMapCheckComplete { AtlasStartup(showMapCredit: !launchMapCreditSeen) }
             }
             .toolbar(.hidden, for: .navigationBar)
             .onChange(of: scenePhase, initial: true) { _, phase in
@@ -172,11 +172,12 @@ struct ExploreView: View {
         .task {
             guard !initialMapCheckComplete else { return }
             let clock = ContinuousClock()
-            let earliestDismissal = clock.now + .milliseconds(1_800)
+            let earliestDismissal = clock.now + .milliseconds(launchMapCreditSeen ? 1_800 : 5_000)
             await model.reopen()
             do { try await clock.sleep(until: earliestDismissal) }
             catch { return }
             initialMapCheckComplete = true
+            launchMapCreditSeen = true
             if !completedWelcome { showingWelcome = true }
         }
     }
@@ -310,9 +311,6 @@ struct ExploreView: View {
 
     private func mapPage(_ resources: ExploreMapResources) -> some View {
         let mapLoaded = loadedStyleURL == resources.styleURL
-        let showInitialCredit = initialMapCheckComplete && mapLoaded && !pickingMapPoint
-            && !showingOfflineMaps && !showingWelcome && !showingSettings && !showingRoutes
-            && scenePhase == .active && creditedStyleURL != resources.styleURL
         return ZStack {
             InteractiveRilaMap(
                 resources: resources, viewport: mapViewport, cameraRequest: cameraRequest,
@@ -324,6 +322,14 @@ struct ExploreView: View {
                 pickCenterRequest: pickCenterRequest,
                 selectedPlace: selectedPlace,
                 onPlaceVisibility: { visiblePlaceID = $0 },
+                onPlace: { place in
+                    guard initialMapCheckComplete, mapLoaded, !pickingMapPoint,
+                          !route.navigating, !showingRoutes, reportDestination == nil else { return }
+                    route.clear()
+                    selectedPlace = place
+                    plannerDestination = place
+                    showingRoutes = true
+                },
                 onReport: { reportDestination = .details($0) },
                 onPickReportLocation: { point in
                     guard pickingMapPoint else { return }
@@ -370,21 +376,6 @@ struct ExploreView: View {
                         .allowsHitTesting(false)
                 }
                 .allowsHitTesting(false)
-            }
-        }
-        .overlay(alignment: .topTrailing) {
-            if showInitialCredit {
-                Button("© OpenStreetMap") { showingCredits = true }
-                    .font(.caption)
-                    .foregroundStyle(AtlasStyle.ink)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 3)
-                    .background(.regularMaterial, in: Capsule())
-                    .frame(minHeight: 44, alignment: .top)
-                    .contentShape(Rectangle())
-                    .buttonStyle(.plain)
-                    .padding(.trailing, 18)
-                    .accessibilityHint("Opens map credits")
             }
         }
         .overlay(alignment: .bottom) {
@@ -444,13 +435,6 @@ struct ExploreView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 18)
             .padding(.bottom, 8)
-        }
-        .task(id: showInitialCredit) {
-            guard showInitialCredit else { return }
-            do {
-                try await Task.sleep(for: .seconds(5))
-                creditedStyleURL = resources.styleURL
-            } catch {}
         }
         .task(id: MarkerRefresh(styleURL: resources.styleURL, revision: markerRevision,
                                 foreground: scenePhase != .background)) {
@@ -513,10 +497,6 @@ struct ExploreView: View {
                 showingSearch = false
             }
             .atlasPresentation(0.39)
-        }
-        .sheet(isPresented: $showingCredits) {
-            AtlasMapCredits(attribution: resources.region.manifest.attribution)
-                .atlasPresentation(0.43, translucent: false)
         }
     }
 
@@ -956,6 +936,7 @@ private struct InteractiveRilaMap: UIViewRepresentable {
     let pickCenterRequest: UUID?
     let selectedPlace: Place?
     let onPlaceVisibility: (String?) -> Void
+    let onPlace: (Place) -> Void
     let onReport: (StoredReport) -> Void
     let onPickReportLocation: (MapPoint) -> Void
     let onLoaded: () -> Void
@@ -979,13 +960,13 @@ private struct InteractiveRilaMap: UIViewRepresentable {
         let trailArea = CLLocationCoordinate2D(latitude: 42.183, longitude: 23.3725)
         map.setCenter(trailArea, zoomLevel: 12.45, animated: false)
         map.showsAttributionButton = false
-        let picker = UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.pickReportLocation(_:)))
-        picker.isEnabled = false
+        let picker = UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.handleTap(_:)))
+        picker.delegate = context.coordinator
+        picker.cancelsTouchesInView = false
         for gesture in map.gestureRecognizers ?? [] {
             if let tap = gesture as? UITapGestureRecognizer, tap.numberOfTapsRequired > 1 { picker.require(toFail: tap) }
         }
         map.addGestureRecognizer(picker)
-        context.coordinator.locationPicker = picker
         return map
     }
 
@@ -1001,7 +982,8 @@ private struct InteractiveRilaMap: UIViewRepresentable {
         context.coordinator.selectedPlace = selectedPlace
         context.coordinator.updatePlaceVisibility(on: map)
         context.coordinator.onPickReportLocation = onPickReportLocation
-        context.coordinator.locationPicker?.isEnabled = pickingReportLocation
+        context.coordinator.onPlace = onPlace
+        context.coordinator.pickingReportLocation = pickingReportLocation
         if pickingReportLocation, let request = pickCenterRequest,
            context.coordinator.centerRequestID != request {
             context.coordinator.centerRequestID = request
@@ -1060,7 +1042,7 @@ private struct InteractiveRilaMap: UIViewRepresentable {
         map.delegate = nil
     }
 
-    final class Coordinator: NSObject, MLNMapViewDelegate {
+    final class Coordinator: NSObject, MLNMapViewDelegate, UIGestureRecognizerDelegate {
         // Retain the verified pack until MapLibre has released this renderer.
         private let resources: ExploreMapResources
         private let onLoaded: () -> Void
@@ -1074,7 +1056,8 @@ private struct InteractiveRilaMap: UIViewRepresentable {
         private var reportMarkers: [String: MLNPointAnnotation] = [:]
         private var visibleReports: [ObjectIdentifier: StoredReport] = [:]
         private weak var selectedReportMarker: MLNPointAnnotation?
-        weak var locationPicker: UITapGestureRecognizer?
+        var pickingReportLocation = false
+        var onPlace: ((Place) -> Void)?
         var onReport: ((StoredReport) -> Void)?
         var selectedPlace: Place?
         var onPlaceVisibility: ((String?) -> Void)?
@@ -1129,15 +1112,45 @@ private struct InteractiveRilaMap: UIViewRepresentable {
             }
         }
 
-        @objc func pickReportLocation(_ recognizer: UITapGestureRecognizer) {
-            guard let map = recognizer.view as? MLNMapView,
-                  let point = MapPoint(coordinate: map.convert(recognizer.location(in: map), toCoordinateFrom: map)) else { return }
-            onPickReportLocation?(point)
+        func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
+                               shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool {
+            !pickingReportLocation && (other as? UITapGestureRecognizer)?.numberOfTapsRequired == 1
+        }
+
+        @objc func handleTap(_ recognizer: UITapGestureRecognizer) {
+            guard let map = recognizer.view as? MLNMapView else { return }
+            let pixel = recognizer.location(in: map)
+            if pickingReportLocation {
+                if let point = MapPoint(coordinate: map.convert(pixel, toCoordinateFrom: map)) {
+                    onPickReportLocation?(point)
+                }
+                return
+            }
+            let box = CGRect(x: pixel.x - 20, y: pixel.y - 20, width: 40, height: 40)
+            let hitsReport = visibleReports.values.contains { report in
+                ExploreReports.current(report) && box.contains(map.convert(
+                    MapPoint(latE7: report.latE7, lonE7: report.lonE7).coordinate, toPointTo: map
+                ))
+            }
+            guard !hitsReport else { return }
+
+            let layers: Set<String> = ["huts", "peaks", "settlements", "water-names"]
+            let features = map.visibleFeatures(at: pixel, styleLayerIdentifiers: layers)
+                + map.visibleFeatures(in: box, styleLayerIdentifiers: layers)
+            for case let feature as MLNPointFeature in features {
+                guard let point = MapPoint(coordinate: feature.coordinate),
+                      resources.region.manifest.contains(point),
+                      let name = ["name:bg", "name:latin", "name:en", "name"].lazy
+                        .compactMap({ feature.attribute(forKey: $0) as? String })
+                        .first(where: { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }) else { continue }
+                onPlace?(Place(mapSymbol: name, at: point))
+                break
+            }
         }
 
         func mapView(_ mapView: MLNMapView, didSelect annotation: any MLNAnnotation) {
             guard let point = annotation as? MLNPointAnnotation,
-                  locationPicker?.isEnabled == false,
+                  !pickingReportLocation,
                   let report = visibleReports[ObjectIdentifier(point)], ExploreReports.current(report) else { return }
             selectedReportMarker = point
             DispatchQueue.main.async { [weak self] in self?.onReport?(report) }

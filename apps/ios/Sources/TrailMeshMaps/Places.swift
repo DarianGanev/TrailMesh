@@ -3,6 +3,15 @@ import Foundation
 public struct Place: Codable, Sendable {
     public let id: String, name: String, aliases: [String], kind: String
     public let latE7: Int64, lonE7: Int64
+
+    public init(mapSymbol name: String, at point: MapPoint) {
+        id = "map:\(point.latE7):\(point.lonE7)"
+        self.name = name
+        aliases = []
+        kind = "place"
+        latE7 = point.latE7
+        lonE7 = point.lonE7
+    }
 }
 public struct PlaceIndex: Sendable {
     public let places: [Place]
