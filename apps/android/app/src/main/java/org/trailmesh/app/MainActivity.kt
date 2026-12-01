@@ -139,8 +139,9 @@ class MainActivity : Activity() {
     private var chooseReportPoint: ((ReportPoint) -> Unit)? = null
     private var nearbyArea: MapPoint? = null
     private var cancelMapPicking: (() -> Unit)? = null
-    private var useMapCenter: Button? = null
     private var pickerHeading: TextView? = null
+    private var pickerHint: TextView? = null
+    private var pickerBack: Button? = null
     private var pickerTarget: View? = null
     private var mapActionDock: View? = null
     private var guidance: TextView? = null
@@ -352,8 +353,9 @@ class MainActivity : Activity() {
         locationOneShot = null
         chooseReportPoint = null
         cancelMapPicking = null
-        useMapCenter = null
         pickerHeading = null
+        pickerHint = null
+        pickerBack = null
         pickerTarget = null
         mapActionDock = null
         guidance = null
@@ -676,13 +678,9 @@ class MainActivity : Activity() {
             visibility = View.GONE
             accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
         }.also { trailState.addView(it) }
-        pickLocation = column().apply {
-            background = mapSurface(18)
-            setPadding(dp(14), dp(12), dp(14), dp(8))
-            visibility = View.GONE
-            addView(label("Tap the report location", 15f).apply {
-                typeface = Typeface.DEFAULT_BOLD
-            }.also { pickerHeading = it })
+        pickLocation = mapPanel().apply {
+            addView(label("", 19f, bold = true).also { pickerHeading = it })
+            addView(label("", 15f, MUTED).also { pickerHint = it }, itemParams(top = 4))
             val confirm = atlas.button("Use map center", primary = true) {
                 val point = nativeMap?.cameraPosition?.target?.mapPoint()
                 if (point != null && isInsideDownloadedMap(point)) {
@@ -690,8 +688,9 @@ class MainActivity : Activity() {
                     finishMapPointSelection()
                     select?.invoke(ReportPoint(point, 0))
                 }
-            }.also { useMapCenter = it }
-            addView(atlas.mapActions(confirm, atlas.button("Cancel") { cancelMapPointSelection() }))
+            }
+            val back = atlas.secondaryButton("Back") { cancelMapPointSelection() }.also { pickerBack = it }
+            addView(atlas.mapActions(confirm, back, spread = false), itemParams(top = 10))
         }
         pickerTarget = android.widget.ImageView(this).apply {
             setImageResource(R.drawable.ic_atlas_map_center)
@@ -746,16 +745,10 @@ class MainActivity : Activity() {
                 gravity = Gravity.END
                 bottomMargin = dp(24)
             })
-            addView(column().apply {
-                background = mapSurface(16)
-                setPadding(dp(14), dp(12), dp(14), dp(6))
-                visibility = View.GONE
-            }.also { locationNotice = it }, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
-            addView(column().apply {
-                background = mapSurface(18)
-                setPadding(dp(14), dp(12), dp(14), dp(8))
-                visibility = View.GONE
-            }.also { hikePanel = it }, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
+            addView(mapPanel().also { locationNotice = it },
+                LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
+            addView(mapPanel().also { hikePanel = it },
+                LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
             addView(atlas.mapActions(routes, sharingRow(reports)), LinearLayout.LayoutParams(-1, -2))
         }
         mapActionDock = bottom
@@ -843,9 +836,9 @@ class MainActivity : Activity() {
             },
             cancelled = { root.post(::showNearby) },
         )
-        pickerHeading?.text = "Choose a 5 km sharing area"
-        useMapCenter?.visibility = View.VISIBLE
-        pickerTarget?.visibility = View.VISIBLE
+        pickerHeading?.text = "Choose a sharing area"
+        pickerHint?.text = "Tap the center of the 5 km area or move it under the crosshair."
+        pickerBack?.contentDescription = "Back to Nearby"
     }
 
     private fun nearbyPlans(): List<FieldSessionPlan> {
@@ -1083,8 +1076,9 @@ class MainActivity : Activity() {
         releaseUnusedLocation()
         chooseReportPoint = select
         cancelMapPicking = cancelled
-        pickerHeading?.text = "Tap the report location"
-        useMapCenter?.visibility = View.VISIBLE
+        pickerHeading?.text = "Choose the report location"
+        pickerHint?.text = "Tap the observation or move it under the crosshair."
+        pickerBack?.contentDescription = "Back to report"
         pickerTarget?.visibility = View.VISIBLE
         fieldActionButtons.forEach { it.isEnabled = false }
         mapActionDock?.visibility = View.GONE
@@ -1132,26 +1126,33 @@ class MainActivity : Activity() {
             visibility = if (route == null) View.GONE else View.VISIBLE
             val controls = fieldRoutes
             if (route != null && controls != null && childCount == 0) {
-                addView(label(region.fieldRouteSession.destination?.name.orEmpty(), 17f, bold = true))
                 if (!following) {
+                    addView(label(region.fieldRouteSession.destination?.name.orEmpty(), 21f, bold = true))
                     val km = java.text.NumberFormat.getNumberInstance().apply { maximumFractionDigits = 1 }
                     val minutes = (route.seconds / 60).toInt().coerceAtLeast(1)
-                    addView(label("${km.format(route.distanceKm)} km    About $minutes min", 15f, MUTED))
+                    val duration = listOfNotNull(
+                        (minutes / 60).takeIf { it > 0 }?.let { "$it hr" },
+                        (minutes % 60).takeIf { it > 0 }?.let { "$it min" },
+                    ).joinToString(" ")
+                    addView(atlas.text("${km.format(route.distanceKm)} km  /  About $duration", 15f, MUTED).apply {
+                        fontFeatureSettings = "tnum"
+                    }, itemParams(top = 4))
                 }
-                val primary = atlas.button(if (following) "Pause centering" else "Start hike", primary = true) {
-                    if (following) {
+                val primary = if (following) {
+                    atlas.secondaryButton(if (controls.centersOnLocation) "Pause centering" else "Follow location") {
                         controls.toggleCentering()
                         removeAllViews()
                         showGuidance(guidance?.text?.toString())
-                    } else {
+                    }
+                } else {
+                    atlas.button("Start hike", primary = true) {
                         removeAllViews()
                         controls.startHike()
                     }
-                }.apply {
-                    if (following && !controls.centersOnLocation) this.text = "Follow location"
                 }
-                val secondary = atlas.button(if (following) "End hike" else "Clear route") { controls.end() }
-                addView(atlas.mapActions(primary, secondary))
+                val secondary = atlas.secondaryButton(if (following) "End hike" else "Clear route",
+                    destructive = following) { controls.end() }
+                addView(atlas.mapActions(primary, secondary, spread = false), itemParams(top = if (following) 0 else 10))
             }
             if (route == null) removeAllViews()
         }
@@ -1168,7 +1169,7 @@ class MainActivity : Activity() {
             when {
                 point != null && isInsideDownloadedMap(point.point) -> centerOn(point.point)
                 point != null -> showLocationNotice("Your location is outside this downloaded map.")
-                !location.hasPermission() -> showLocationNotice("Location access is off.", showSettings = true)
+                !location.hasPermission() -> showLocationNotice("Location access is off. You can still search the map.", showSettings = true)
                 else -> showLocationNotice("A recent location is unavailable.")
             }
         }
@@ -1177,14 +1178,18 @@ class MainActivity : Activity() {
     private fun showLocationNotice(message: String, showSettings: Boolean = false) {
         val notice = locationNotice ?: return
         notice.removeAllViews()
-        notice.addView(label(message, 15f, bold = true).apply {
-            accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
+        notice.addView(LinearLayout(this).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            addView(label(message, 15f).apply {
+                accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
+            }, LinearLayout.LayoutParams(0, -2, 1f))
+            addView(mapIcon(R.drawable.ic_map_close, "Dismiss location message", group = true) {
+                notice.visibility = View.GONE
+            }, LinearLayout.LayoutParams(dp(44), dp(44)))
         })
-        val close = atlas.button("Dismiss") { notice.visibility = View.GONE }
         if (showSettings) {
-            notice.addView(atlas.mapActions(atlas.button("Open Android Settings") { openLocationSettings() }, close))
-        } else {
-            notice.addView(close, LinearLayout.LayoutParams(-2, -2))
+            notice.addView(atlas.secondaryButton("Open Settings") { openLocationSettings() },
+                LinearLayout.LayoutParams(-2, -2))
         }
         notice.visibility = View.VISIBLE
     }
@@ -1409,6 +1414,15 @@ class MainActivity : Activity() {
     }
 
     private fun mapSurface(radius: Int) = shape(PAPER, radius).apply { setStroke(dp(1), LINE) }
+
+    private fun mapPanel() = column().apply {
+        val fill = if (atlas.palette.appearance == AtlasAppearance.CONTRAST) PAPER
+            else (PAPER and 0x00FFFFFF) or 0xED000000.toInt()
+        background = shape(fill, 20).apply { setStroke(dp(1), LINE) }
+        setPadding(dp(14), dp(12), dp(14), dp(12))
+        elevation = dp(3).toFloat()
+        visibility = View.GONE
+    }
 
     private fun bounds(state: ExploreRegionState.Ready) = state.region.manifest.bounds.let {
         LatLngBounds.from(it.north / 1e7, it.east / 1e7, it.south / 1e7, it.west / 1e7)

@@ -105,7 +105,12 @@ internal class FieldReports(
             }
         }
 
-    fun show(bounds: ReportBounds, withoutMap: (() -> Unit)? = null) {
+    fun show(
+        bounds: ReportBounds,
+        withoutMap: (() -> Unit)? = null,
+        initialExpired: Boolean = false,
+        initialPage: ReportPageCursor? = null,
+    ) {
         val panel = column()
         val filters = LinearLayout(activity).apply {
             background = atlas.surface(TINT, 18)
@@ -124,7 +129,7 @@ internal class FieldReports(
         val storage = column().apply { visibility = View.GONE }
         val storageMessage = text("").apply { visibility = View.GONE }
         val recoverClock = atlas.button("Recover after a clock change", primary = true) {}
-        val removeExpired = atlas.button("Remove expired reports") {}
+        val removeExpired = atlas.secondaryButton("Remove expired reports", destructive = true) {}
         fun updateStorage() {
             recoverClock.visibility = if (clockRecoveryNeeded) View.VISIBLE else View.GONE
             recoverClock.isEnabled = !storageBusy
@@ -170,7 +175,12 @@ internal class FieldReports(
                                 categoryName(report.category), subtitle = display(report.status),
                                 icon = R.drawable.ic_atlas_reports, detail = age(report.observedAt),
                             ) {
-                                details(report, showOnMap = withoutMap == null, beforeShowOnMap = dialog::dismiss)
+                                val wasExpired = history
+                                val pageCursor = currentPage
+                                dialog.dismiss()
+                                details(report, showOnMap = withoutMap == null, back = {
+                                    show(bounds, withoutMap, wasExpired, pageCursor)
+                                })
                             })
                             if (index < reports.lastIndex) rows.addView(
                                 View(activity).apply { setBackgroundColor(LINE) }, LinearLayout.LayoutParams(-1, dp(1)),
@@ -197,11 +207,11 @@ internal class FieldReports(
 
         val recent = action("Recent") {}
         val older = action("Expired") {}
-        fun selectHistory(showHistory: Boolean) {
+        fun selectHistory(showHistory: Boolean, cursor: ReportPageCursor? = null) {
             history = showHistory
             filterAppearance(recent, !showHistory)
             filterAppearance(older, showHistory)
-            load()
+            load(cursor)
         }
         recent.setOnClickListener { selectHistory(false) }
         older.setOnClickListener { selectHistory(true) }
@@ -247,18 +257,18 @@ internal class FieldReports(
         }
         recoverClock.setOnClickListener { confirmStorage(recover = true) }
         removeExpired.setOnClickListener { confirmStorage(recover = false) }
-        storage.addView(recoverClock)
-        storage.addView(removeExpired)
+        storage.addView(recoverClock, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(6) })
+        storage.addView(removeExpired, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(6) })
         storage.addView(storageMessage)
         updateStorage()
         sheet.show(registerRefresh(dialog, { load(currentPage) }, { loading?.cancel() }))
-        selectHistory(false)
+        selectHistory(initialExpired, initialPage)
     }
 
     fun details(
         report: StoredReport,
         showOnMap: Boolean = true,
-        beforeShowOnMap: () -> Unit = {},
+        back: (() -> Unit)? = null,
         onClosed: () -> Unit = {},
     ) {
         val time = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT)
@@ -270,14 +280,16 @@ internal class FieldReports(
                 report.isQuarantined -> "Archived after a phone clock correction."
                 report.isCurrentAt(now) -> {
                     val expiry = DateUtils.getRelativeTimeSpanString(report.effectiveExpiresAt, now, DateUtils.MINUTE_IN_MILLIS)
+                        .toString().replaceFirstChar { it.lowercase() }
                     "$observed\nExpires $expiry"
                 }
                 else -> "$observed\nExpired report"
             }
         }
         updateStatus()
-        val sheet = atlas.sheet(categoryName(report.category), 0.53f, translucent = false)
-        sheet.content(atlas.text(display(report.status), 17f, bold = true))
+        val sheet = atlas.sheet(categoryName(report.category), back = back, translucent = false)
+        if (back != null) sheet.dialog.setOnCancelListener { back() }
+        sheet.content(atlas.text(display(report.status), 22f, bold = true))
         if (report.note.isNotBlank()) sheet.note(report.note)
         sheet.content(status)
         val metadata = column().apply {
@@ -291,10 +303,13 @@ internal class FieldReports(
             addView(atlas.text("Signature checked. The trail conditions come from the reporter.", 13f, atlas.muted))
         }
         sheet.disclosure("Report details", metadata)
-        if (showOnMap) sheet.row("Show on map") {
-            sheet.dialog.dismiss()
-            beforeShowOnMap()
-            centerOn(MapPoint(report.latE7, report.lonE7))
+        if (showOnMap) {
+            sheet.content(column().apply {
+                addView(atlas.secondaryButton("Show on map") {
+                    sheet.dialog.dismiss()
+                    centerOn(MapPoint(report.latE7, report.lonE7))
+                }, LinearLayout.LayoutParams(-2, -2))
+            })
         }
         var expiry: Job? = null
         fun refresh() {

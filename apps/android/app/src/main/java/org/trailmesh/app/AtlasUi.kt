@@ -272,7 +272,7 @@ internal class AtlasUi(
     fun sheet(title: String, fraction: Float? = null, back: (() -> Unit)? = null, translucent: Boolean = true) =
         Sheet(title, fraction, back, translucent)
 
-    fun mapActions(primary: View, sharing: View): LinearLayout = object : LinearLayout(activity) {
+    fun mapActions(primary: View, sharing: View, spread: Boolean = true): LinearLayout = object : LinearLayout(activity) {
         private val gap = View(activity)
 
         init {
@@ -293,7 +293,7 @@ internal class AtlasUi(
             with(gap.layoutParams as LayoutParams) {
                 width = if (horizontal) dp(8) else 0
                 height = if (horizontal) 0 else dp(8)
-                weight = if (horizontal) 1f else 0f
+                weight = if (horizontal && spread) 1f else 0f
             }
             super.onMeasure(widthMeasureSpec, heightMeasureSpec)
         }
@@ -316,7 +316,7 @@ internal class AtlasUi(
             frame.addView(dragHandle())
             val heading = LinearLayout(activity).apply { gravity = Gravity.CENTER_VERTICAL }
             if (back != null) {
-                heading.addView(headerButton("Back", android.R.drawable.ic_media_previous) {
+                heading.addView(headerButton("Back", R.drawable.ic_atlas_back) {
                     dialog.dismiss()
                     back()
                 }, LinearLayout.LayoutParams(dp(44), dp(44)))
@@ -428,6 +428,7 @@ internal class AtlasUi(
                     body.visibility = if (expanded) View.VISIBLE else View.GONE
                     arrow.rotation = if (expanded) 90f else 0f
                     isSelected = expanded
+                    if (fraction == null) frame.post { sizeWindow() }
                 }
             }
             body.visibility = View.GONE
@@ -501,17 +502,23 @@ internal class AtlasUi(
                 }
                 setGravity(Gravity.BOTTOM)
                 attributes = attributes.apply { y = dp(8) }
-                val height = activity.resources.displayMetrics.heightPixels
-                val width = activity.resources.displayMetrics.widthPixels - dp(16)
-                val accessible = activity.resources.configuration.fontScale >= 1.4f
-                val usableHeight = if (tallDisplay && fraction != null && !accessible) height - dp(72) else height
-                val cap = (usableHeight * if (accessible) 0.90f else fraction ?: 0.78f).toInt()
-                frame.measure(
-                    View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
-                    View.MeasureSpec.makeMeasureSpec(cap, View.MeasureSpec.AT_MOST),
-                )
-                setLayout(width, if (fraction == null && !accessible) frame.measuredHeight else cap)
             }
+            sizeWindow()
+        }
+
+        private fun sizeWindow() {
+            if (!dialog.isShowing) return
+            val metrics = activity.resources.displayMetrics
+            val width = metrics.widthPixels - dp(16)
+            val accessible = activity.resources.configuration.fontScale >= 1.4f
+            val height = metrics.heightPixels
+            val usableHeight = if (tallDisplay && fraction != null && !accessible) height - dp(72) else height
+            val cap = (usableHeight * if (accessible) 0.90f else fraction ?: 0.78f).toInt()
+            frame.measure(
+                View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(cap, View.MeasureSpec.AT_MOST),
+            )
+            dialog.window?.setLayout(width, if (fraction == null && !accessible) frame.measuredHeight else cap)
         }
     }
 
@@ -573,6 +580,23 @@ internal class AtlasUi(
         setColor(color)
         cornerRadius = dp(radius).toFloat()
     }
+
+    fun secondaryButton(value: String, destructive: Boolean = false, action: () -> Unit) =
+        button(value, action = action).apply {
+            background = RippleDrawable(
+                ColorStateList.valueOf(0x23718383),
+                surface(palette.tinted, 12).apply { setStroke(dp(1), line) },
+                null,
+            )
+            val color = when {
+                !destructive -> ink
+                dark -> 0xFFFFB4A7.toInt()
+                else -> 0xFF923B2B.toInt()
+            }
+            setTextColor(ColorStateList(
+                arrayOf(intArrayOf(-android.R.attr.state_enabled), intArrayOf()), intArrayOf(muted, color),
+            ))
+        }
 
     fun text(content: String, size: Float, color: Int = ink, bold: Boolean = false) =
         TextView(activity).apply {
