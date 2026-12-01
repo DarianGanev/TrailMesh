@@ -4,6 +4,7 @@ import android.content.Intent
 import android.os.SystemClock
 import android.view.View
 import android.view.accessibility.AccessibilityNodeInfo
+import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -14,10 +15,44 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.trailmesh.app.MainActivity
+import org.trailmesh.app.AtlasUi
 import org.trailmesh.app.atlasPreferences
 
 @RunWith(AndroidJUnit4::class)
 class ExploreLaunchTest {
+    @Test
+    fun mapActionsShareARowWhenThereIsRoomAndStackOtherwise() {
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            scenario.onActivity { activity ->
+                val atlas = AtlasUi(activity, {}, {}, {}, {}, {})
+                val primary = TextView(activity).apply {
+                    minimumWidth = 100
+                    minimumHeight = 48
+                }
+                val sharing = TextView(activity).apply {
+                    minimumWidth = 130
+                    minimumHeight = 48
+                }
+                val actions = atlas.mapActions(primary, sharing)
+                fun layOutAt(width: Int) {
+                    actions.measure(
+                        View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+                        View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED),
+                    )
+                    actions.layout(0, 0, width, actions.measuredHeight)
+                }
+
+                layOutAt(400)
+                assertEquals(LinearLayout.HORIZONTAL, actions.orientation)
+                assertEquals(primary.top, sharing.top)
+                assertTrue(sharing.left > primary.right)
+                layOutAt(200)
+                assertEquals(LinearLayout.VERTICAL, actions.orientation)
+                assertTrue(sharing.top > primary.bottom)
+            }
+        }
+    }
+
     @Test
     fun launcherShowsWelcomeOnceThenOpensExplore() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
@@ -47,15 +82,11 @@ class ExploreLaunchTest {
                 instrumentation.waitForIdleSync()
                 assertNull("The welcome must stay dismissed after recreation.", findWelcome())
                 scenario.onActivity { activity ->
-                    val titles = arrayListOf<View>()
-                    val decor = activity.window.decorView
-                    decor.findViewsWithText(titles, "Explore", View.FIND_VIEWS_WITH_TEXT)
-                    if (titles.none { it.isShown }) {
-                        titles.clear()
-                        decor.findViewsWithText(titles, "Rila National Park", View.FIND_VIEWS_WITH_TEXT)
-                        titles.removeAll { (it as? TextView)?.text?.toString() != "Rila National Park" }
-                    }
-                    assertEquals(1, titles.count { it.isShown })
+                    val controls = arrayListOf<View>()
+                    activity.window.decorView.findViewsWithText(
+                        controls, "Settings", View.FIND_VIEWS_WITH_CONTENT_DESCRIPTION,
+                    )
+                    assertEquals(1, controls.count { it.isShown && it.contentDescription == "Settings" })
                 }
             }
         } finally {

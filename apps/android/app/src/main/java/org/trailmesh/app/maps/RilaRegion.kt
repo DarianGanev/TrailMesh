@@ -179,21 +179,41 @@ private fun exploreStyle(resolved: String): String {
     for (index in 0 until layers.length()) {
         val layer = layers.getJSONObject(index)
         when (layer.getString("id")) {
+            "paper" -> layer.getJSONObject("paint").put("background-color", "#e9e6d6")
             "mountain-relief" -> layer.getJSONObject("paint").apply {
                 put("hillshade-shadow-color", "#586664")
+                put("hillshade-highlight-color", "#fffdf5")
                 put("hillshade-exaggeration", 0.49)
             }
             "footpaths" -> layer.getJSONObject("paint").put("line-color", "#4b5350")
-            "streams" -> layer.getJSONObject("paint").put("line-color", "#357f9e")
+            "tracks" -> layer.getJSONObject("paint").put("line-color", "#827d63")
+            "trail-names" -> {
+                layer.put("minzoom", 13.5)
+                layer.getJSONObject("paint").put("text-color", "#4b5350")
+            }
+            "water" -> layer.getJSONObject("paint").put("fill-color", "#7aa9bb")
+            "streams" -> layer.getJSONObject("paint").apply {
+                put("line-color", "#357f9e")
+                put("line-opacity", 0.8)
+            }
             "huts", "peaks" -> {
                 val layout = layer.getJSONObject("layout")
-                val label = layout.optJSONArray("text-field")?.optJSONArray(2)
-                if (label != null) layout.put("text-field", label)
-                layout.put("icon-image", if (layer.getString("id") == "huts") "trailmesh-hut" else "trailmesh-peak")
+                val field = layout.optJSONArray("text-field")
+                if (field?.length() == 3 && field.optString(0) == "concat") layout.put("text-field", field.get(2))
+                val isHut = layer.getString("id") == "huts"
+                layout.put("icon-image", if (isHut) "trailmesh-hut" else "trailmesh-peak")
+                layout.put("text-size", if (isHut) 13 else 12)
+                layout.put("icon-padding", 6)
                 layout.put("text-anchor", "left")
                 layout.put("text-offset", JSONArray().put(0.8).put(0))
+                layout.put("text-max-width", 12)
+                layout.put("text-padding", 5)
                 layout.put("text-optional", true)
-                layer.getJSONObject("paint").put("text-color", "#252c26")
+                layer.getJSONObject("paint").apply {
+                    put("text-color", "#252c26")
+                    put("text-halo-width", 1.5)
+                    put("text-halo-color", "#fffdf3")
+                }
             }
         }
     }

@@ -20,6 +20,8 @@ import android.graphics.drawable.RippleDrawable
 import android.os.Build
 import android.os.Bundle
 import android.text.InputType
+import android.text.Editable
+import android.text.TextWatcher
 import android.view.inputmethod.EditorInfo
 import android.view.WindowManager
 import android.view.Gravity
@@ -193,10 +195,7 @@ class MainActivity : Activity() {
             minimumHeight = dp(52)
             setPadding(dp(24), 0, dp(8), 0)
         }
-        header.addView(label("Explore", 24f, bold = true), LinearLayout.LayoutParams(0, -2, 1f))
-        if (Build.VERSION.SDK_INT >= 28) {
-            header.getChildAt(0).isAccessibilityHeading = true
-        }
+        header.addView(View(this), LinearLayout.LayoutParams(0, 0, 1f))
         header.addView(mapIcon(R.drawable.ic_atlas_settings, "Settings") { atlas.showSettings() },
             LinearLayout.LayoutParams(dp(48), dp(48)))
         root.addView(header, LinearLayout.LayoutParams(-1, -2))
@@ -475,17 +474,19 @@ class MainActivity : Activity() {
         content.addView(canvas, FrameLayout.LayoutParams(-1, -1))
         val controls = FrameLayout(this)
         mapControls = controls
+        controls.addView(View(this).apply {
+            background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+                intArrayOf(PAPER, PAPER and 0x00FFFFFF))
+        }, FrameLayout.LayoutParams(-1, dp(137), Gravity.TOP))
         val top = column()
         controls.addView(top, FrameLayout.LayoutParams(-1, -2, Gravity.TOP).apply {
-            marginStart = dp(14)
-            marginEnd = dp(14)
-            topMargin = dp(12)
+            marginStart = dp(16)
+            marginEnd = dp(16)
+            topMargin = dp(29)
         })
         val regionName = state.region.manifest.displayRegionName()
         val regionTitle = column().apply {
-            setPadding(dp(10), dp(5), dp(10), dp(5))
-            background = shape(PAPER, 13)
-            mapRegionHeading = label(regionName, 13f, MUTED, true).apply {
+            mapRegionHeading = label(regionName, 15f, MUTED, true).apply {
                 visibility = View.GONE
             }.also(::addView)
             mapHeading = label(regionName, 28f, bold = true).apply {
@@ -504,16 +505,15 @@ class MainActivity : Activity() {
             background = mapSurface(10)
             visibility = View.GONE
         }
-        controls.addView(attribution, FrameLayout.LayoutParams(-2, dp(48), Gravity.BOTTOM or Gravity.START).apply {
-            marginStart = dp(12)
-            bottomMargin = dp(116)
+        controls.addView(attribution, FrameLayout.LayoutParams(-2, dp(44), Gravity.TOP or Gravity.END).apply {
+            marginEnd = dp(16)
         })
         fieldActionButtons = addMapControls(controls, top, state)
         updateInsets()
 
         val initial = restoredCamera ?: CameraPosition.Builder()
-            .target(LatLng(42.181, 23.369))
-            .zoom(12.3)
+            .target(LatLng(42.183, 23.3725))
+            .zoom(12.45)
             .build()
         restoredCamera = null
         try {
@@ -558,7 +558,7 @@ class MainActivity : Activity() {
                 if (mapView === view) {
                     nativeMap = map
                     map.setLatLngBoundsForCameraTarget(bounds(state))
-                    map.addOnCameraIdleListener { updateMapHeading(map) }
+                    map.addOnCameraIdleListener { renderMapHeading() }
                     map.setStyle(
                         Style.Builder().fromJson(state.style)
                             .withImage("trailmesh-hut", requireNotNull(getDrawable(R.drawable.ic_map_hut)))
@@ -626,26 +626,26 @@ class MainActivity : Activity() {
             addView(mapIcon(R.drawable.ic_atlas_settings, "Settings", group = true) { atlas.showSettings() },
                 LinearLayout.LayoutParams(dp(52), dp(50)))
         }
-        overlay.addView(rail, FrameLayout.LayoutParams(-2, -2, Gravity.END or Gravity.BOTTOM).apply {
-            marginEnd = dp(14)
-            bottomMargin = dp(118)
-        })
         val reports = button("Reports") { fieldReports.show(reportBounds(state)) }.apply {
-            withControlIcon(R.drawable.ic_atlas_reports)
+            styleMapAction(R.drawable.ic_atlas_reports)
         }
         val routes = button("Plan a hike", primary = true) {
             val visibleBounds = nativeMap?.projection?.visibleRegion?.latLngBounds
             fieldRoutes?.open(selectedPlace?.takeIf { visibleBounds?.contains(it.point.latLng()) == true })
         }.apply {
-            withControlIcon(R.drawable.ic_atlas_route, Color.WHITE)
+            styleMapAction(R.drawable.ic_atlas_route, Color.WHITE)
         }.also { hikeButton = it }
         val bottom = column().apply {
-            gravity = Gravity.CENTER_HORIZONTAL
-            addView(routes)
-            addView(sharingRow(reports), LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(8) })
+            addView(rail, LinearLayout.LayoutParams(-2, -2).apply {
+                gravity = Gravity.END
+                bottomMargin = dp(24)
+            })
+            addView(atlas.mapActions(routes, sharingRow(reports)), LinearLayout.LayoutParams(-1, -2))
         }
-        overlay.addView(bottom, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply {
-            bottomMargin = dp(12)
+        overlay.addView(bottom, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM).apply {
+            marginStart = dp(16)
+            marginEnd = dp(16)
+            bottomMargin = dp(8)
         })
         return listOf(search, locate, routes, reports).onEach { it.isEnabled = false }
     }
@@ -668,6 +668,13 @@ class MainActivity : Activity() {
         compoundDrawablePadding = dp(7)
     }
 
+    private fun Button.styleMapAction(drawable: Int, tint: Int = INK) {
+        withControlIcon(drawable, tint)
+        textSize = 14f
+        compoundDrawablePadding = dp(5)
+        setPaddingRelative(dp(6), dp(8), dp(6), dp(8))
+    }
+
     private fun sharingRow(reports: Button) = LinearLayout(this).apply {
         gravity = Gravity.CENTER_VERTICAL
         background = mapSurface(25)
@@ -675,29 +682,24 @@ class MainActivity : Activity() {
         elevation = dp(3).toFloat()
         addView(reports)
         addDivider(horizontal = false)
-        addView(button("Nearby") { showNearby() }.apply { withControlIcon(R.drawable.ic_atlas_nearby) })
+        addView(button("Nearby") { showNearby() }.apply { styleMapAction(R.drawable.ic_atlas_nearby) })
     }
 
     private fun showEmptySharingActions() {
         val reports = button("Reports") {
             fieldReports.show(ReportBounds(), withoutMap = ::showOfflineMaps)
-        }.apply { withControlIcon(R.drawable.ic_atlas_reports) }
+        }.apply { styleMapAction(R.drawable.ic_atlas_reports) }
         content.addView(sharingRow(reports), FrameLayout.LayoutParams(-2, -2, Gravity.CENTER_HORIZONTAL or Gravity.BOTTOM).apply {
             bottomMargin = dp(12)
         })
     }
 
-    private fun updateMapHeading(map: MapLibreMap) {
-        val place = selectedPlace ?: return
-        if (!map.projection.visibleRegion.latLngBounds.contains(place.point.latLng())) {
-            selectedPlace = null
-            renderMapHeading()
-        }
-    }
-
     private fun renderMapHeading() {
-        mapRegionHeading?.visibility = if (selectedPlace == null) View.GONE else View.VISIBLE
-        mapHeading?.text = selectedPlace?.name ?: mapRegionHeading?.text
+        val visibleBounds = nativeMap?.projection?.visibleRegion?.latLngBounds
+        val place = selectedPlace?.takeIf { visibleBounds?.contains(it.point.latLng()) == true }
+        mapRegionHeading?.visibility = if (place == null) View.GONE else View.VISIBLE
+        mapHeading?.text = place?.name ?: mapRegionHeading?.text
+        mapHeading?.textSize = if (place == null) 28f else 34f
     }
 
     private fun org.trailmesh.app.maps.RegionManifest.displayRegionName() =
@@ -745,7 +747,13 @@ class MainActivity : Activity() {
         }
         val name = (state as? ExploreRegionState.Ready)?.region?.manifest?.displayRegionName()
             ?: "Rila National Park"
-        sheet.row(name, detail) {
+        sheet.section(if (state is ExploreRegionState.Ready) "Downloaded maps" else "Available regions")
+        val subtitle = when (state) {
+            is ExploreRegionState.Ready -> "Available offline"
+            ExploreRegionState.Available -> "Trails, huts, and summits"
+            else -> detail
+        }
+        sheet.choice(name, subtitle, R.drawable.ic_atlas_maps, emphasizeLabel = true) {
             sheet.dialog.dismiss()
             when (state) {
                 is ExploreRegionState.Ready -> showInstalledMap(state)
@@ -994,7 +1002,12 @@ class MainActivity : Activity() {
         locationRequested = true
         requestReportLocation { point ->
             when {
-                point != null -> centerOn(point.point)
+                point != null && isInsideDownloadedMap(point.point) -> centerOn(point.point)
+                point != null -> {
+                    val sheet = atlas.sheet("Outside the downloaded map")
+                    sheet.note("Your location is outside this map. You can still browse trails in the downloaded region.")
+                    sheet.show()
+                }
                 !location.hasPermission() -> {
                     val sheet = atlas.sheet("Location access is off")
                     sheet.note("Allow location in Settings to see where you are. You can still browse the map and plan a hike.")
@@ -1095,11 +1108,14 @@ class MainActivity : Activity() {
     }
 
     private fun centerOn(point: MapPoint) {
-        if (chooseReportPoint != null) return
+        if (chooseReportPoint != null || !isInsideDownloadedMap(point)) return
         nativeMap?.let { map ->
             map.moveCamera(CameraUpdateFactory.newLatLngZoom(point.latLng(), maxOf(map.cameraPosition.zoom, 13.5)))
         }
     }
+
+    private fun isInsideDownloadedMap(point: MapPoint): Boolean =
+        (region.state.value as? ExploreRegionState.Ready)?.region?.manifest?.bounds?.contains(point) == true
 
     private fun mapIcon(icon: Int, description: String, group: Boolean = false, action: (View) -> Unit) =
         android.widget.ImageButton(this, null, android.R.attr.borderlessButtonStyle).apply {
@@ -1115,10 +1131,10 @@ class MainActivity : Activity() {
         }
 
     private fun showPlaceSearch(state: ExploreRegionState.Ready, select: (MountainPlace) -> Unit) {
-        val panel = column().apply { setPadding(dp(20), dp(8), dp(20), 0) }
+        val sheet = atlas.sheet("Find a place")
         val field = EditText(this).apply {
-            hint = "Hut, summit or trailhead"
-            inputType = InputType.TYPE_CLASS_TEXT
+            hint = "Search huts and summits"
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
             imeOptions = EditorInfo.IME_ACTION_SEARCH
             setSingleLine()
             minHeight = dp(48)
@@ -1127,6 +1143,8 @@ class MainActivity : Activity() {
             setTextColor(INK)
             setHintTextColor(MUTED)
         }
+        val clear = mapIcon(R.drawable.ic_map_close, "Clear search", group = true) { field.text.clear() }
+        clear.visibility = View.GONE
         val searchBox = LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL
             background = mapSurface(12)
@@ -1136,21 +1154,12 @@ class MainActivity : Activity() {
                 importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
             }, LinearLayout.LayoutParams(dp(22), dp(22)).apply { marginStart = dp(12) })
             addView(field, LinearLayout.LayoutParams(0, -2, 1f))
+            addView(clear, LinearLayout.LayoutParams(dp(44), dp(44)))
         }
-        panel.addView(searchBox)
+        sheet.content(searchBox)
         val results = column()
-        panel.addView(ScrollView(this).apply { addView(results) }, itemParams(top = 8))
+        sheet.content(results)
         var request: Job? = null
-        val dialog = AlertDialog.Builder(this)
-            .setTitle("Find a place")
-            .setView(panel)
-            .setNegativeButton("Close", null)
-            .setPositiveButton("Search", null)
-            .create()
-        dialog.show()
-        dialog.window?.setGravity(Gravity.BOTTOM)
-        dialog.window?.setLayout(-1, -2)
-        dialog.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
         val index = scope.async(Dispatchers.IO) {
             try {
                 state.region.places()
@@ -1160,17 +1169,18 @@ class MainActivity : Activity() {
                 null
             }
         }
-        dialog.setOnDismissListener {
-            request?.cancel()
-            index.cancel()
-        }
         fun search() {
             request?.cancel()
             val term = field.text.toString().trim()
             results.removeAllViews()
-            if (term.isEmpty()) return
+            clear.visibility = if (term.isEmpty()) View.GONE else View.VISIBLE
+            if (term.isEmpty()) {
+                results.addView(label("Try a hut, summit, or trailhead.", 16f, MUTED))
+                return
+            }
             results.addView(label("Searching…", 16f, MUTED))
             request = scope.launch {
+                delay(120)
                 val matches = withContext(Dispatchers.IO) { index.await()?.search(term) }
                 results.removeAllViews()
                 if (matches.isNullOrEmpty()) {
@@ -1181,14 +1191,21 @@ class MainActivity : Activity() {
                 } else {
                     for (place in matches) {
                         results.addView(button("${place.name}\n${placeKind(place)}") {
-                            dialog.dismiss()
+                            sheet.dialog.dismiss()
                             select(place)
-                        }.apply { gravity = Gravity.START or Gravity.CENTER_VERTICAL })
+                        }.apply {
+                            gravity = Gravity.START or Gravity.CENTER_VERTICAL
+                            minimumHeight = dp(50)
+                        })
                     }
                 }
             }
         }
-        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener { search() }
+        field.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = search()
+            override fun afterTextChanged(s: Editable?) = Unit
+        })
         field.setOnEditorActionListener { _, action, _ ->
             if (action != EditorInfo.IME_ACTION_SEARCH) false
             else {
@@ -1196,6 +1213,12 @@ class MainActivity : Activity() {
                 true
             }
         }
+        search()
+        sheet.show {
+            request?.cancel()
+            index.cancel()
+        }
+        sheet.dialog.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
     }
 
     private fun placeKind(place: MountainPlace) = when (place.kind) {

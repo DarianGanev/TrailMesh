@@ -85,9 +85,12 @@ internal class AtlasUi(
         dialogs.toList().forEach(Dialog::dismiss)
     }
 
-    private fun show(dialog: Dialog) {
+    private fun show(dialog: Dialog, onDismiss: () -> Unit = {}) {
         dialogs += dialog
-        dialog.setOnDismissListener { dialogs -= dialog }
+        dialog.setOnDismissListener {
+            dialogs -= dialog
+            onDismiss()
+        }
         dialog.show()
     }
 
@@ -227,6 +230,32 @@ internal class AtlasUi(
 
     fun sheet(title: String) = Sheet(title)
 
+    fun mapActions(primary: View, sharing: View): LinearLayout = object : LinearLayout(activity) {
+        private val gap = View(activity)
+
+        init {
+            addView(primary, LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
+            addView(gap, LayoutParams(0, 0, 1f))
+            addView(sharing, LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
+            gravity = Gravity.START or Gravity.CENTER_VERTICAL
+        }
+
+        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+            val loose = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
+            primary.measure(loose, loose)
+            sharing.measure(loose, loose)
+            val horizontal = primary.measuredWidth + dp(8) + sharing.measuredWidth <= MeasureSpec.getSize(widthMeasureSpec)
+            val nextOrientation = if (horizontal) HORIZONTAL else VERTICAL
+            if (orientation != nextOrientation) orientation = nextOrientation
+            with(gap.layoutParams as LayoutParams) {
+                width = if (horizontal) dp(8) else 0
+                height = if (horizontal) 0 else dp(8)
+                weight = if (horizontal) 1f else 0f
+            }
+            super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+        }
+    }
+
     inner class Sheet(title: String) {
         val dialog = Dialog(activity)
         private val page = column().apply {
@@ -243,7 +272,12 @@ internal class AtlasUi(
             val heading = LinearLayout(activity).apply { gravity = Gravity.CENTER_VERTICAL }
             heading.addView(text(title, 25f, bold = true).apply { markHeading(this) },
                 LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
-            heading.addView(button("Close") { dialog.dismiss() })
+            heading.addView(android.widget.ImageButton(activity, null, android.R.attr.borderlessButtonStyle).apply {
+                contentDescription = "Close"
+                setImageResource(R.drawable.ic_map_close)
+                setColorFilter(ink)
+                setOnClickListener { dialog.dismiss() }
+            }, LinearLayout.LayoutParams(dp(44), dp(44)))
             page.addView(heading, item(top = 10))
             dialog.setContentView(scroll)
         }
@@ -256,6 +290,10 @@ internal class AtlasUi(
             page.addView(text(message, 16f, muted), item(top = 8))
         }
 
+        fun content(view: View) {
+            page.addView(view, item(top = 8))
+        }
+
         fun primary(title: String, enabled: Boolean = true, action: () -> Unit) {
             page.addView(button(title, primary = true, action).apply {
                 isEnabled = enabled
@@ -263,7 +301,7 @@ internal class AtlasUi(
             }, item(top = 16))
         }
 
-        fun choice(label: String, value: String, icon: Int, action: () -> Unit) {
+        fun choice(label: String, value: String, icon: Int, emphasizeLabel: Boolean = false, action: () -> Unit) {
             val control = LinearLayout(activity).apply {
                 gravity = Gravity.CENTER_VERTICAL
                 minimumHeight = dp(58)
@@ -278,8 +316,8 @@ internal class AtlasUi(
                 }, LinearLayout.LayoutParams(dp(24), dp(24)).apply { marginEnd = dp(12) })
                 addView(column().apply {
                     importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
-                    addView(text(label, 13f, muted))
-                    addView(text(value, 17f, bold = true))
+                    addView(if (emphasizeLabel) text(label, 17f, bold = true) else text(label, 13f, muted))
+                    addView(if (emphasizeLabel) text(value, 13f, muted) else text(value, 17f, bold = true))
                 }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
             }
             page.addView(control)
@@ -330,8 +368,8 @@ internal class AtlasUi(
             }
         }
 
-        fun show() {
-            this@AtlasUi.show(dialog)
+        fun show(onDismiss: () -> Unit = {}) {
+            this@AtlasUi.show(dialog, onDismiss)
             dialog.window?.apply {
                 setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
                 addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
