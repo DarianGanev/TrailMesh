@@ -100,7 +100,7 @@ internal class FieldSessionPanel(
 
     fun show() {
         if (dialog?.isShowing == true) return
-        val sheet = atlas.sheet("Nearby", 0.68f)
+        val sheet = atlas.sheet("Share with nearby hikers", 0.68f)
         dialog = sheet.dialog
         val body = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
@@ -115,12 +115,20 @@ internal class FieldSessionPanel(
             }
             secondary = action("") {}.also { addView(it, margin(top = 6)) }
         }
-        selection = availablePlans.firstOrNull { it.summary == "Selected map area" } ?: availablePlans.firstOrNull()
+        val selectedArea = availablePlans.firstOrNull { it.context.manualArea != null }
+        selection = selectedArea ?: availablePlans.firstOrNull()
         setup?.apply {
-            addView(atlas.text("Choose where to share", 15f, bold = true))
+            if (availablePlans.none { it.context.route != null }) {
+                addView(android.widget.RadioButton(activity).apply {
+                    text = "Your planned route\nPlan a route first"
+                    setTextColor(atlas.muted)
+                    isEnabled = false
+                    minimumHeight = dp(48)
+                })
+            }
             for (plan in availablePlans) {
                 addView(android.widget.RadioButton(activity).apply {
-                    text = plan.summary
+                    text = if (plan.context.manualArea != null) "Selected map area" else "Your planned route"
                     setTextColor(INK)
                     isChecked = plan === selection
                     minimumHeight = dp(44)
@@ -133,10 +141,16 @@ internal class FieldSessionPanel(
                     }
                 })
             }
-            addView(atlas.button("Choose area on map") {
-                sheet.dialog.dismiss()
-                chooseArea()
-            }.apply { isEnabled = canChooseArea() })
+            addView(android.widget.RadioButton(activity).apply {
+                text = if (selectedArea != null) "Choose a different area" else "An area on the map"
+                setTextColor(INK)
+                isEnabled = canChooseArea()
+                minimumHeight = dp(44)
+                setOnClickListener {
+                    sheet.dialog.dismiss()
+                    chooseArea()
+                }
+            })
             addView(android.widget.Switch(activity).apply {
                 text = "Share public reports this session"
                 setTextColor(INK)
@@ -146,6 +160,10 @@ internal class FieldSessionPanel(
                     primary?.isEnabled = checked && selection != null
                 }
             })
+            addView(atlas.text(
+                "Other hikers can receive the report’s location, time and note. Your route and live location stay on this phone.",
+                15f, atlas.muted,
+            ), margin(top = 8))
         }
         sheet.content(body)
         primary = atlas.button("", primary = true) {}.also(sheet::footer)
@@ -300,13 +318,14 @@ internal class FieldSessionPanel(
             )
             else -> Screen(
                 if (owner.message.startsWith("Stopped")) "Sharing stopped" else "Ready to share",
-                "Nearby hikers can receive eligible public reports, including the location and note. Your route and live location stay on this phone.",
+                "Choose where to exchange public trail reports.",
                 "Start sharing", Command.Choose,
             )
         }
         if (rendered == screen) return
         rendered = screen
         stateView?.text = screen.title
+        stateView?.visibility = if (screen.command == Command.Choose) View.GONE else View.VISIBLE
         detailView?.text = screen.detail
         setup?.visibility = if (screen.command == Command.Choose && canChooseArea()) View.VISIBLE else View.GONE
         primary?.let { button ->

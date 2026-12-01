@@ -413,7 +413,11 @@ class MainActivity : Activity() {
             systemInsets.left, if (mapIsVisible) 0 else systemInsets.top,
             systemInsets.right, if (mapIsVisible) 0 else systemInsets.bottom,
         )
-        mapControls?.setPadding(0, systemInsets.top, 0, systemInsets.bottom)
+        val tallDisplay = resources.configuration.screenHeightDp >= 780
+        mapControls?.setPadding(
+            0, maxOf(systemInsets.top, if (tallDisplay) dp(44) else 0),
+            0, maxOf(systemInsets.bottom, if (tallDisplay) dp(34) else 0),
+        )
     }
 
     private fun showFailure(state: ExploreRegionState.Failed) {
@@ -508,15 +512,16 @@ class MainActivity : Activity() {
         content.addView(canvas, FrameLayout.LayoutParams(-1, -1))
         val controls = FrameLayout(this)
         mapControls = controls
-        controls.addView(View(this).apply {
+        val wash = View(this).apply {
+            val color = if (atlas.dark) 0xFF172527.toInt() else 0xFFEAF3ED.toInt()
             background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-                intArrayOf(PAPER, PAPER and 0x00FFFFFF))
-        }, FrameLayout.LayoutParams(-1, dp(137), Gravity.TOP))
+                intArrayOf(color, color and 0x00FFFFFF))
+        }
         val top = column()
         controls.addView(top, FrameLayout.LayoutParams(-1, -2, Gravity.TOP).apply {
-            marginStart = dp(16)
-            marginEnd = dp(16)
-            topMargin = dp(29)
+            marginStart = dp(20)
+            marginEnd = dp(20)
+            topMargin = dp(45)
         })
         val regionName = state.region.manifest.displayRegionName()
         val regionTitle = column().apply {
@@ -568,6 +573,7 @@ class MainActivity : Activity() {
             )
             mapView = view
             canvas.addView(view, FrameLayout.LayoutParams(-1, -1))
+            canvas.addView(wash, FrameLayout.LayoutParams(-1, dp(154), Gravity.TOP))
             canvas.addView(controls, FrameLayout.LayoutParams(-1, -1))
             view.onCreate(null)
             if (started) view.onStart()
@@ -666,18 +672,19 @@ class MainActivity : Activity() {
         }
         val locate = mapIcon(R.drawable.ic_atlas_locate, "My location", group = true) { locateOnMap() }
         val rail = column().apply {
-            background = mapSurface(22)
+            background = mapSurface(23)
             elevation = dp(3).toFloat()
             clipToOutline = true
-            addView(search, LinearLayout.LayoutParams(dp(52), dp(50)))
+            setPadding(0, dp(2), 0, dp(2))
+            addView(search, LinearLayout.LayoutParams(dp(48), dp(46)))
             addDivider(horizontal = true)
             addView(mapIcon(R.drawable.ic_atlas_maps, "Offline maps", group = true) { showOfflineMaps() },
-                LinearLayout.LayoutParams(dp(52), dp(50)))
+                LinearLayout.LayoutParams(dp(48), dp(46)))
             addDivider(horizontal = true)
-            addView(locate, LinearLayout.LayoutParams(dp(52), dp(50)))
+            addView(locate, LinearLayout.LayoutParams(dp(48), dp(46)))
             addDivider(horizontal = true)
             addView(mapIcon(R.drawable.ic_atlas_settings, "Settings", group = true) { atlas.showSettings() },
-                LinearLayout.LayoutParams(dp(52), dp(50)))
+                LinearLayout.LayoutParams(dp(48), dp(46)))
         }
         val reports = button("Reports") { fieldReports.show(reportBounds(state)) }.apply {
             styleMapAction(R.drawable.ic_atlas_reports)
@@ -687,6 +694,7 @@ class MainActivity : Activity() {
             fieldRoutes?.open(selectedPlace?.takeIf { visibleBounds?.contains(it.point.latLng()) == true })
         }.apply {
             styleMapAction(R.drawable.ic_atlas_route, Color.WHITE)
+            if (resources.configuration.screenWidthDp >= 380) minimumWidth = dp(126)
         }.also { hikeButton = it }
         val bottom = column().apply {
             addView(rail, LinearLayout.LayoutParams(-2, -2).apply {
@@ -729,14 +737,16 @@ class MainActivity : Activity() {
 
     private fun Button.styleMapAction(drawable: Int, tint: Int = INK) {
         withControlIcon(drawable, tint)
-        textSize = 14f
+        val wide = resources.configuration.screenWidthDp >= 380
+        val inset = if (wide) 10 else 6
+        textSize = if (wide) 15f else 14f
         compoundDrawablePadding = dp(5)
-        setPaddingRelative(dp(6), dp(8), dp(6), dp(8))
+        setPaddingRelative(dp(inset), dp(8), dp(inset), dp(8))
     }
 
     private fun sharingRow(reports: Button) = LinearLayout(this).apply {
         gravity = Gravity.CENTER_VERTICAL
-        background = mapSurface(25)
+        background = mapSurface(20)
         clipToOutline = true
         elevation = dp(3).toFloat()
         addView(reports)
@@ -899,7 +909,7 @@ class MainActivity : Activity() {
     private fun showMapCredits(back: (() -> Unit)? = null) {
         val installed = region.state.value as? ExploreRegionState.Ready
         val attribution = installed?.region?.manifest?.attribution ?: "© OpenStreetMap contributors"
-        val sheet = atlas.sheet("Map data and licences", 0.43f, back)
+        val sheet = atlas.sheet("Map data and licences", 0.43f, back, translucent = false)
         sheet.note(attribution)
         sheet.row("OpenStreetMap licence") {
             openMapSource("https://www.openstreetmap.org/copyright")

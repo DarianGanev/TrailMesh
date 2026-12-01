@@ -105,7 +105,10 @@ internal class FieldReports(
 
     fun show(bounds: ReportBounds, withoutMap: (() -> Unit)? = null) {
         val panel = column()
-        val filters = LinearLayout(activity)
+        val filters = LinearLayout(activity).apply {
+            background = atlas.surface(TINT, 18)
+            setPadding(dp(2), dp(2), dp(2), dp(2))
+        }
         val rows = column()
         var history = false
         var next: ReportPageCursor? = null
@@ -152,7 +155,12 @@ internal class FieldReports(
                         rows.removeAllViews()
                         if (reports.isEmpty()) {
                             rows.addView(text(if (result.hasMore) "No matching reports on this page."
-                                else if (history) "No older reports in this area." else "No recent reports in this area."))
+                                else if (history) "No expired reports here." else "No recent reports here yet.").apply {
+                                setPadding(0, dp(12), 0, dp(6))
+                            })
+                            if (!history && !result.hasMore && withoutMap == null) {
+                                rows.addView(atlas.text("Share trail or water conditions when you have something to add.", 15f, atlas.muted))
+                            }
                         }
                         for ((index, item) in reports.withIndex()) {
                             rows.addView(action("${reportTitle(item)}\n${age(item.observedAt)}") {
@@ -268,7 +276,7 @@ internal class FieldReports(
                 else state
         }
         updateStatus()
-        val sheet = atlas.sheet(display(report.category), 0.53f)
+        val sheet = atlas.sheet(display(report.category), 0.53f, translucent = false)
         sheet.content(atlas.text(display(report.status), 17f, bold = true))
         if (report.note.isNotBlank()) sheet.note(report.note)
         sheet.content(status)
@@ -423,7 +431,7 @@ internal class FieldReports(
     private fun filterAppearance(button: Button, selected: Boolean) {
         button.isSelected = selected
         button.setTextColor(if (selected) ACCENT else INK)
-        button.background = controlBackground(if (selected) TINT else Color.TRANSPARENT, 8)
+        button.background = controlBackground(if (selected) atlas.paper else Color.TRANSPARENT, 16)
     }
 
     private fun controlBackground(color: Int, radius: Int) = RippleDrawable(

@@ -269,8 +269,8 @@ internal class AtlasUi(
         }
     }
 
-    fun sheet(title: String, fraction: Float? = null, back: (() -> Unit)? = null) =
-        Sheet(title, fraction, back)
+    fun sheet(title: String, fraction: Float? = null, back: (() -> Unit)? = null, translucent: Boolean = true) =
+        Sheet(title, fraction, back, translucent)
 
     fun mapActions(primary: View, sharing: View): LinearLayout = object : LinearLayout(activity) {
         private val gap = View(activity)
@@ -299,8 +299,8 @@ internal class AtlasUi(
         }
     }
 
-    inner class Sheet(title: String, private val fraction: Float?, back: (() -> Unit)?) {
-        val dialog = Dialog(activity)
+    inner class Sheet(title: String, private val fraction: Float?, back: (() -> Unit)?, private val translucent: Boolean) {
+        val dialog = Dialog(activity, if (dark) R.style.TrailMeshAtlasSheetDark else R.style.TrailMeshAtlasSheet)
         private val page = column().apply {
             setPadding(dp(20), dp(10), dp(20), dp(10))
         }
@@ -309,6 +309,7 @@ internal class AtlasUi(
         }
         private val frame = column().apply { background = surface(paper, 26) }
         private val footer = column().apply { visibility = View.GONE }
+        private val tallDisplay = activity.resources.configuration.screenHeightDp >= 780
         private val close = headerButton("Close", R.drawable.ic_map_close, dialog::dismiss)
 
         init {
@@ -363,7 +364,7 @@ internal class AtlasUi(
             footer.addView(view, item(top = 8).apply {
                 marginStart = dp(20)
                 marginEnd = dp(20)
-                bottomMargin = dp(8)
+                bottomMargin = dp(if (tallDisplay) 32 else 8)
             })
             footer.visibility = View.VISIBLE
         }
@@ -444,7 +445,7 @@ internal class AtlasUi(
         private fun dragHandle() = LinearLayout(activity).apply {
             gravity = Gravity.CENTER
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
-            layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, dp(24))
+            layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, dp(18))
             addView(View(activity).apply { background = surface(line, 3) },
                 LinearLayout.LayoutParams(dp(32), dp(4)))
             var start = 0f
@@ -476,17 +477,34 @@ internal class AtlasUi(
         }
 
         fun show(onDismiss: () -> Unit = {}) {
-            this@AtlasUi.show(dialog, onDismiss)
+            var removeBlurListener: (() -> Unit)? = null
+            this@AtlasUi.show(dialog) {
+                removeBlurListener?.invoke()
+                onDismiss()
+            }
             dialog.window?.apply {
-                setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+                val sheetBackground = surface(paper, 26)
+                frame.background = null
+                setBackgroundDrawable(sheetBackground)
                 addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
                 setDimAmount(0.32f)
+                if (Build.VERSION.SDK_INT >= 31 && translucent && appearance != AtlasAppearance.CONTRAST) {
+                    val manager = activity.getSystemService(WindowManager::class.java)
+                    val listener = java.util.function.Consumer<Boolean> { enabled ->
+                        sheetBackground.alpha = if (enabled) 218 else 255
+                        setBackgroundBlurRadius(if (enabled) dp(48) else 0)
+                    }
+                    listener.accept(manager.isCrossWindowBlurEnabled)
+                    manager.addCrossWindowBlurEnabledListener(activity.mainExecutor, listener)
+                    removeBlurListener = { manager.removeCrossWindowBlurEnabledListener(listener) }
+                }
                 setGravity(Gravity.BOTTOM)
                 attributes = attributes.apply { y = dp(8) }
                 val height = activity.resources.displayMetrics.heightPixels
                 val width = activity.resources.displayMetrics.widthPixels - dp(16)
                 val accessible = activity.resources.configuration.fontScale >= 1.4f
-                val cap = (height * if (accessible) 0.90f else fraction ?: 0.78f).toInt()
+                val usableHeight = if (tallDisplay && fraction != null && !accessible) height - dp(72) else height
+                val cap = (usableHeight * if (accessible) 0.90f else fraction ?: 0.78f).toInt()
                 frame.measure(
                     View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
                     View.MeasureSpec.makeMeasureSpec(cap, View.MeasureSpec.AT_MOST),
