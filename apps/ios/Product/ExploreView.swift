@@ -1127,10 +1127,10 @@ private struct InteractiveRilaMap: UIViewRepresentable {
                 return
             }
             let box = CGRect(x: pixel.x - 20, y: pixel.y - 20, width: 40, height: 40)
-            let hitsReport = visibleReports.values.contains { report in
-                ExploreReports.current(report) && box.contains(map.convert(
-                    MapPoint(latE7: report.latE7, lonE7: report.lonE7).coordinate, toPointTo: map
-                ))
+            let hitsReport = reportMarkers.values.contains { marker in
+                guard box.contains(map.convert(marker.coordinate, toPointTo: map)),
+                      let report = visibleReports[ObjectIdentifier(marker)] else { return false }
+                return ExploreReports.current(report)
             }
             guard !hitsReport else { return }
 
