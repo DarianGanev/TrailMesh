@@ -288,7 +288,6 @@ internal class FieldReports(
         }
         updateStatus()
         val sheet = atlas.sheet(categoryName(report.category), back = back, translucent = false)
-        if (back != null) sheet.dialog.setOnCancelListener { back() }
         sheet.content(atlas.text(display(report.status), 22f, bold = true))
         if (report.note.isNotBlank()) sheet.note(report.note)
         sheet.content(status)

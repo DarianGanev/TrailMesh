@@ -78,6 +78,14 @@ internal class FieldRoutes(
         else updateGuidance(null)
     }
 
+    fun planFromLocation(place: MountainPlace): Boolean {
+        if (following || computing) return false
+        session.origin = null
+        session.destination = place
+        resetPreview()
+        return true
+    }
+
     fun open(initialDestination: MountainPlace? = null) {
         if (computing) {
             AlertDialog.Builder(activity).setMessage("Finding a hiking route...").setPositiveButton("Close", null).show()
@@ -95,7 +103,7 @@ internal class FieldRoutes(
             return
         }
         if (session.destination == null) session.destination = initialDestination
-        val sheet = atlas.sheet("Plan a hike", 0.53f)
+        val sheet = atlas.sheet("Plan a hike")
         sheet.choice("Start", session.origin?.name ?: "Current location", R.drawable.ic_atlas_locate) {
             sheet.dialog.dismiss()
             val start = atlas.sheet("Choose a start", 0.39f, { open() })
@@ -168,7 +176,7 @@ internal class FieldRoutes(
                 computing = false
                 if (point == null) {
                     updateGuidance(null)
-                    plannerNotice = "Your location is unavailable in this map. Choose a start on the map."
+                    plannerNotice = "Can’t use your current location here. Choose a starting place."
                     open()
                 } else calculate(point, to.point)
             }

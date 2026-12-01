@@ -222,6 +222,7 @@ class MainActivity : Activity() {
 
         scope.launch { region.state.collect(::render) }
         if (savedInstanceState == null && !showNearbyOnResume) {
+            val showMapCredit = !atlasPreferences.getBoolean("launch_map_credit_seen", false)
             val launch = column().apply {
                 gravity = Gravity.CENTER
                 isClickable = true
@@ -231,11 +232,18 @@ class MainActivity : Activity() {
                 }, LinearLayout.LayoutParams(dp(176), dp(114)))
                 addView(label("Follow the trail", 17f, Color.WHITE, true),
                     LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(12) })
+                if (showMapCredit) {
+                    addView(label("Map data © OpenStreetMap contributors", 14f, Color.WHITE).apply {
+                        gravity = Gravity.CENTER
+                        setPadding(dp(24), 0, dp(24), 0)
+                    }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(16) })
+                }
             }
             screen.addView(launch, FrameLayout.LayoutParams(-1, -1))
             root.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
             scope.launch {
-                delay(1800L)
+                delay(if (showMapCredit) 5000L else 1800L)
+                if (showMapCredit) atlasPreferences.edit().putBoolean("launch_map_credit_seen", true).apply()
                 screen.removeView(launch)
                 root.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
                 if (!isFinishing && !isDestroyed && !atlasPreferences.getBoolean("welcome_complete", false)) {
@@ -556,14 +564,6 @@ class MainActivity : Activity() {
         top.addView(regionTitle, LinearLayout.LayoutParams(-2, -2))
         mapTitleBlock = regionTitle
 
-        val attribution = button("© OpenStreetMap") { showMapCredits() }.apply {
-            textSize = 12f
-            background = mapSurface(10)
-            visibility = View.GONE
-        }
-        controls.addView(attribution, FrameLayout.LayoutParams(-2, dp(44), Gravity.TOP or Gravity.END).apply {
-            marginEnd = dp(16)
-        })
         fieldActionButtons = addMapControls(controls, top, state)
         updateInsets()
 
@@ -606,8 +606,6 @@ class MainActivity : Activity() {
                         view.removeOnDidFinishRenderingMapListener(this)
                         status.visibility = View.GONE
                         fieldActionButtons.forEach { it.isEnabled = true }
-                        attribution.visibility = View.VISIBLE
-                        attribution.postDelayed({ attribution.visibility = View.GONE }, 5000L)
                     }
                 }
             })
@@ -720,15 +718,13 @@ class MainActivity : Activity() {
             elevation = dp(3).toFloat()
             clipToOutline = true
             setPadding(0, dp(2), 0, dp(2))
-            addView(search, LinearLayout.LayoutParams(dp(48), dp(46)))
+            addView(search, dp(48), dp(48))
             addDivider(horizontal = true)
-            addView(mapIcon(R.drawable.ic_atlas_maps, "Offline maps", group = true) { showOfflineMaps() },
-                LinearLayout.LayoutParams(dp(48), dp(46)))
+            addView(mapIcon(R.drawable.ic_atlas_maps, "Offline maps", group = true) { showOfflineMaps() }, dp(48), dp(48))
             addDivider(horizontal = true)
-            addView(locate, LinearLayout.LayoutParams(dp(48), dp(46)))
+            addView(locate, dp(48), dp(48))
             addDivider(horizontal = true)
-            addView(mapIcon(R.drawable.ic_atlas_settings, "Settings", group = true) { atlas.showSettings() },
-                LinearLayout.LayoutParams(dp(48), dp(46)))
+            addView(mapIcon(R.drawable.ic_atlas_settings, "Settings", group = true) { atlas.showSettings() }, dp(48), dp(48))
         }
         val reports = button("Reports") { fieldReports.show(reportBounds(state)) }.apply {
             styleMapAction(R.drawable.ic_atlas_reports)
@@ -1000,7 +996,14 @@ class MainActivity : Activity() {
             val now = System.currentTimeMillis()
             val matches = mapReports.filter { it.bundleID in ids && it.isCurrentAt(now) }
             when (matches.size) {
-                0 -> false
+                0 -> {
+                    val routes = fieldRoutes ?: return@addOnMapClickListener false
+                    val place = FieldMapLayers.tappedPlace(map, coordinate, dp(20).toFloat(), manifest.bounds)
+                    if (place == null || !routes.planFromLocation(place)) return@addOnMapClickListener false
+                    selectedPlace = place
+                    renderMapHeading()
+                    true
+                }
                 1 -> {
                     openMapReport(matches.single())
                     true
@@ -1077,7 +1080,7 @@ class MainActivity : Activity() {
         chooseReportPoint = select
         cancelMapPicking = cancelled
         pickerHeading?.text = "Choose the report location"
-        pickerHint?.text = "Tap the observation or move it under the crosshair."
+        pickerHint?.text = "Tap the spot or move it under the crosshair."
         pickerBack?.contentDescription = "Back to report"
         pickerTarget?.visibility = View.VISIBLE
         fieldActionButtons.forEach { it.isEnabled = false }

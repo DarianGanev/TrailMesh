@@ -319,12 +319,12 @@ internal class AtlasUi(
                 heading.addView(headerButton("Back", R.drawable.ic_atlas_back) {
                     dialog.dismiss()
                     back()
-                }, LinearLayout.LayoutParams(dp(44), dp(44)))
+                }, LinearLayout.LayoutParams(dp(48), dp(48)))
                 dialog.setOnCancelListener { back() }
             }
             heading.addView(text(title, 22f, bold = true).apply { markHeading(this) },
                 LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
-            heading.addView(close, LinearLayout.LayoutParams(dp(44), dp(44)))
+            heading.addView(close, LinearLayout.LayoutParams(dp(48), dp(48)))
             heading.setPadding(dp(20), 0, dp(12), 0)
             frame.addView(heading)
             frame.addView(scroll, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, 1f))
@@ -509,7 +509,7 @@ internal class AtlasUi(
         private fun sizeWindow() {
             if (!dialog.isShowing) return
             val metrics = activity.resources.displayMetrics
-            val width = metrics.widthPixels - dp(16)
+            val width = minOf(metrics.widthPixels - dp(16), dp(560))
             val accessible = activity.resources.configuration.fontScale >= 1.4f
             val height = metrics.heightPixels
             val usableHeight = if (tallDisplay && fraction != null && !accessible) height - dp(72) else height
@@ -518,7 +518,7 @@ internal class AtlasUi(
                 View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
                 View.MeasureSpec.makeMeasureSpec(cap, View.MeasureSpec.AT_MOST),
             )
-            dialog.window?.setLayout(width, if (fraction == null && !accessible) frame.measuredHeight else cap)
+            dialog.window?.setLayout(width, if (fraction == null) frame.measuredHeight else cap)
         }
     }
 
@@ -537,14 +537,18 @@ internal class AtlasUi(
             setColorFilter(muted)
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
         }, LinearLayout.LayoutParams(dp(20), dp(20)).apply { marginEnd = dp(12) })
+        val config = activity.resources.configuration
+        val stackDetail = config.fontScale >= 1.4f || (config.screenWidthDp < 360 && config.fontScale > 1f)
+        val trailingDetail = detail?.let { text(it, 15f, muted).apply { fontFeatureSettings = "tnum" } }
         addView(column().apply {
             addView(text(title, 17f, bold = true))
             if (subtitle != null) addView(text(subtitle, 15f, muted))
+            if (stackDetail && trailingDetail != null) addView(trailingDetail)
         }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
-        if (detail != null) addView(text(detail, 15f, muted).apply {
-            fontFeatureSettings = "tnum"
-            setPaddingRelative(dp(8), 0, 0, 0)
-        })
+        if (!stackDetail && trailingDetail != null) {
+            trailingDetail.setPaddingRelative(dp(8), 0, 0, 0)
+            addView(trailingDetail)
+        }
         if (click != null) {
             background = RippleDrawable(ColorStateList.valueOf(0x23718383), null, surface(Color.WHITE, 8))
             isFocusable = true
