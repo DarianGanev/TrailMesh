@@ -370,30 +370,7 @@ internal class AtlasUi(
         }
 
         fun setting(title: String, detail: String? = null, icon: Int, subtitle: String? = null, click: (() -> Unit)? = null) {
-            val row = LinearLayout(activity).apply {
-                gravity = Gravity.CENTER_VERTICAL
-                minimumHeight = dp(44)
-                setPadding(0, dp(7), 0, dp(7))
-                addView(android.widget.ImageView(activity).apply {
-                    setImageResource(icon)
-                    setColorFilter(muted)
-                    importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-                }, LinearLayout.LayoutParams(dp(20), dp(20)).apply { marginEnd = dp(12) })
-                addView(column().apply {
-                    addView(text(title, 17f, bold = true))
-                    if (subtitle != null) addView(text(subtitle, 15f, muted))
-                }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
-                if (detail != null) addView(text(detail, 15f, muted).apply {
-                    fontFeatureSettings = "tnum"
-                    setPaddingRelative(dp(8), 0, 0, 0)
-                })
-                if (click != null) {
-                    background = RippleDrawable(ColorStateList.valueOf(0x23718383), null, surface(Color.WHITE, 8))
-                    isFocusable = true
-                    setOnClickListener { click() }
-                }
-            }
-            page.addView(row)
+            page.addView(detailRow(title, subtitle, icon, detail, click))
             divider()
         }
 
@@ -433,6 +410,30 @@ internal class AtlasUi(
                 setPadding(0, dp(9), dp(4), dp(9))
             })
             divider()
+        }
+
+        fun disclosure(title: String, body: View): View {
+            divider()
+            val label = text(title, 17f)
+            val arrow = text("›", 24f, muted)
+            val control = LinearLayout(activity).apply {
+                gravity = Gravity.CENTER_VERTICAL
+                minimumHeight = dp(48)
+                isFocusable = true
+                addView(label, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+                addView(arrow)
+                arrow.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                setOnClickListener {
+                    val expanded = body.visibility != View.VISIBLE
+                    body.visibility = if (expanded) View.VISIBLE else View.GONE
+                    arrow.rotation = if (expanded) 90f else 0f
+                    isSelected = expanded
+                }
+            }
+            body.visibility = View.GONE
+            page.addView(control)
+            page.addView(body)
+            return control
         }
 
         private fun divider() {
@@ -511,6 +512,36 @@ internal class AtlasUi(
                 )
                 setLayout(width, if (fraction == null && !accessible) frame.measuredHeight else cap)
             }
+        }
+    }
+
+    fun detailRow(
+        title: String,
+        subtitle: String? = null,
+        icon: Int? = null,
+        detail: String? = null,
+        click: (() -> Unit)? = null,
+    ) = LinearLayout(activity).apply {
+        gravity = Gravity.CENTER_VERTICAL
+        minimumHeight = dp(44)
+        setPadding(0, dp(7), 0, dp(7))
+        if (icon != null) addView(android.widget.ImageView(activity).apply {
+            setImageResource(icon)
+            setColorFilter(muted)
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        }, LinearLayout.LayoutParams(dp(20), dp(20)).apply { marginEnd = dp(12) })
+        addView(column().apply {
+            addView(text(title, 17f, bold = true))
+            if (subtitle != null) addView(text(subtitle, 15f, muted))
+        }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+        if (detail != null) addView(text(detail, 15f, muted).apply {
+            fontFeatureSettings = "tnum"
+            setPaddingRelative(dp(8), 0, 0, 0)
+        })
+        if (click != null) {
+            background = RippleDrawable(ColorStateList.valueOf(0x23718383), null, surface(Color.WHITE, 8))
+            isFocusable = true
+            setOnClickListener { click() }
         }
     }
 

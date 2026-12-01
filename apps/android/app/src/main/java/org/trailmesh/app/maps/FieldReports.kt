@@ -2,6 +2,7 @@ package org.trailmesh.app.maps
 
 import org.trailmesh.app.AtlasPalette
 import org.trailmesh.app.AtlasUi
+import org.trailmesh.app.R
 import android.app.Activity
 import android.app.AlertDialog
 import android.app.Dialog
@@ -12,6 +13,7 @@ import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.RippleDrawable
 import android.view.Gravity
 import android.text.InputFilter
+import android.text.format.DateUtils
 import android.view.View
 import android.widget.AdapterView
 import android.widget.ArrayAdapter
@@ -48,7 +50,7 @@ internal class FieldReports(
     private val activity: Activity,
     private val atlas: AtlasUi,
     private val scope: CoroutineScope,
-    private val chooseMapPoint: ((ReportPoint) -> Unit) -> Unit,
+    private val chooseMapPoint: ((ReportPoint) -> Unit, () -> Unit) -> Unit,
     private val currentLocation: ((ReportPoint?) -> Unit) -> Unit,
     private val centerOn: (MapPoint) -> Unit,
     private val saved: () -> Unit,
@@ -129,6 +131,7 @@ internal class FieldReports(
             removeExpired.isEnabled = !storageBusy && !clockRecoveryNeeded
         }
         sheet.content(panel)
+        val storageDisclosure = sheet.disclosure("Report storage", storage)
         sheet.footer(atlas.button(if (withoutMap == null) "Leave a report" else "Browse offline maps", primary = true) {
             dialog.dismiss()
             if (withoutMap == null) newReport() else withoutMap()
@@ -143,32 +146,32 @@ internal class FieldReports(
             rows.addView(text("Loading reports..."))
             loading = scope.launch {
                 try {
-                    val result = page(bounds, history, cursor)
+                    val reportPage = page(bounds, history, cursor)
                     if (!dialog.isShowing || generation != displayGeneration) return@launch
                     clockRecoveryNeeded = false
                     updateStorage()
-                    val candidates = fieldRows(result.reports)
-                    next = result.nextCursor.takeIf { result.hasMore }
+                    val candidates = fieldRows(reportPage.reports)
+                    next = reportPage.nextCursor.takeIf { reportPage.hasMore }
                     do {
                         val now = System.currentTimeMillis()
                         val reports = candidates.filter { it.isCurrentAt(now) != history }
                         rows.removeAllViews()
                         if (reports.isEmpty()) {
-                            rows.addView(text(if (result.hasMore) "No matching reports on this page."
+                            rows.addView(text(if (reportPage.hasMore) "No matching reports on this page."
                                 else if (history) "No expired reports here." else "No recent reports here yet.").apply {
                                 setPadding(0, dp(12), 0, dp(6))
                             })
-                            if (!history && !result.hasMore && withoutMap == null) {
+                            if (!history && !reportPage.hasMore && withoutMap == null) {
                                 rows.addView(atlas.text("Share trail or water conditions when you have something to add.", 15f, atlas.muted))
                             }
                         }
-                        for ((index, item) in reports.withIndex()) {
-                            rows.addView(action("${reportTitle(item)}\n${age(item.observedAt)}") {
-                                details(item, showOnMap = withoutMap == null, beforeShowOnMap = dialog::dismiss)
-                            }.apply {
-                                gravity = Gravity.START or Gravity.CENTER_VERTICAL
-                                minimumHeight = dp(66)
-                            }, LinearLayout.LayoutParams(-1, -2))
+                        for ((index, report) in reports.withIndex()) {
+                            rows.addView(atlas.detailRow(
+                                categoryName(report.category), subtitle = display(report.status),
+                                icon = R.drawable.ic_atlas_reports, detail = age(report.observedAt),
+                            ) {
+                                details(report, showOnMap = withoutMap == null, beforeShowOnMap = dialog::dismiss)
+                            })
                             if (index < reports.lastIndex) rows.addView(
                                 View(activity).apply { setBackgroundColor(LINE) }, LinearLayout.LayoutParams(-1, dp(1)),
                             )
@@ -183,7 +186,7 @@ internal class FieldReports(
                 } catch (error: Exception) {
                     if (!dialog.isShowing || generation != displayGeneration) return@launch
                     clockRecoveryNeeded = (error as? ReportStoreException)?.reason == StoreFailure.CLOCK
-                    if (clockRecoveryNeeded) storage.visibility = View.VISIBLE
+                    if (clockRecoveryNeeded && storage.visibility != View.VISIBLE) storageDisclosure.performClick()
                     updateStorage()
                     rows.removeAllViews()
                     rows.addView(text(readError(error)))
@@ -206,9 +209,6 @@ internal class FieldReports(
         filters.addView(older, LinearLayout.LayoutParams(0, -2, 1f))
         panel.addView(filters)
         panel.addView(rows)
-        sheet.row("Report storage") {
-            storage.visibility = if (storage.visibility == View.VISIBLE) View.GONE else View.VISIBLE
-        }
         fun confirmStorage(recover: Boolean) {
             val title = if (recover) "Recover after a clock change" else "Remove expired reports"
             val body = if (recover) {
@@ -250,7 +250,6 @@ internal class FieldReports(
         storage.addView(recoverClock)
         storage.addView(removeExpired)
         storage.addView(storageMessage)
-        sheet.content(storage)
         updateStorage()
         sheet.show(registerRefresh(dialog, { load(currentPage) }, { loading?.cancel() }))
         selectHistory(false)
@@ -264,34 +263,34 @@ internal class FieldReports(
     ) {
         val time = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT)
         val location = if (report.accuracyM == 0L) "Accuracy unavailable" else "About ${report.accuracyM} m accuracy"
-        val source = if (report.isLocal) "Created on this phone" else "Received on this phone"
         val status = text("")
         fun updateStatus(now: Long = System.currentTimeMillis()) {
-            val state = when {
-                report.isQuarantined -> "Held after a clock change"
-                report.isCurrentAt(now) -> "Current"
-                else -> "Expired"
+            val observed = "Observed ${age(report.observedAt).replaceFirstChar { it.lowercase() }}"
+            status.text = when {
+                report.isQuarantined -> "Archived after a phone clock correction."
+                report.isCurrentAt(now) -> {
+                    val expiry = DateUtils.getRelativeTimeSpanString(report.effectiveExpiresAt, now, DateUtils.MINUTE_IN_MILLIS)
+                    "$observed\nExpires $expiry"
+                }
+                else -> "$observed\nExpired report"
             }
-            status.text = if (report.isCurrentAt(now)) "Observed ${age(report.observedAt).replaceFirstChar { it.lowercase() }}"
-                else state
         }
         updateStatus()
-        val sheet = atlas.sheet(display(report.category), 0.53f, translucent = false)
+        val sheet = atlas.sheet(categoryName(report.category), 0.53f, translucent = false)
         sheet.content(atlas.text(display(report.status), 17f, bold = true))
         if (report.note.isNotBlank()) sheet.note(report.note)
         sheet.content(status)
-        val metadata = text(
-                "Observed ${time.format(Date(report.observedAt))}\n" +
-                    "Saved on this phone ${time.format(Date(report.admittedAt))}\n" +
-                    "Effective expiry ${time.format(Date(report.effectiveExpiresAt))}" +
-                    (if (report.expiresAt != report.effectiveExpiresAt)
-                        "\nPublished expiry ${time.format(Date(report.expiresAt))}" else "") +
-                    "\n$location. $source.\n\nSignature checked. The trail conditions come from the reporter.",
-        ).apply { visibility = View.GONE }
-        sheet.row("Report details") {
-            metadata.visibility = if (metadata.visibility == View.VISIBLE) View.GONE else View.VISIBLE
+        val metadata = column().apply {
+            addView(atlas.detailRow("Observed", detail = time.format(Date(report.observedAt))))
+            addView(atlas.detailRow("Saved here", detail = time.format(Date(report.admittedAt))))
+            addView(atlas.detailRow("Expires", detail = time.format(Date(report.effectiveExpiresAt))))
+            if (report.expiresAt != report.effectiveExpiresAt) {
+                addView(atlas.detailRow("Signed expiry", detail = time.format(Date(report.expiresAt))))
+            }
+            addView(atlas.text(location, 15f, atlas.muted))
+            addView(atlas.text("Signature checked. The trail conditions come from the reporter.", 13f, atlas.muted))
         }
-        sheet.content(metadata)
+        sheet.disclosure("Report details", metadata)
         if (showOnMap) sheet.row("Show on map") {
             sheet.dialog.dismiss()
             beforeShowOnMap()
@@ -314,99 +313,177 @@ internal class FieldReports(
         refresh()
     }
 
-    fun newReport(locationMessage: String = "Choose where you saw the condition.") {
-        if (saving) return
-        val sheet = atlas.sheet("Report location", 0.39f)
-        val prompt = sheet.dialog
-        sheet.note(locationMessage)
-        sheet.row("Use my location") {
-            prompt.dismiss()
-            currentLocation { point ->
-                if (point != null) compose(point)
-                else newReport("A recent location is unavailable. You can choose a point on the map.")
-            }
-        }
-        sheet.row("Choose on map") {
-            prompt.dismiss()
-            chooseMapPoint(::compose)
-        }
-        sheet.show()
+    fun newReport() {
+        if (!saving) compose(ReportForm())
     }
 
-    private fun compose(location: ReportPoint) {
-        val panel = column()
-        val categories = Spinner(activity).apply { contentDescription = "Report type" }
-        val conditions = Spinner(activity).apply { contentDescription = "Condition" }
-        fun choices(labels: List<String>) =
-            ArrayAdapter(activity, android.R.layout.simple_spinner_dropdown_item, labels)
-        categories.adapter = choices(TYPES.map { it.label })
-        conditions.adapter = choices(TYPES.first().statuses.map(::display))
-        categories.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
-            override fun onNothingSelected(parent: AdapterView<*>?) = Unit
-            override fun onItemSelected(parent: AdapterView<*>?, view: View?, index: Int, id: Long) {
-                conditions.adapter = choices(TYPES[index].statuses.map(::display))
-            }
-        }
-        val notes = EditText(activity).apply {
-            hint = "Optional note"
-            filters = arrayOf(InputFilter.LengthFilter(480))
-            minLines = 2
-            maxLines = 4
-        }
-        panel.addView(text("Report type"))
-        panel.addView(categories)
-        panel.addView(text("Condition"))
-        panel.addView(conditions)
-        panel.addView(notes)
-        panel.addView(text("This public report includes the chosen location and your note. Nearby hikers may receive it."))
-        val status = text("")
-        panel.addView(status)
+    private fun compose(form: ReportForm) {
         val sheet = atlas.sheet("Leave a report", 0.74f)
         val dialog = sheet.dialog
-        sheet.content(panel)
-        val submit = atlas.button("Save public report", primary = true) {}
+        val categories = Spinner(activity).apply { contentDescription = "Report type" }
+        val conditions = Spinner(activity).apply { contentDescription = "Status" }
+        fun choices(labels: List<String>) =
+            ArrayAdapter(activity, android.R.layout.simple_spinner_dropdown_item, labels)
+
+        fun showConditions(category: Int, status: Int) {
+            conditions.adapter = choices(TYPES[category].statuses.map(::display))
+            conditions.setSelection(status)
+        }
+        categories.adapter = choices(TYPES.map { it.label })
+        categories.setSelection(form.category)
+        showConditions(form.category, form.status)
+        categories.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+            override fun onNothingSelected(parent: AdapterView<*>?) = Unit
+
+            override fun onItemSelected(parent: AdapterView<*>?, view: View?, index: Int, id: Long) {
+                if (form.category == index) return
+                form.category = index
+                showConditions(index, 0)
+            }
+        }
+
+        val notes = EditText(activity).apply {
+            hint = "Describe what you saw"
+            filters = arrayOf(InputFilter.LengthFilter(480))
+            minLines = 2
+            maxLines = 5
+            setText(form.note)
+            setTextColor(INK)
+            setHintTextColor(atlas.muted)
+            setPadding(dp(10), dp(10), dp(10), dp(10))
+            background = atlas.surface(TINT, 12)
+        }
+        val status = atlas.text("", 15f, atlas.muted).apply {
+            visibility = View.GONE
+            accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
+        }
+        val mapChoice = TextView(activity)
+        val gpsChoice = TextView(activity)
+        val publicConsent = android.widget.Switch(activity).apply {
+            text = "I understand this is a public report"
+            setTextColor(INK)
+            isChecked = form.publicConsent
+            minHeight = dp(48)
+        }
+        val submit = atlas.button("Save report", primary = true) {}
+        var waitingForLocation = false
+
+        fun showStatus(message: String? = null) {
+            status.text = message.orEmpty()
+            status.visibility = if (message == null) View.GONE else View.VISIBLE
+        }
+
+        fun updateControls() {
+            mapChoice.text = if (form.location != null && !form.usesGps) "Map point selected" else ""
+            gpsChoice.text = if (form.location != null && form.usesGps) "Current location selected" else ""
+            mapChoice.visibility = if (mapChoice.text.isEmpty()) View.GONE else View.VISIBLE
+            gpsChoice.visibility = if (gpsChoice.text.isEmpty()) View.GONE else View.VISIBLE
+            submit.isEnabled = !saving && !waitingForLocation && form.location != null && publicConsent.isChecked
+            submit.text = if (saving) "Saving…" else "Save report"
+        }
+
+        fun saveInputs() {
+            form.status = conditions.selectedItemPosition.coerceAtLeast(0)
+            form.note = notes.text.toString()
+            form.publicConsent = publicConsent.isChecked
+        }
+
+        sheet.section("Report type")
+        sheet.content(categories)
+        sheet.section("Status")
+        sheet.content(conditions)
+        sheet.section("What did you observe?")
+        sheet.content(notes)
+        sheet.section("Report location")
+        sheet.setting("Choose a point on the map", icon = R.drawable.ic_atlas_map_center) {
+            if (saving) return@setting
+            saveInputs()
+            dialog.dismiss()
+            chooseMapPoint(
+                { point ->
+                    form.location = point
+                    form.usesGps = false
+                    compose(form)
+                },
+                { compose(form) },
+            )
+        }
+        sheet.content(mapChoice)
+        sheet.setting("Use current location", icon = R.drawable.ic_atlas_locate) {
+            if (waitingForLocation || saving) return@setting
+            waitingForLocation = true
+            showStatus("Getting your location…")
+            updateControls()
+            currentLocation locationResult@{ point ->
+                waitingForLocation = false
+                if (!dialog.isShowing) return@locationResult
+                if (point == null) {
+                    showStatus("Couldn’t get a location in this map. Try again or choose a point on the map.")
+                } else {
+                    form.location = point
+                    form.usesGps = true
+                    showStatus()
+                }
+                updateControls()
+            }
+        }
+        sheet.content(gpsChoice)
+        sheet.content(status)
+        sheet.content(publicConsent)
+        sheet.note("Other hikers may receive this report and its location. It expires after 24 hours.")
+        publicConsent.setOnCheckedChangeListener { _, _ -> updateControls() }
         sheet.footer(submit)
+        updateControls()
         sheet.show()
         dialog.window?.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
         submit.setOnClickListener {
-            if (saving) return@setOnClickListener
-            val type = TYPES[categories.selectedItemPosition.coerceAtLeast(0)]
-            val condition = type.statuses.getOrElse(conditions.selectedItemPosition) { type.statuses.first() }
-            val note = notes.text.toString().trim()
+            if (saving || waitingForLocation || !publicConsent.isChecked) return@setOnClickListener
+            val location = form.location ?: return@setOnClickListener
+            saveInputs()
+            val type = TYPES[form.category]
+            val condition = type.statuses[form.status]
+            val note = form.note.trim()
             if (isDiagnosticReportNote(note)) {
-                status.text = "This note starts with a reserved test label. Change the note and try again."
+                showStatus("This note starts with a reserved test label. Change the note and try again.")
                 return@setOnClickListener
             }
             val now = System.currentTimeMillis()
             val draft = ReportDraft(type.key, condition, now, location.point.latE7, location.point.lonE7,
                 location.accuracyM, note, now + 86_400_000L)
             saving = true
-            submit.isEnabled = false
+            updateControls()
             sheet.setDismissEnabled(false)
-            status.text = "Saving..."
             scope.launch {
                 try {
                     val signer = ProductReportAccess.signer(application)
                     val outcome = withRepository { it.author(draft, signer, System::currentTimeMillis) }
                     if (outcome is StoreOutcome.Stored) {
                         dialog.dismiss()
-                        AlertDialog.Builder(activity).setMessage("Report saved on this phone.")
-                            .setPositiveButton("Done", null).show()
+                        android.widget.Toast.makeText(activity, "Report saved", android.widget.Toast.LENGTH_SHORT).show()
                         saved()
-                    } else status.text = "Report could not be saved. Check the note and try again."
+                    } else showStatus("Report could not be saved. Check the note and try again.")
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (error: Exception) {
-                    status.text = readError(error)
+                    showStatus(readError(error))
                 } finally {
                     saving = false
                     if (dialog.isShowing) {
-                        submit.isEnabled = true
                         sheet.setDismissEnabled(true)
+                        updateControls()
                     }
                 }
             }
         }
+    }
+
+    private class ReportForm {
+        var category = 0
+        var status = 0
+        var note = ""
+        var publicConsent = false
+        var location: ReportPoint? = null
+        var usesGps = false
     }
 
     private fun text(value: String) = TextView(activity).apply {
@@ -443,7 +520,9 @@ internal class FieldReports(
 
     private fun dp(value: Int) = (value * activity.resources.displayMetrics.density + 0.5f).toInt()
 
-    fun reportTitle(item: StoredReport): String = "${display(item.category)}: ${display(item.status)}"
+    fun reportTitle(report: StoredReport): String = "${categoryName(report.category)}: ${display(report.status)}"
+
+    private fun categoryName(category: String) = TYPES.firstOrNull { it.key == category }?.label ?: display(category)
 
     private fun display(value: String) = value.replaceFirstChar { it.uppercase() }
 
