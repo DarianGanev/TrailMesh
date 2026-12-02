@@ -77,6 +77,27 @@ internal class FieldMapLayers(style: Style) {
     companion object {
         private const val REPORT_LAYER = "field-report-points"
 
+        fun tappedPlace(
+            map: MapLibreMap,
+            coordinate: LatLng,
+            tolerance: Float,
+            coverage: BoundsE7,
+        ): MountainPlace? {
+            val pixel = map.projection.toScreenLocation(coordinate)
+            val layers = arrayOf("huts", "peaks", "settlements", "water-names")
+            val box = RectF(pixel.x - tolerance, pixel.y - tolerance, pixel.x + tolerance, pixel.y + tolerance)
+            return (map.queryRenderedFeatures(pixel, *layers) + map.queryRenderedFeatures(box, *layers))
+                .firstNotNullOfOrNull { feature ->
+                    val geometry = feature.geometry() as? Point ?: return@firstNotNullOfOrNull null
+                    val point = LatLng(geometry.latitude(), geometry.longitude()).mapPoint()
+                    if (!coverage.contains(point)) return@firstNotNullOfOrNull null
+                    val name = sequenceOf("name:bg", "name:latin", "name:en", "name")
+                        .mapNotNull(feature::getStringProperty).firstOrNull { it.isNotBlank() }
+                        ?: return@firstNotNullOfOrNull null
+                    MountainPlace("map:${point.latE7}:${point.lonE7}", name, emptyList(), "place", point)
+                }
+        }
+
         fun tappedReports(map: MapLibreMap, coordinate: LatLng, tolerance: Float): Set<String> {
             val pixel = map.projection.toScreenLocation(coordinate)
             val box = RectF(pixel.x-tolerance, pixel.y-tolerance, pixel.x+tolerance, pixel.y+tolerance)

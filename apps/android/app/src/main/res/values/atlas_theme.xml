@@ -15,4 +15,14 @@
 
     <style name="TrailMesh" parent="TrailMeshBase" />
     <style name="TrailMesh.Dark" parent="TrailMeshDarkBase" />
+
+    <style name="TrailMeshAtlasSheet" parent="android:style/Theme.Material.Light.Dialog.NoActionBar">
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:colorAccent">#164B56</item>
+    </style>
+
+    <style name="TrailMeshAtlasSheetDark" parent="android:style/Theme.Material.Dialog.NoActionBar">
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:colorAccent">#A0D7E2</item>
+    </style>
 </resources>

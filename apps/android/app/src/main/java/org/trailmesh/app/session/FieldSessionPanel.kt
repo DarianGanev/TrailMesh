@@ -3,7 +3,7 @@ package org.trailmesh.app.session
 import android.Manifest.permission.ACCESS_FINE_LOCATION
 import android.Manifest.permission.POST_NOTIFICATIONS
 import org.trailmesh.app.AtlasPalette
-import org.trailmesh.app.R
+import org.trailmesh.app.AtlasUi
 import android.app.Activity
 import android.app.AlertDialog
 import android.app.Dialog
@@ -26,7 +26,6 @@ import android.provider.Settings
 import android.view.View
 import android.widget.Button
 import android.widget.LinearLayout
-import android.widget.ScrollView
 import android.widget.TextView
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -54,8 +53,11 @@ internal object FieldReportUpdates {
 /** Opening the panel binds for status. Only an explicit consent action starts the service. */
 internal class FieldSessionPanel(
     private val activity: Activity,
+    private val atlas: AtlasUi,
     private val scope: CoroutineScope,
     private val options: () -> List<FieldSessionPlan>,
+    private val canChooseArea: () -> Boolean,
+    private val chooseArea: () -> Unit,
     private val closed: () -> Unit,
 ) {
     private val palette = AtlasPalette(activity)
@@ -76,6 +78,9 @@ internal class FieldSessionPanel(
     private var detailView: TextView? = null
     private var primary: Button? = null
     private var secondary: Button? = null
+    private var setup: LinearLayout? = null
+    private var selection: FieldSessionPlan? = null
+    private var consent = false
     private var rendered: Screen? = null
     private val availablePlans by lazy(options)
     private val connection = object : ServiceConnection {
@@ -95,34 +100,74 @@ internal class FieldSessionPanel(
 
     fun show() {
         if (dialog?.isShowing == true) return
-        val page = Dialog(activity, if (palette.dark) R.style.TrailMesh_Dark else R.style.TrailMesh)
-        dialog = page
+        val sheet = atlas.sheet("Share with nearby hikers", 0.68f)
+        dialog = sheet.dialog
         val body = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(20), dp(12), dp(20), dp(24))
-            setBackgroundColor(PAPER)
-            addView(action("Back to map") { page.dismiss() }, LinearLayout.LayoutParams(-2, -2))
-            addView(text("Nearby", 30f, bold = true))
-            stateView = text("", 22f, bold = true).also {
+            stateView = text("", 17f, bold = true).also {
                 it.accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
-                addView(it, margin(top = 28))
+                addView(it)
             }
             detailView = text("", 16f).also { addView(it, margin(top = 8)) }
-            primary = action("", prominent = true) {}.also { addView(it, margin(top = 22)) }
+            setup = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }.also {
+                it.visibility = View.GONE
+                addView(it, margin(top = 12))
+            }
             secondary = action("") {}.also { addView(it, margin(top = 6)) }
         }
-        page.setContentView(ScrollView(activity).apply {
-            setBackgroundColor(PAPER)
-            isFillViewport = true
-            addView(body, -1, -2)
-        })
-        page.setOnDismissListener { detach(); closed() }
-        page.show()
-        page.window?.let { window ->
-            window.setLayout(-1, -1)
-            @Suppress("DEPRECATION")
-            window.decorView.systemUiVisibility = if (palette.dark) 0 else View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR
+        val selectedArea = availablePlans.firstOrNull { it.context.manualArea != null }
+        selection = selectedArea ?: availablePlans.firstOrNull()
+        setup?.apply {
+            if (availablePlans.none { it.context.route != null }) {
+                addView(android.widget.RadioButton(activity).apply {
+                    text = "Your planned route\nPlan a route first"
+                    setTextColor(atlas.muted)
+                    isEnabled = false
+                    minimumHeight = dp(48)
+                })
+            }
+            for (plan in availablePlans) {
+                addView(android.widget.RadioButton(activity).apply {
+                    text = if (plan.context.manualArea != null) "Selected map area" else "Your planned route"
+                    setTextColor(INK)
+                    isChecked = plan === selection
+                    minimumHeight = dp(44)
+                    setOnClickListener {
+                        selection = plan
+                        for (index in 0 until childCount) {
+                            (getChildAt(index) as? android.widget.RadioButton)?.isChecked = getChildAt(index) === this
+                        }
+                        primary?.isEnabled = consent
+                    }
+                })
+            }
+            addView(android.widget.RadioButton(activity).apply {
+                text = if (selectedArea != null) "Choose a different area" else "An area on the map"
+                setTextColor(INK)
+                isEnabled = canChooseArea()
+                minimumHeight = dp(44)
+                setOnClickListener {
+                    sheet.dialog.dismiss()
+                    chooseArea()
+                }
+            })
+            addView(android.widget.Switch(activity).apply {
+                text = "Share public reports this session"
+                setTextColor(INK)
+                minHeight = dp(48)
+                setOnCheckedChangeListener { _, checked ->
+                    consent = checked
+                    primary?.isEnabled = checked && selection != null
+                }
+            })
+            addView(atlas.text(
+                "Other hikers can receive the report’s location, time and note. Your route and live location stay on this phone.",
+                15f, atlas.muted,
+            ), margin(top = 8))
         }
+        sheet.content(body)
+        primary = atlas.button("", primary = true) {}.also(sheet::footer)
+        sheet.show { detach(); closed() }
         connect()
         watching = scope.launch {
             while (isActive) {
@@ -173,28 +218,6 @@ internal class FieldSessionPanel(
         )
         connectionFailed = !binding
         refresh()
-    }
-
-    private fun choosePlan() {
-        val choices = availablePlans
-        if (choices.isEmpty()) return
-        prompt = AlertDialog.Builder(activity)
-            .setTitle("Choose which reports to share")
-            .setItems(choices.map { it.summary }.toTypedArray()) { _, index -> confirm(choices[index]) }
-            .setNegativeButton("Cancel", null)
-            .show()
-    }
-
-    private fun confirm(plan: FieldSessionPlan) {
-        prompt = AlertDialog.Builder(activity)
-            .setTitle("Start Nearby sharing?")
-            .setMessage("${plan.summary}\n\nNearby TrailMesh users can receive eligible public reports, including report locations and notes. Your route and selected area stay on this phone. The session runs until you stop it or Android interrupts it.")
-            .setPositiveButton("Start sharing") { _, _ ->
-                approved = plan
-                startApproved()
-            }
-            .setNegativeButton("Cancel", null)
-            .show()
     }
 
     private fun startApproved() {
@@ -286,29 +309,35 @@ internal class FieldSessionPanel(
                 else if (owner.state == ReportSessionState.radioUnavailable) "Nearby couldn't start or continue. Check the connection and try again."
                 else if (owner.state == ReportSessionState.interrupted) owner.message
                 else "Open TrailMesh when starting or resuming a session.",
-                if (consented) "Resume sharing" else "Set up sharing",
+                if (consented) "Resume sharing" else "Start sharing",
                 if (consented) Command.Resume else Command.Choose,
                 "Stop sharing",
             )
-            availablePlans.isEmpty() -> Screen(
+            !canChooseArea() -> Screen(
                 "Choose a map area", "Open a downloaded map before starting a Nearby session.",
             )
             else -> Screen(
                 if (owner.message.startsWith("Stopped")) "Sharing stopped" else "Ready to share",
-                "Share trail reports with nearby hikers. You can stop at any time.",
-                "Set up sharing", Command.Choose,
+                "Choose where to exchange public trail reports.",
+                "Start sharing", Command.Choose,
             )
         }
         if (rendered == screen) return
         rendered = screen
         stateView?.text = screen.title
+        stateView?.visibility = if (screen.command == Command.Choose) View.GONE else View.VISIBLE
         detailView?.text = screen.detail
+        setup?.visibility = if (screen.command == Command.Choose && canChooseArea()) View.VISIBLE else View.GONE
         primary?.let { button ->
             button.visibility = if (screen.primary == null) View.GONE else View.VISIBLE
             button.text = screen.primary.orEmpty()
+            button.isEnabled = screen.command != Command.Choose || consent && selection != null
             button.setOnClickListener {
                 when (screen.command) {
-                    Command.Choose -> choosePlan()
+                    Command.Choose -> if (consent && selection != null) {
+                        approved = selection
+                        startApproved()
+                    }
                     Command.Resume -> startApproved()
                     Command.Stop -> stop()
                     Command.Clock -> confirmClockRecovery()
