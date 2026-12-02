@@ -397,7 +397,9 @@ internal class FieldReports(
             accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
         }
         val mapChoice = atlas.text("Drop a pin where you saw it", 14f, atlas.muted)
-        val gpsChoice = atlas.text("Use this phone’s position", 14f, atlas.muted)
+        val gpsChoice = atlas.text("Use this phone’s position", 14f, atlas.muted).apply {
+            accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
+        }
         val publicConsent = android.widget.Switch(activity).apply {
             text = "I understand this is a public report"
             setTextColor(INK)

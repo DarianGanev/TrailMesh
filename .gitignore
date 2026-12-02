@@ -11,10 +11,10 @@ __pycache__/
 # Local Python scripts
 *.py
 !/tools/__init__.py
-!/tools/ci/*.py
-!/tools/maps/*.py
-!/tools/protocol/*.py
-!/tools/transport/*.py
+!/tools/ci/**/*.py
+!/tools/maps/**/*.py
+!/tools/protocol/**/*.py
+!/tools/transport/**/*.py
 
 # Secrets and signing material
 .env
