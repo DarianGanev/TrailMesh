@@ -1,6 +1,8 @@
 import SwiftUI
 
 struct AtlasStartup: View {
+    let showMapCredit: Bool
+
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var revealed = false
 
@@ -15,6 +17,15 @@ struct AtlasStartup: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color(red: 18 / 255, green: 45 / 255, blue: 38 / 255).ignoresSafeArea())
+        .overlay(alignment: .bottom) {
+            if showMapCredit {
+                Text("Map data © OpenStreetMap contributors")
+                    .font(.footnote)
+                    .foregroundStyle(.white)
+                    .multilineTextAlignment(.center)
+                    .padding(24)
+            }
+        }
         .accessibilityIdentifier("atlas.startup")
         .task {
             if reduceMotion { revealed = true }

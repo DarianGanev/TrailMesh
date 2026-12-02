@@ -104,7 +104,8 @@ struct AtlasSettings: View {
                     AtlasDivider()
                     setting("Map data and licences", icon: "info.circle", page: .credits)
                     if let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String {
-                        LabeledContent("App version", value: version).foregroundStyle(AtlasStyle.muted)
+                        AtlasRow(title: "App version", icon: "app", detail: version)
+                        if openDiagnostics != nil { AtlasDivider() }
                     }
                     if let openDiagnostics {
                         Button(action: openDiagnostics) { AtlasRow(title: "Developer tools", icon: "ellipsis") }
