@@ -8,13 +8,8 @@ __pycache__/
 *.py[cod]
 *.swp
 
-# Local Python scripts
+# Local and restored Python scripts
 *.py
-!/tools/__init__.py
-!/tools/ci/**/*.py
-!/tools/maps/**/*.py
-!/tools/protocol/**/*.py
-!/tools/transport/**/*.py
 
 # Secrets and signing material
 .env

@@ -16,7 +16,7 @@ M1 transport feasibility is complete. The repository contains native iPhone and 
 
 The native products include GRDB (iPhone) and Room (Android) report repositories with protected signing identities and tests against the [signed public-report admission profile](protocol/report-v1-profile.json), the Python reference validator, and [shared valid/invalid vectors](protocol/report-v1-vectors.json). Android encrypts its Ed25519 seed with a non-exportable Android Keystore AES key; the Ed25519 seed itself is not a non-exportable Keystore key. Transport-independent encounter engines use the [bounded report-exchange contract](protocol/exchange-v1-profile.json) and [literal frame vectors](protocol/exchange-v1-vectors.json). Session interface and physical acceptance remain tracked in #27. The probes still exchange generated test bytes.
 
-Inspect a shared case without changing its literal bytes with `python -m tools.protocol.inspect_report_vector frozen-v1`. Shared-vector tests do not establish physical iPhone-to-Android report exchange.
+Restore the development tools with `bash tools/restore-python-tools.sh` (use Git Bash on Windows). The script copies missing Python sources from a pinned Git commit into ignored local files. A shallow clone fetches that commit when needed. Then inspect a shared case without changing its literal bytes with `python -m tools.protocol.inspect_report_vector frozen-v1`. Shared-vector tests do not establish physical iPhone-to-Android report exchange.
 
 Open **Nearby** in Explore to share signed public reports for a selected route or map area. Android runs a user-started foreground service and offers a Stop action in the notification when notifications are allowed. Keep TrailMesh in the foreground on iPhone. **Developer tools** provides a separate session for synthetic reports and redacted relay evidence. Physical acceptance for exchange, restart and relaying is tracked in [#4](https://github.com/DarianGanev/TrailMesh/issues/4) and [#54](https://github.com/DarianGanev/TrailMesh/issues/54). See the [product session test procedure](TrailMesh.md#product-session-development-test).
 
@@ -65,6 +65,7 @@ TrailMesh.md                  Product, engineering, and diploma specification
 Run the reference tests from the repository root with Python 3.11 or newer:
 
 ```powershell
+bash tools/restore-python-tools.sh
 python -m pip install -r tools/protocol/requirements.txt
 python -m unittest discover -s tools/protocol -p "test_*.py"
 python -m unittest discover -s tools/transport -p "test_*.py"

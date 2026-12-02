@@ -18,7 +18,9 @@ jobs:
         with:
           python-version: '3.12'
       - name: Test opaque C boundary
-        run: python -m unittest discover -s tools/maps -p test_ios_router_bridge.py
+        run: |
+          bash tools/restore-python-tools.sh
+          python -m unittest discover -s tools/maps -p test_ios_router_bridge.py
       - name: Build and verify isolated engine
         run: bash tools/maps/build_ios_router.sh "$RUNNER_TEMP/ios-router"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
