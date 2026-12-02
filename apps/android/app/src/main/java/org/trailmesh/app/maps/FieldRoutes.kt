@@ -125,13 +125,17 @@ internal class FieldRoutes(
         }
         sheet.setting("Maximum trail grade", "Grade ${session.maximumGrade}", R.drawable.ic_map_peak) {
             sheet.dialog.dismiss()
-            val grades = Array(7) { "Grade $it" }
-            AlertDialog.Builder(activity).setTitle("Maximum trail grade")
-                .setSingleChoiceItems(grades, session.maximumGrade) { dialog, grade ->
+            val grades = atlas.sheet("Maximum trail grade", back = { open() })
+            (0..6).forEach { grade ->
+                val selected = grade == session.maximumGrade
+                val icon = if (selected) android.R.drawable.checkbox_on_background else android.R.drawable.checkbox_off_background
+                grades.setting("Grade $grade", detail = if (selected) "Selected" else null, icon = icon) {
                     session.maximumGrade = grade
-                    dialog.dismiss()
+                    grades.dialog.dismiss()
                     resetPreview()
-                }.setNegativeButton("Back") { _, _ -> open() }.show()
+                }
+            }
+            grades.show()
         }
         val current = session.route
         if (current != null) {

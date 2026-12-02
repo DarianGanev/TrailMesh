@@ -3,6 +3,7 @@
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 OUT=$(realpath -m "${1:?usage: prepare_rila.sh /absolute/output}")
+bash "$ROOT/tools/restore-python-tools.sh"
 mkdir -p "$OUT/work" "$OUT/pack" "$OUT/release-assets"
 PM_SHA=3ed7dbf4ec2e6dfe5e25b6f70d1ffc932729f93c86db353bf514dd71010a312f
 IMAGE=ghcr.io/valhalla/valhalla:3.9.2@sha256:1c68a8c0f870a018b3b04dddee4b21ef2f41d24bbda68fa7b48e2bee053d5eef
