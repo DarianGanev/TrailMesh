@@ -9,16 +9,18 @@ import android.app.Dialog
 import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.Typeface
-import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.InsetDrawable
 import android.graphics.drawable.RippleDrawable
-import android.view.Gravity
 import android.text.InputFilter
 import android.text.format.DateUtils
+import android.view.Gravity
 import android.view.View
 import android.widget.AdapterView
 import android.widget.ArrayAdapter
 import android.widget.Button
 import android.widget.EditText
+import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.Spinner
 import android.widget.TextView
@@ -113,8 +115,10 @@ internal class FieldReports(
     ) {
         val panel = column()
         val filters = LinearLayout(activity).apply {
-            background = atlas.surface(TINT, 18)
-            setPadding(dp(2), dp(2), dp(2), dp(2))
+            background = InsetDrawable(atlas.surface(TINT, 18).apply {
+                setStroke(dp(1), LINE)
+            }, 0, dp(4), 0, dp(4))
+            setPadding(dp(4), 0, dp(4), 0)
         }
         val rows = column()
         var history = false
@@ -129,7 +133,11 @@ internal class FieldReports(
         val storage = column().apply { visibility = View.GONE }
         val storageMessage = text("").apply { visibility = View.GONE }
         val recoverClock = atlas.button("Recover after a clock change", primary = true) {}
-        val removeExpired = atlas.secondaryButton("Remove expired reports", destructive = true) {}
+        val removeExpired = atlas.secondaryButton("Remove expired reports", destructive = true) {}.apply {
+            setLeadingIcon(R.drawable.ic_report_trash, textColors)
+            background = controlBackground(Color.TRANSPARENT, 8)
+            setPaddingRelative(dp(8), dp(8), dp(8), dp(8))
+        }
         fun updateStorage() {
             recoverClock.visibility = if (clockRecoveryNeeded) View.VISIBLE else View.GONE
             recoverClock.isEnabled = !storageBusy
@@ -205,8 +213,8 @@ internal class FieldReports(
             }
         }
 
-        val recent = action("Recent") {}
-        val older = action("Expired") {}
+        val recent = reportFilter("Recent")
+        val older = reportFilter("Expired")
         fun selectHistory(showHistory: Boolean, cursor: ReportPageCursor? = null) {
             history = showHistory
             filterAppearance(recent, !showHistory)
@@ -217,7 +225,7 @@ internal class FieldReports(
         older.setOnClickListener { selectHistory(true) }
         filters.addView(recent, LinearLayout.LayoutParams(0, -2, 1f))
         filters.addView(older, LinearLayout.LayoutParams(0, -2, 1f))
-        panel.addView(filters)
+        panel.addView(filters, LinearLayout.LayoutParams(-1, -2))
         panel.addView(rows)
         fun confirmStorage(recover: Boolean) {
             val title = if (recover) "Recover after a clock change" else "Remove expired reports"
@@ -258,7 +266,7 @@ internal class FieldReports(
         recoverClock.setOnClickListener { confirmStorage(recover = true) }
         removeExpired.setOnClickListener { confirmStorage(recover = false) }
         storage.addView(recoverClock, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(6) })
-        storage.addView(removeExpired, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(6) })
+        storage.addView(removeExpired, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) })
         storage.addView(storageMessage)
         updateStorage()
         sheet.show(registerRefresh(dialog, { load(currentPage) }, { loading?.cancel() }))
@@ -269,11 +277,12 @@ internal class FieldReports(
         report: StoredReport,
         showOnMap: Boolean = true,
         back: (() -> Unit)? = null,
+        fromMap: Boolean = false,
         onClosed: () -> Unit = {},
     ) {
         val time = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT)
         val location = if (report.accuracyM == 0L) "Accuracy unavailable" else "About ${report.accuracyM} m accuracy"
-        val status = text("")
+        val status = atlas.text("", 15f, atlas.muted).apply { setLineSpacing(dp(2).toFloat(), 1f) }
         fun updateStatus(now: Long = System.currentTimeMillis()) {
             val observed = "Observed ${age(report.observedAt).replaceFirstChar { it.lowercase() }}"
             status.text = when {
@@ -288,9 +297,24 @@ internal class FieldReports(
         }
         updateStatus()
         val sheet = atlas.sheet(categoryName(report.category), back = back, translucent = false)
-        sheet.content(atlas.text(display(report.status), 22f, bold = true))
-        if (report.note.isNotBlank()) sheet.note(report.note)
-        sheet.content(status)
+        sheet.content(column().apply {
+            setPadding(0, dp(4), 0, dp(4))
+            addView(LinearLayout(activity).apply {
+                gravity = Gravity.CENTER_VERTICAL
+                addView(ImageView(activity).apply {
+                    background = atlas.surface(TINT, 12)
+                    setImageResource(R.drawable.ic_atlas_reports)
+                    setColorFilter(ACCENT)
+                    scaleType = ImageView.ScaleType.CENTER
+                    importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                }, LinearLayout.LayoutParams(dp(40), dp(40)).apply { marginEnd = dp(12) })
+                addView(atlas.text(display(report.status), 24f, bold = true), LinearLayout.LayoutParams(0, -2, 1f))
+            })
+            if (report.note.isNotBlank()) {
+                addView(atlas.text(report.note, 17f), LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) })
+            }
+            addView(status, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) })
+        })
         val metadata = column().apply {
             addView(atlas.detailRow("Observed", detail = time.format(Date(report.observedAt))))
             addView(atlas.detailRow("Saved here", detail = time.format(Date(report.admittedAt))))
@@ -302,12 +326,13 @@ internal class FieldReports(
             addView(atlas.text("Signature checked. The trail conditions come from the reporter.", 13f, atlas.muted))
         }
         sheet.disclosure("Report details", metadata)
-        if (showOnMap) {
-            sheet.content(column().apply {
-                addView(atlas.secondaryButton("Show on map") {
-                    sheet.dialog.dismiss()
-                    centerOn(MapPoint(report.latE7, report.lonE7))
-                }, LinearLayout.LayoutParams(-2, -2))
+        if (showOnMap || fromMap) {
+            val label = if (fromMap) "Return to map" else "Show on map"
+            sheet.footer(atlas.secondaryButton(label) {
+                sheet.dialog.dismiss()
+                if (!fromMap) centerOn(MapPoint(report.latE7, report.lonE7))
+            }.apply {
+                setLeadingIcon(R.drawable.ic_report_pin, textColors)
             })
         }
         var expiry: Job? = null
@@ -371,8 +396,8 @@ internal class FieldReports(
             visibility = View.GONE
             accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
         }
-        val mapChoice = TextView(activity)
-        val gpsChoice = TextView(activity)
+        val mapChoice = atlas.text("Drop a pin where you saw it", 14f, atlas.muted)
+        val gpsChoice = atlas.text("Use this phone’s position", 14f, atlas.muted)
         val publicConsent = android.widget.Switch(activity).apply {
             text = "I understand this is a public report"
             setTextColor(INK)
@@ -388,10 +413,12 @@ internal class FieldReports(
         }
 
         fun updateControls() {
-            mapChoice.text = if (form.location != null && !form.usesGps) "Map point selected" else ""
-            gpsChoice.text = if (form.location != null && form.usesGps) "Current location selected" else ""
-            mapChoice.visibility = if (mapChoice.text.isEmpty()) View.GONE else View.VISIBLE
-            gpsChoice.visibility = if (gpsChoice.text.isEmpty()) View.GONE else View.VISIBLE
+            mapChoice.text = if (form.location != null && !form.usesGps) "Map point selected" else "Drop a pin where you saw it"
+            gpsChoice.text = when {
+                waitingForLocation -> "Finding your position…"
+                form.location != null && form.usesGps -> "Current location selected"
+                else -> "Use this phone’s position"
+            }
             submit.isEnabled = !saving && !waitingForLocation && form.location != null && publicConsent.isChecked
             submit.text = if (saving) "Saving…" else "Save report"
         }
@@ -403,45 +430,48 @@ internal class FieldReports(
         }
 
         sheet.section("Report type")
-        sheet.content(categories)
+        sheet.content(pickerField(categories))
         sheet.section("Status")
-        sheet.content(conditions)
+        sheet.content(pickerField(conditions))
         sheet.section("What did you observe?")
         sheet.content(notes)
         sheet.section("Report location")
-        sheet.setting("Choose a point on the map", icon = R.drawable.ic_atlas_map_center) {
-            if (saving) return@setting
-            saveInputs()
-            dialog.dismiss()
-            chooseMapPoint(
-                { point ->
-                    form.location = point
-                    form.usesGps = false
-                    compose(form)
-                },
-                { compose(form) },
-            )
-        }
-        sheet.content(mapChoice)
-        sheet.setting("Use current location", icon = R.drawable.ic_atlas_locate) {
-            if (waitingForLocation || saving) return@setting
-            waitingForLocation = true
-            showStatus("Getting your location…")
-            updateControls()
-            currentLocation locationResult@{ point ->
-                waitingForLocation = false
-                if (!dialog.isShowing) return@locationResult
-                if (point == null) {
-                    showStatus("Couldn’t get a location in this map. Try again or choose a point on the map.")
-                } else {
-                    form.location = point
-                    form.usesGps = true
-                    showStatus()
-                }
+        sheet.content(column().apply {
+            background = atlas.surface(TINT, 14).apply { setStroke(dp(1), LINE) }
+            addView(locationOption("Choose a point on the map", mapChoice, R.drawable.ic_report_pin) {
+                if (saving) return@locationOption
+                saveInputs()
+                dialog.dismiss()
+                chooseMapPoint(
+                    { point ->
+                        form.location = point
+                        form.usesGps = false
+                        compose(form)
+                    },
+                    { compose(form) },
+                )
+            })
+            addView(View(activity).apply { setBackgroundColor(LINE) },
+                LinearLayout.LayoutParams(-1, dp(1)).apply { marginStart = dp(48); marginEnd = dp(12) })
+            addView(locationOption("Use current location", gpsChoice, R.drawable.ic_atlas_locate) {
+                if (waitingForLocation || saving) return@locationOption
+                waitingForLocation = true
+                showStatus()
                 updateControls()
-            }
-        }
-        sheet.content(gpsChoice)
+                currentLocation locationResult@{ point ->
+                    waitingForLocation = false
+                    if (!dialog.isShowing) return@locationResult
+                    if (point == null) {
+                        showStatus("Couldn’t get a location in this map. Try again or choose a point on the map.")
+                    } else {
+                        form.location = point
+                        form.usesGps = true
+                        showStatus()
+                    }
+                    updateControls()
+                }
+            })
+        })
         sheet.content(status)
         sheet.content(publicConsent)
         sheet.note("Other hikers may receive this report and its location. It expires after 24 hours.")
@@ -518,18 +548,79 @@ internal class FieldReports(
         setOnClickListener { click() }
     }
 
-    private fun column() = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
-    private fun filterAppearance(button: Button, selected: Boolean) {
-        button.isSelected = selected
-        button.setTextColor(if (selected) ACCENT else INK)
-        button.background = controlBackground(if (selected) atlas.paper else Color.TRANSPARENT, 16)
+    private fun pickerField(spinner: Spinner) = FrameLayout(activity).apply {
+        background = atlas.surface(atlas.paper, 12).apply { setStroke(dp(1), LINE) }
+        spinner.background = controlBackground(Color.TRANSPARENT, 12)
+        spinner.minimumHeight = dp(48)
+        spinner.setPaddingRelative(dp(12), dp(4), dp(40), dp(4))
+        addView(spinner, FrameLayout.LayoutParams(-1, -2))
+        addView(ImageView(activity).apply {
+            setImageResource(R.drawable.ic_report_forward)
+            setColorFilter(atlas.muted)
+            rotation = 90f
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        }, FrameLayout.LayoutParams(dp(18), dp(18), Gravity.END or Gravity.CENTER_VERTICAL).apply {
+            marginEnd = dp(12)
+        })
     }
 
-    private fun controlBackground(color: Int, radius: Int) = RippleDrawable(
-        ColorStateList.valueOf(0x18001D42), GradientDrawable().apply {
-            setColor(color)
-            cornerRadius = dp(radius).toFloat()
-        }, null,
+    private fun locationOption(title: String, subtitle: TextView, icon: Int, click: () -> Unit) =
+        LinearLayout(activity).apply {
+            minimumHeight = dp(56)
+            gravity = Gravity.CENTER_VERTICAL
+            isFocusable = true
+            background = controlBackground(Color.TRANSPARENT, 14)
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+            addView(ImageView(activity).apply {
+                setImageResource(icon)
+                setColorFilter(ACCENT)
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            }, LinearLayout.LayoutParams(dp(22), dp(22)).apply { marginEnd = dp(12) })
+            addView(column().apply {
+                addView(atlas.text(title, 16f, bold = true))
+                addView(subtitle)
+            }, LinearLayout.LayoutParams(0, -2, 1f))
+            addView(ImageView(activity).apply {
+                setImageResource(R.drawable.ic_report_forward)
+                setColorFilter(atlas.muted)
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            }, LinearLayout.LayoutParams(dp(18), dp(18)).apply { marginStart = dp(8) })
+            setOnClickListener { click() }
+        }
+
+    private fun Button.setLeadingIcon(icon: Int, tint: ColorStateList) {
+        val drawable = activity.getDrawable(icon)?.mutate() ?: return
+        drawable.setTintList(tint)
+        drawable.setBounds(0, 0, dp(20), dp(20))
+        setCompoundDrawablesRelative(drawable, null, null, null)
+        compoundDrawablePadding = dp(10)
+        gravity = Gravity.START or Gravity.CENTER_VERTICAL
+        setPadding(dp(16), dp(8), dp(16), dp(8))
+    }
+
+    private fun column() = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
+
+    private fun reportFilter(label: String) = action(label) {}.apply {
+        minimumWidth = dp(96)
+        minWidth = dp(96)
+        textSize = 14f
+    }
+
+    private fun filterAppearance(button: Button, selected: Boolean) {
+        button.isSelected = selected
+        button.setTextColor(if (selected) ACCENT else atlas.muted)
+        button.typeface = if (selected) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
+        val thumb = if (selected) atlas.paper else Color.TRANSPARENT
+        button.background = InsetDrawable(controlBackground(thumb, 16, selected), 0, dp(7), 0, dp(7))
+        button.setPadding(dp(12), dp(2), dp(12), dp(2))
+    }
+
+    private fun controlBackground(color: Int, radius: Int, outlined: Boolean = false) = RippleDrawable(
+        ColorStateList.valueOf(0x23718383),
+        atlas.surface(color, radius).apply {
+            if (outlined) setStroke(dp(1), LINE)
+        },
+        atlas.surface(Color.WHITE, radius),
     )
 
     private fun dp(value: Int) = (value * activity.resources.displayMetrics.density + 0.5f).toInt()
