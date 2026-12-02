@@ -59,7 +59,8 @@ class ExploreLaunchTest {
         val context = instrumentation.targetContext
         val preferences = context.atlasPreferences
         val previouslyCompleted = preferences.getBoolean("welcome_complete", false)
-        assertTrue(preferences.edit().remove("welcome_complete").commit())
+        val previouslyCredited = preferences.getBoolean("launch_map_credit_seen", false)
+        assertTrue(preferences.edit().remove("welcome_complete").remove("launch_map_credit_seen").commit())
         val launcher = requireNotNull(context.packageManager.getLaunchIntentForPackage(context.packageName))
         assertEquals(MainActivity::class.java.name, launcher.component?.className)
 
@@ -69,7 +70,7 @@ class ExploreLaunchTest {
 
         try {
             ActivityScenario.launch<MainActivity>(launcher.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TASK)).use { scenario ->
-                val deadline = SystemClock.uptimeMillis() + 5000
+                val deadline = SystemClock.uptimeMillis() + 15_000
                 var skip = findWelcome()
                 while (skip == null && SystemClock.uptimeMillis() < deadline) {
                     SystemClock.sleep(100)
@@ -78,6 +79,7 @@ class ExploreLaunchTest {
                 assertTrue("The first-run welcome must offer Explore first.",
                     skip?.performAction(AccessibilityNodeInfo.ACTION_CLICK) == true)
                 instrumentation.waitForIdleSync()
+                assertTrue("The launch credit must finish before welcome.", preferences.getBoolean("launch_map_credit_seen", false))
                 scenario.recreate()
                 instrumentation.waitForIdleSync()
                 assertNull("The welcome must stay dismissed after recreation.", findWelcome())
@@ -90,7 +92,10 @@ class ExploreLaunchTest {
                 }
             }
         } finally {
-            preferences.edit().putBoolean("welcome_complete", previouslyCompleted).commit()
+            preferences.edit()
+                .putBoolean("welcome_complete", previouslyCompleted)
+                .putBoolean("launch_map_credit_seen", previouslyCredited)
+                .commit()
         }
     }
 }
