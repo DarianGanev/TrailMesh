@@ -41,7 +41,7 @@
 27. [Risks and decision register](#27-risks-and-decision-register)
 28. [Diploma structure and evaluation plan](#28-diploma-structure-and-evaluation-plan)
 29. [Presentation and demonstration](#29-presentation-and-demonstration)
-30. [Instructions for the AI coding agent](#30-instructions-for-the-ai-coding-agent)
+30. [Contributor guidance](#30-contributor-guidance)
 31. [References and evidence boundaries](#31-references-and-evidence-boundaries)
 
 ## 1. How to use this specification
@@ -1511,62 +1511,13 @@ Preserve a screen recording of the exact physical scenario, plus redacted transf
 
 Rehearse with the same phones, OS versions, build, permissions, map data, and expected venue conditions. Keep a reset procedure that clears only test data, reinstalls test contact cards, and does not delete personal keys.
 
-## 30. Instructions for the AI coding agent
+## 30. Contributor guidance
 
-### 30.1 Operating rules
+Use the [GitHub milestones](https://github.com/DarianGanev/TrailMesh/milestones) and [issues](https://github.com/DarianGanev/TrailMesh/issues) for the current plan and acceptance criteria. The [README](README.md) has build and test commands.
 
-Treat this document as the intended scope and initial design. Do not implement all sections at once. Start with evidence-producing vertical slices. Distinguish source-verified platform facts, proposed engineering choices, and measured behavior in every decision.
+Keep related changes and regression tests together. Run the shared fixtures when the protocol changes. When a change affects permissions, recovery, storage limits, or diagnostics, test the affected behavior and keep sensitive data out of logs. Record which checks ran in CI, in a simulator, and on physical phones.
 
-Do not invent successful device tests, benchmark numbers, background guarantees, working library integrations, or cryptographic vectors. If devices, the Apple build environment, credentials, or third-party access are unavailable, complete independent simulator/domain work and identify the exact blocked gate.
-
-Keep the iPhone as the primary product. Android compatibility is required, even if its initial UI is smaller. Never quietly substitute an Apple-only transport, web prototype, or cloud chat for the core offline exchange.
-
-### 30.2 Current execution sequence
-
-1. Inspect the working tree, applicable instructions, current milestone issues, and M1 evidence. Preserve existing work.
-2. Review the interface requirements in section 5 and keep Explore as the home screen.
-3. Implement transactional signed-report ingest, canonical validation, deduplication, expiry, and restart recovery.
-4. Integrate a durable acknowledgement with the encounter state machine; distinguish received bytes from a verified, committed report.
-5. Demonstrate physical A → B → C delivery with A absent and the original signed bytes preserved, including a restart of B.
-6. Build the offline-map/report vertical slice and minimal Android equivalent.
-7. Integrate relevant public-report exchange into the one-start trail session, with bounded recovery and explicit production trust rules.
-8. Recheck physical behavior when transport/lifecycle code changes; extend the measured device/state matrix.
-9. Continue with verified contacts and encrypted text in M3, then the simulator, routing policies, evaluation, and demonstration milestones.
-
-Do not repeat completed M1 work as a new foundation task or treat synthetic-byte transfer as a completed report feature. Keep optional gateway work behind the core delivery milestones.
-
-### 30.3 Current implementation backlog
-
-Use GitHub issue numbers as the task identifiers; avoid maintaining a second ticket list with invented IDs.
-
-| Issue | Deliverable | Done when |
-|---|---|---|
-| [#3](https://github.com/DarianGanev/TrailMesh/issues/3) | Durable signed report storage | Verified ingest, duplicate handling, expiry, and restart tests pass. |
-| [#4](https://github.com/DarianGanev/TrailMesh/issues/4) | Three-device store-carry-forward | Physical A → B → C with A absent, relay restart, and unchanged signed content. |
-| [#26](https://github.com/DarianGanev/TrailMesh/issues/26) | Map-first hiking interface and reports | Prepared region renders offline and users can create, browse, and inspect locally stored reports. |
-| [#27](https://github.com/DarianGanev/TrailMesh/issues/27) | One-start public-report session | Eligible reports send and receive without role selection or per-encounter public-report approval. |
-| [#38](https://github.com/DarianGanev/TrailMesh/issues/38) | Android discovery recovery | Retry behavior after peer completion is diagnosed and bounded recovery verified. |
-
-Check the issue's current acceptance criteria before implementation. For each task, include relevant tests, observed outcomes, limitations, and a focused reviewable change. Keep regression tests with the behavior they verify.
-
-### 30.4 Definition of done for a feature
-
-- User behavior and scope are clear.
-- Necessary domain/integration tests pass.
-- Cross-platform fixtures pass if protocol behavior changed.
-- Failure and permission-denial behavior is implemented.
-- Storage and processing remain bounded.
-- No sensitive content appears in diagnostics.
-- Documentation describes actual behavior and measured platform limits.
-- Physical checks are completed or explicitly listed as outstanding; simulated evidence is labeled.
-
-### 30.5 Decisions that require revisiting scope
-
-Escalate architectural consequences rather than quietly changing the project if: no iPhone↔Android foreground adapter works; no workable Apple build/sign/install pipeline can be established; the crypto binding cannot safely meet the profile; map redistribution is not permitted; or the nine-month schedule cannot support both app correctness and evaluation.
-
-Routine code organization, test scaffolding, and reversible implementation choices do not require repeatedly asking the user to approve work already within this specification.
-
-
+Bring changes that affect offline exchange between iPhone and Android, app signing and installation, cryptography, or map redistribution to the issue before committing to a different design.
 
 ## 31. References and evidence boundaries
 
