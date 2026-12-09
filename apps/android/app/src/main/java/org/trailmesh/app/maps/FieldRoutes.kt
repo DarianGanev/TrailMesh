@@ -2,6 +2,7 @@ package org.trailmesh.app.maps
 
 import android.app.Activity
 import android.app.AlertDialog
+import android.app.Dialog
 import android.location.Location
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -13,7 +14,9 @@ import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.withContext
 import org.trailmesh.app.AtlasUi
 import org.trailmesh.app.R
+import java.text.NumberFormat
 import java.util.concurrent.ExecutionException
+import java.util.concurrent.Future
 import kotlin.math.roundToInt
 
 /** Main-thread route selection retained independently of any Activity, map or worker. */
@@ -50,7 +53,7 @@ internal class FieldRoutes(
     private var computing = false
     private var guidanceJob: Job? = null
     private var routeJob: Job? = null
-    private var planner: android.app.Dialog? = null
+    private var planner: Dialog? = null
     private var waitingForLocation = false
     private var plannerNotice: String? = null
     val following: Boolean get() = session.following
@@ -106,41 +109,23 @@ internal class FieldRoutes(
         val sheet = atlas.sheet("Plan a hike")
         sheet.choice("Start", session.origin?.name ?: "Current location", R.drawable.ic_atlas_locate) {
             sheet.dialog.dismiss()
-            val start = atlas.sheet("Choose a start", 0.39f, { open() })
-            start.setting("Use current location", icon = R.drawable.ic_atlas_locate) {
-                start.dialog.dismiss()
-                session.origin = null
-                resetPreview()
-            }
-            start.row("Find a place") {
-                start.dialog.dismiss()
-                selectPlace { place -> session.origin = place; resetPreview() }
-            }
-            planner = start.dialog
-            start.show()
+            showStartPicker()
         }
         sheet.choice("Destination", session.destination?.name ?: "Choose a destination", R.drawable.ic_map_peak) {
             sheet.dialog.dismiss()
-            selectPlace { place -> session.destination = place; resetPreview() }
+            selectPlace { place ->
+                session.destination = place
+                resetPreview()
+            }
         }
         sheet.setting("Maximum trail grade", "Grade ${session.maximumGrade}", R.drawable.ic_map_peak) {
             sheet.dialog.dismiss()
-            val grades = atlas.sheet("Maximum trail grade", back = { open() })
-            (0..6).forEach { grade ->
-                val selected = grade == session.maximumGrade
-                val icon = if (selected) android.R.drawable.checkbox_on_background else android.R.drawable.checkbox_off_background
-                grades.setting("Grade $grade", detail = if (selected) "Selected" else null, icon = icon) {
-                    session.maximumGrade = grade
-                    grades.dialog.dismiss()
-                    resetPreview()
-                }
-            }
-            grades.show()
+            showGradePicker()
         }
         val current = session.route
         if (current != null) {
             val minutes = (current.seconds / 60).roundToInt().coerceAtLeast(1)
-            val distance = java.text.NumberFormat.getNumberInstance().apply { maximumFractionDigits = 1 }
+            val distance = NumberFormat.getNumberInstance().apply { maximumFractionDigits = 1 }
             sheet.note("${distance.format(current.distanceKm)} km. About $minutes min.")
             sheet.primary("Start guidance") {
                 sheet.dialog.dismiss()
@@ -158,6 +143,42 @@ internal class FieldRoutes(
             }.apply { isEnabled = session.destination != null })
         }
         planner = sheet.dialog
+        sheet.show()
+    }
+
+    private fun showStartPicker() {
+        val sheet = atlas.sheet("Choose a start", 0.39f, back = { open() })
+        sheet.setting("Use current location", icon = R.drawable.ic_atlas_locate) {
+            sheet.dialog.dismiss()
+            session.origin = null
+            resetPreview()
+        }
+        sheet.row("Find a place") {
+            sheet.dialog.dismiss()
+            selectPlace { place ->
+                session.origin = place
+                resetPreview()
+            }
+        }
+        planner = sheet.dialog
+        sheet.show()
+    }
+
+    private fun showGradePicker() {
+        val sheet = atlas.sheet("Maximum trail grade", back = { open() })
+        for (grade in 0..6) {
+            val selected = grade == session.maximumGrade
+            val icon = if (selected) {
+                android.R.drawable.checkbox_on_background
+            } else {
+                android.R.drawable.checkbox_off_background
+            }
+            sheet.setting("Grade $grade", detail = if (selected) "Selected" else null, icon = icon) {
+                session.maximumGrade = grade
+                sheet.dialog.dismiss()
+                resetPreview()
+            }
+        }
         sheet.show()
     }
 
@@ -276,7 +297,7 @@ internal class FieldRoutes(
         updateGuidance(null)
     }
 
-    fun close(): java.util.concurrent.Future<*> {
+    fun close(): Future<*> {
         planner?.dismiss()
         routeJob?.cancel()
         guidanceJob?.cancel()
