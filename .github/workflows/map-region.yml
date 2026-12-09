@@ -40,6 +40,7 @@ jobs:
             ${{ runner.temp }}/rila/release-assets/
             ${{ runner.temp }}/rila/build-evidence.json
             ${{ runner.temp }}/rila/route-smoke.json
+            ${{ runner.temp }}/rila/routing-build-smoke.json
             ${{ runner.temp }}/rila/smoke.json
             ${{ runner.temp }}/rila/terrain-evidence.json
             ${{ runner.temp }}/rila/manifest.sha256
