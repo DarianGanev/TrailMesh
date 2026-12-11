@@ -145,12 +145,14 @@ final class AtlasUITests: XCTestCase {
     private func launch(installedMap: Bool) throws -> XCUIApplication {
         let environment = ProcessInfo.processInfo.environment
         guard let root = environment["TRAILMESH_ATLAS_TEST_STORE"],
+              let revision = environment["TRAILMESH_ATLAS_TEST_REVISION"],
               let hash = environment["TRAILMESH_ATLAS_TEST_HASH"] else {
             throw XCTSkip("Atlas UI checks require a verified regional fixture")
         }
         let app = XCUIApplication()
         app.launchEnvironment["TRAILMESH_ATLAS_TEST_STORE"] = installedMap ? root : root + "-empty"
         app.launchEnvironment["TRAILMESH_ATLAS_TEST_HASH"] = hash
+        app.launchEnvironment["TRAILMESH_ATLAS_TEST_REVISION"] = revision
         app.launchArguments += ["-trailmesh.completedWelcome", "YES", "-trailmesh.atlasAppearance", "light"]
         app.launch()
         return app

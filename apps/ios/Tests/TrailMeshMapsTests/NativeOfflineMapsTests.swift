@@ -81,7 +81,7 @@ final class NativeOfflineMapsTests: XCTestCase {
         OfflineHTTPBlocker.reset()
         OfflineHTTPBlocker.configureRenderer()
         let region = try await store.openInstalled(id: manifest.id, revision: manifest.revision, expectedSHA256: hash)
-        try await assertExploreReopens(store, manifestHash: hash)
+        try await assertExploreReopens(store, revision: manifest.revision, manifestHash: hash)
         XCTAssertFalse(try PlaceIndex(data: Data(contentsOf: copy.appendingPathComponent("places.json"))).search(smoke.query).isEmpty)
         let router = OfflineHikingRouter()
         for attempt in 0..<2 {
@@ -123,12 +123,13 @@ final class NativeOfflineMapsTests: XCTestCase {
     }
 
     @MainActor
-    private func assertExploreReopens(_ store: RegionStore, manifestHash: String) async throws {
-        let model = ExploreModel(store: store, manifestHash: manifestHash)
+    private func assertExploreReopens(_ store: RegionStore, revision: String, manifestHash: String) async throws {
+        let model = ExploreModel(store: store, revision: revision, manifestHash: manifestHash)
         await model.reopen()
         guard case .ready(let resources) = model.state else {
             return XCTFail("Explore should open the verified Rila map from local storage")
         }
+        XCTAssertEqual(resources.region.manifest.revision, revision)
         XCTAssertTrue(resources.styleURL.isFileURL)
         let style = try String(contentsOf: resources.styleURL, encoding: .utf8)
         XCTAssertTrue(style.contains("file:"))
