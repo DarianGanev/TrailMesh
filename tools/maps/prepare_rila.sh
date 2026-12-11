@@ -23,14 +23,49 @@ cp -R "$ROOT/tools/maps/assets/." "$OUT/pack/"
 cp "$ROOT/tools/maps/style.json" "$OUT/pack/style.json"
 cp "$ROOT/tools/maps/upstream/NOTICE.txt" "$OUT/pack/licenses/Tilemaker-OpenMapTiles.txt"
 python3 "$ROOT/tools/maps/extract_places.py" rila.osm.pbf "$OUT/pack/places.json" "$OUT/route-smoke.json"
-mkdir -p "$OUT/tiles"
+python3 "$ROOT/tools/maps/routing_elevation.py" "$OUT/work"
+request=$(python3 - "$OUT/route-smoke.json" <<'PYTHON'
+import json
+import sys
+from pathlib import Path
+
+smoke = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
+locations = [
+    {"lat": point["latE7"] / 1e7, "lon": point["lonE7"] / 1e7, "search_cutoff": 100}
+    for point in (smoke["from"], smoke["to"])
+]
+print(json.dumps({
+    "locations": locations,
+    "costing": "pedestrian",
+    "units": "kilometers",
+    "costing_options": {
+        "pedestrian": {"max_hiking_difficulty": smoke["maximumHikingDifficulty"], "use_ferry": 0}
+    },
+}))
+PYTHON
+)
 docker pull "$IMAGE"
-docker run --rm --entrypoint bash -v "$OUT:/data" "$IMAGE" -euc '
-  valhalla_build_config --mjolnir-tile-dir /data/tiles --mjolnir-tile-extract /data/pack/routing.tar > /data/valhalla.json
-  valhalla_build_tiles -c /data/valhalla.json /data/work/rila.osm.pbf
-  valhalla_build_extract -c /data/valhalla.json
-  test -s /data/pack/routing.tar
-'
+docker run --rm --network none --entrypoint bash -v "$OUT:/data" "$IMAGE" -euc '
+  valhalla_build_config --mjolnir-tile-dir /tmp/routing-tiles --mjolnir-tile-extract /tmp/routing.tar \
+    --additional-data-elevation /data/work/routing-elevation > /tmp/valhalla.json
+  valhalla_build_tiles -j 1 -c /tmp/valhalla.json /data/work/rila.osm.pbf
+  valhalla_build_extract -c /tmp/valhalla.json
+  valhalla_build_config --mjolnir-tile-dir /tmp/no-tiles --mjolnir-tile-extract /tmp/routing.tar > /tmp/offline.json
+  valhalla_service /tmp/offline.json route "$1" > /data/routing-build-smoke.json
+  cp /tmp/routing.tar /data/pack/routing.tar
+' bash "$request"
+python3 - "$OUT/routing-build-smoke.json" <<'PYTHON'
+import json
+import sys
+from pathlib import Path
+
+route = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
+summary = route.get("trip", {}).get("summary", {})
+# The pinned hut-to-summit route took about 62 minutes without a height grid.
+if not (4.0 < summary.get("length", 0) < 4.3 and 6900 < summary.get("time", 0) < 9000):
+    raise SystemExit(f"Unexpected elevated routing smoke result: {route.get('error', summary)}")
+print(f"Elevated offline route: {summary['length']} km, {summary['time']} s")
+PYTHON
 # Root supplies real, licensed DEM pipeline; terrain is optional until that step succeeds.
 if [[ -f "$ROOT/tools/maps/terrain.py" ]]; then
   python3 "$ROOT/tools/maps/terrain.py" "$OUT/work/terrain.mbtiles" --lock "$ROOT/tools/maps/terrain-lock.json" --write-lock "$OUT/terrain-evidence.json"

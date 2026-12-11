@@ -532,6 +532,7 @@ jobs:
           cp -R "$RUNNER_TEMP/Rila/pack" "$atlas_store/$region_key"
           export TEST_RUNNER_TRAILMESH_ATLAS_TEST_STORE="$atlas_store"
           export TEST_RUNNER_TRAILMESH_ATLAS_TEST_HASH="$(cat "$RUNNER_TEMP/Rila/manifest.sha256")"
+          export TEST_RUNNER_TRAILMESH_ATLAS_TEST_REVISION="${region_key#*/}"
           xcodebuild test -project Product/TrailMesh.xcodeproj -scheme TrailMeshVisuals \
             -destination "platform=iOS Simulator,id=${{ steps.simulator.outputs.id }}" \
             -derivedDataPath "$RUNNER_TEMP/TrailMeshProductTests" \
