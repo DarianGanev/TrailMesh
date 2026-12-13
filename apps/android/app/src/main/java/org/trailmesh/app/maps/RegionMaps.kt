@@ -371,6 +371,16 @@ class PlaceIndex private constructor(private val places: List<MountainPlace>) {
     private fun words(text: String): List<String> =
         normalize(text).split(wordBoundary).filter { it.isNotEmpty() }
 
+    internal fun resolveRendered(place: MountainPlace): MountainPlace {
+        val label = normalize(place.name)
+        return places.asSequence()
+            .filter { it.kind == place.kind && (normalize(it.name) == label || it.aliases.any { alias -> normalize(alias) == label }) }
+            .map { it to RouteParser.distance(it.point, place.point) }
+            .filter { (_, distance) -> distance <= 150 }
+            .minByOrNull { (_, distance) -> distance }
+            ?.first ?: place
+    }
+
     fun search(q: String): List<MountainPlace> {
         val tokens = words(q)
         if (tokens.isEmpty()) return emptyList()

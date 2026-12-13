@@ -22,6 +22,7 @@ data class HikingRoute(
     val distanceKm: Double,
     val seconds: Double,
     val maneuvers: List<HikingManeuver> = emptyList(),
+    val elevation: List<Double> = emptyList(),
 ) {
     fun relevance(): RelevanceContext {
         need(points.size in 2..2048, MapError.RELEVANCE_TOO_COMPLEX)
@@ -98,7 +99,12 @@ object RouteParser {
                 distance(a, points.first()) <= 100 && distance(b, points.last()) <= 100,
                 MapError.INVALID_ENGINE,
             )
-            HikingRoute(points, km, seconds, maneuvers)
+            val elevation = (leg["elevation"] as? List<*>)
+                ?.takeIf { it.size in 2..10_000 }
+                ?.map { (it as? MapNumber)?.literal?.toDoubleOrNull() ?: Double.NaN }
+                ?.takeIf { heights -> heights.all { it > -499.0 && it <= 9_000.0 } }
+                .orEmpty()
+            HikingRoute(points, km, seconds, maneuvers, elevation)
         } catch (e: MapFailure) {
             if (e.reason == MapError.CORRUPT) throw MapFailure(MapError.INVALID_ENGINE) else throw e
         } catch (_: Exception) {
@@ -134,6 +140,7 @@ object RouteParser {
                         )
                     },
                 "costing" to "pedestrian",
+                "elevation_interval" to 30,
                 "costing_options" to
                     mapOf(
                         "pedestrian" to

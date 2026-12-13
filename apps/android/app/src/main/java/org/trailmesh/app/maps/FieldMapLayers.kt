@@ -37,7 +37,7 @@ internal class FieldMapLayers(style: Style) {
             lineColor(Color.WHITE), lineWidth(7f), lineCap(Property.LINE_CAP_ROUND), lineJoin(Property.LINE_JOIN_ROUND),
         ))
         style.addLayer(LineLayer("field-route-line", route.id).withProperties(
-            lineColor(Color.rgb(30, 82, 139)), lineWidth(4f), lineCap(Property.LINE_CAP_ROUND), lineJoin(Property.LINE_JOIN_ROUND),
+            lineColor(Color.rgb(23, 99, 115)), lineWidth(4f), lineCap(Property.LINE_CAP_ROUND), lineJoin(Property.LINE_JOIN_ROUND),
         ))
         style.addLayer(CircleLayer(REPORT_LAYER, reports.id).withProperties(
             circleColor(Color.rgb(102, 62, 23)), circleRadius(7f), circleStrokeColor(Color.WHITE), circleStrokeWidth(2f),
@@ -84,18 +84,20 @@ internal class FieldMapLayers(style: Style) {
             coverage: BoundsE7,
         ): MountainPlace? {
             val pixel = map.projection.toScreenLocation(coordinate)
-            val layers = arrayOf("huts", "peaks", "settlements", "water-names")
             val box = RectF(pixel.x - tolerance, pixel.y - tolerance, pixel.x + tolerance, pixel.y + tolerance)
-            return (map.queryRenderedFeatures(pixel, *layers) + map.queryRenderedFeatures(box, *layers))
-                .firstNotNullOfOrNull { feature ->
-                    val geometry = feature.geometry() as? Point ?: return@firstNotNullOfOrNull null
-                    val point = LatLng(geometry.latitude(), geometry.longitude()).mapPoint()
-                    if (!coverage.contains(point)) return@firstNotNullOfOrNull null
-                    val name = sequenceOf("name:bg", "name:latin", "name:en", "name")
-                        .mapNotNull(feature::getStringProperty).firstOrNull { it.isNotBlank() }
-                        ?: return@firstNotNullOfOrNull null
-                    MountainPlace("map:${point.latE7}:${point.lonE7}", name, emptyList(), "place", point)
-                }
+            val layers = listOf("huts" to "hut", "peaks" to "peak", "settlements" to "place", "water-names" to "water")
+            return layers.firstNotNullOfOrNull { (layer, kind) ->
+                (map.queryRenderedFeatures(pixel, layer) + map.queryRenderedFeatures(box, layer))
+                    .firstNotNullOfOrNull feature@{ feature ->
+                        val geometry = feature.geometry() as? Point ?: return@feature null
+                        val point = LatLng(geometry.latitude(), geometry.longitude()).mapPoint()
+                        if (!coverage.contains(point)) return@feature null
+                        val name = sequenceOf("name:bg", "name:latin", "name:en", "name")
+                            .mapNotNull(feature::getStringProperty).firstOrNull { it.isNotBlank() }
+                            ?: return@feature null
+                        MountainPlace("map:${point.latE7}:${point.lonE7}", name, emptyList(), kind, point)
+                    }
+            }
         }
 
         fun tappedReports(map: MapLibreMap, coordinate: LatLng, tolerance: Float): Set<String> {
