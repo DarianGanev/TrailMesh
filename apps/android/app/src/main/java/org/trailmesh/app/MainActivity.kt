@@ -157,6 +157,7 @@ class MainActivity : Activity() {
     private var pickerBack: Button? = null
     private var pickerTarget: View? = null
     private var mapActionDock: View? = null
+    private var guidancePanel: View? = null
     private var guidanceDestination: TextView? = null
     private var guidance: TextView? = null
     private var locationNotice: LinearLayout? = null
@@ -381,6 +382,7 @@ class MainActivity : Activity() {
         pickerBack = null
         pickerTarget = null
         mapActionDock = null
+        guidancePanel = null
         guidanceDestination = null
         guidance = null
         mapHeading = null
@@ -684,11 +686,12 @@ class MainActivity : Activity() {
     private fun addMapControls(
         overlay: FrameLayout, top: LinearLayout, state: ExploreRegionState.Ready,
     ): List<View> {
-        val trailState = column().apply {
+        val trailState = mapPanel().apply {
+            guidancePanel = this
             addView(label("", 19f, MUTED, bold = true).apply {
                 visibility = View.GONE
             }.also { guidanceDestination = it })
-            addView(label("", 28f, bold = true).apply {
+            addView(label("", 23f, bold = true).apply {
                 visibility = View.GONE
                 accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
             }.also { guidance = it }, itemParams(top = 4))
@@ -1184,6 +1187,7 @@ class MainActivity : Activity() {
         val following = fieldRoutes?.following == true
         val route = region.fieldRouteSession.route
         mapTitleBlock?.visibility = if (following) View.GONE else View.VISIBLE
+        guidancePanel?.visibility = if (following) View.VISIBLE else View.GONE
         guidanceDestination?.apply {
             this.text = region.fieldRouteSession.destination?.name.orEmpty()
             visibility = if (following) View.VISIBLE else View.GONE
@@ -1196,7 +1200,6 @@ class MainActivity : Activity() {
         guidance?.apply {
             val instruction = text.orEmpty()
             if (this.text.toString() != instruction) this.text = instruction
-            textSize = if (following) 28f else 15f
             visibility = if (instruction.isEmpty()) View.GONE else View.VISIBLE
         }
     }

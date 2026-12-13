@@ -8,6 +8,7 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.location.Location
 import android.view.View
+import android.view.WindowManager
 import android.widget.LinearLayout
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -275,6 +276,7 @@ internal class FieldRoutes(
             },
         ))
         show(sheet)
+        sheet.dialog.window?.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
     }
 
     private fun elevationProfile(values: List<Double>) = object : View(activity) {
