@@ -94,6 +94,9 @@ final class AtlasUITests: XCTestCase {
         try closeSheet(app)
         XCTAssertTrue(startHike.exists, "Closing edits keeps the previous route")
         startHike.tap()
+        let system = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        let allowLocation = system.alerts.buttons["Allow While Using App"]
+        if allowLocation.waitForExistence(timeout: 5) { allowLocation.tap() }
         let hideHike = app.buttons["Hide active hike panel"]
         XCTAssertTrue(hideHike.waitForExistence(timeout: 8))
         capture("atlas-active-hike")

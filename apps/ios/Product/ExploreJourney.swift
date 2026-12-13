@@ -36,6 +36,7 @@ struct ExplorePlaceDetails: View {
     let place: Place
     let manifest: RegionManifest
     let canPlan: Bool
+    let receiptRevision: UInt64
     let plan: () -> Void
     let showReportOnMap: (StoredReport) -> Void
 
@@ -120,6 +121,7 @@ struct ExplorePlaceDetails: View {
             let point = RelevancePoint(latitude: place.latE7, longitude: place.lonE7)
             ExploreScopedReports(title: reportsTitle, manifest: manifest,
                                  context: RelevanceContext(manualArea: RelevanceArea(center: point, radius: 1000)),
+                                 receiptRevision: receiptRevision,
                                  back: { page = .place }, onMap: showReportOnMap)
         }
     }
@@ -197,6 +199,7 @@ struct ExploreScopedReports: View {
     let title: String
     let manifest: RegionManifest
     let context: RelevanceContext?
+    let receiptRevision: UInt64
     var back: (() -> Void)? = nil
     let onMap: (StoredReport) -> Void
 
@@ -209,6 +212,7 @@ struct ExploreScopedReports: View {
     @State private var loadRequest = UUID()
 
     var body: some View {
+        let request = loadRequest
         ZStack {
             AtlasSheet(title, back: back) {
                 if context != nil {
@@ -228,7 +232,13 @@ struct ExploreScopedReports: View {
                 ExploreReportDetails(report: selected, onMap: { onMap(selected) }, back: { self.selected = nil })
             }
         }
-        .task(id: loadRequest) { await loadPage() }
+        .task(id: request) { await loadPage(for: request) }
+        .onChange(of: receiptRevision) { _, _ in
+            entries = []
+            cursor = nil
+            hasMore = true
+            loadRequest = UUID()
+        }
     }
 
     @ViewBuilder
@@ -263,11 +273,11 @@ struct ExploreScopedReports: View {
         }
     }
 
-    private func loadPage() async {
-        guard let context, !loading, hasMore else { return }
+    private func loadPage(for request: UUID) async {
+        guard let context, request == loadRequest, hasMore else { return }
         loading = true
         failed = false
-        defer { loading = false }
+        defer { if request == loadRequest { loading = false } }
         let bounds = manifest.boundsE7
         let reportBounds = ReportBounds(south: bounds[1], north: bounds[3], west: bounds[0], east: bounds[2])
         do {
@@ -278,6 +288,7 @@ struct ExploreScopedReports: View {
                 let now = ExploreReports.now()
                 let page = try await repository.reportPage(now: now, bounds: reportBounds, after: cursor, limit: 32)
                 try Task.checkCancellation()
+                guard request == loadRequest else { return }
                 let matching = page.reports.filter { report in
                     let candidate = RelevanceReport(id: report.bundleID, observedAt: report.observedAt,
                         expiresAt: report.effectiveExpiresAt, latitude: report.latitude, longitude: report.longitude)
@@ -289,9 +300,8 @@ struct ExploreScopedReports: View {
                 if !hasMore || !matching.isEmpty { break }
                 try await Task.sleep(for: .milliseconds(16))
             }
-        } catch is CancellationError {
-            return
         } catch {
+            guard !Task.isCancelled, request == loadRequest else { return }
             failed = true
         }
     }

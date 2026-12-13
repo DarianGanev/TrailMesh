@@ -291,6 +291,7 @@ struct ExploreView: View {
                 ExploreScopedReports(
                     title: "Reports along the route", manifest: manifest,
                     context: (try? result.reportRelevance()).map { RelevanceContext(route: $0) },
+                    receiptRevision: nearby.receiptRevision,
                     onMap: showReportOnMap
                 )
                 .atlasPresentation(0.53, translucent: false)
@@ -514,6 +515,7 @@ struct ExploreView: View {
                 ExplorePlaceDetails(
                     place: place, manifest: resources.region.manifest,
                     canPlan: !route.navigating,
+                    receiptRevision: nearby.receiptRevision,
                     plan: {
                         editingRoute = false
                         plannerStart = nil

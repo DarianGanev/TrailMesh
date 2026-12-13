@@ -171,6 +171,7 @@ final class ExploreRoute {
             case MapFailure.noRoute: self.error = "No route at grade \(grade). Check the endpoints and trail grade."
             default: self.error = "The route couldn’t be calculated. Try again."
             }
+            return false
         }
     }
 
