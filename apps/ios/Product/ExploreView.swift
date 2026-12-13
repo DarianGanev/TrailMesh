@@ -1315,13 +1315,20 @@ private struct InteractiveRilaMap: UIViewRepresentable {
                         .compactMap({ feature.attribute(forKey: $0) as? String })
                         .first(where: { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }) else { continue }
                 let coordinate = CLLocation(latitude: feature.coordinate.latitude, longitude: feature.coordinate.longitude)
-                let indexed = resources.places.search(name, limit: 12).map { place in
-                    let candidate = CLLocation(latitude: Double(place.latE7) / 1e7, longitude: Double(place.lonE7) / 1e7)
-                    return (place, coordinate.distance(from: candidate))
+                var nearest: Place?
+                var nearestDistance: CLLocationDistance = 100
+                for place in resources.places.search(name, limit: 12) {
+                    let latitude = Double(place.latE7) / 10_000_000
+                    let longitude = Double(place.lonE7) / 10_000_000
+                    let candidate = CLLocation(latitude: latitude, longitude: longitude)
+                    let distance = coordinate.distance(from: candidate)
+                    guard distance <= nearestDistance else { continue }
+                    if nearest == nil || distance < nearestDistance {
+                        nearest = place
+                        nearestDistance = distance
+                    }
                 }
-                .filter { $0.1 <= 100 }
-                .min { $0.1 < $1.1 }?.0
-                onPlace?(indexed ?? Place(mapSymbol: name, at: point))
+                onPlace?(nearest ?? Place(mapSymbol: name, at: point))
                 break
             }
         }
