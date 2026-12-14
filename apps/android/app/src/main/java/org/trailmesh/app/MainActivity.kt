@@ -692,6 +692,7 @@ class MainActivity : Activity() {
     ): List<View> {
         val trailState = mapPanel().apply {
             guidancePanel = this
+            visibility = View.GONE
             addView(label("", 19f, MUTED, bold = true).apply {
                 visibility = View.GONE
             }.also { guidanceDestination = it })
@@ -1035,6 +1036,7 @@ class MainActivity : Activity() {
                         selectedPlace = place
                         renderMapHeading()
                         if (FieldPlaceDetails.supports(place)) fieldPlaces.show(place)
+                        else fieldRoutes?.planFromLocation(place)
                     }
                     true
                 }
@@ -1081,8 +1083,8 @@ class MainActivity : Activity() {
 
     private fun showPlaceReports(place: MountainPlace, back: () -> Unit) {
         val installed = region.state.value as? ExploreRegionState.Ready ?: return
-        val title = if (place.kind == "hut") "Reports near the hut" else "Reports near the summit"
-        fieldReports.showScoped(title, routeReportBounds(listOf(place.point), reportBounds(installed)),
+        fieldReports.showScoped(
+            FieldPlaceDetails.reportsTitle(place), routeReportBounds(listOf(place.point), reportBounds(installed)),
             includes = { point -> RouteParser.distance(place.point, point) <= 1_000 },
             back = back,
         )
@@ -1192,8 +1194,9 @@ class MainActivity : Activity() {
     private fun showGuidance(text: String?) {
         val following = fieldRoutes?.following == true
         val route = region.fieldRouteSession.route
+        val instruction = text.orEmpty()
         mapTitleBlock?.visibility = if (following) View.GONE else View.VISIBLE
-        guidancePanel?.visibility = if (following) View.VISIBLE else View.GONE
+        guidancePanel?.visibility = if (following || instruction.isNotEmpty()) View.VISIBLE else View.GONE
         guidanceDestination?.apply {
             this.text = region.fieldRouteSession.destination?.name.orEmpty()
             visibility = if (following) View.VISIBLE else View.GONE
@@ -1204,7 +1207,6 @@ class MainActivity : Activity() {
             else -> "Plan a hike"
         }
         guidance?.apply {
-            val instruction = text.orEmpty()
             if (this.text.toString() != instruction) this.text = instruction
             visibility = if (instruction.isEmpty()) View.GONE else View.VISIBLE
         }

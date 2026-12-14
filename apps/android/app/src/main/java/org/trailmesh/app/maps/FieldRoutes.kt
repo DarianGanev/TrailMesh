@@ -108,7 +108,7 @@ internal class FieldRoutes(
         when {
             following -> showActive()
             session.route != null -> showPreview()
-            else -> showPlanner(Draft(session.origin, session.destination ?: initialDestination, session.maximumGrade), editing = false)
+            else -> showPlanner(Draft(session.origin, initialDestination ?: session.destination, session.maximumGrade), editing = false)
         }
     }
 

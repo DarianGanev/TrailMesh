@@ -50,14 +50,7 @@ internal class FieldPlaceDetails(
         if (knownHut) sheet.setting("Phone", icon = R.drawable.ic_map_hut) {
             open("tel:+359882966301", Intent.ACTION_DIAL)
         }
-        sheet.setting(
-            when (place.kind) {
-                "hut" -> "Reports near the hut"
-                "shelter" -> "Reports near the shelter"
-                else -> "Reports near the summit"
-            },
-            icon = R.drawable.ic_atlas_reports,
-        ) {
+        sheet.setting(reportsTitle(place), icon = R.drawable.ic_atlas_reports) {
             sheet.dialog.dismiss()
             showReports(place) { show(place) }
         }
@@ -159,6 +152,12 @@ internal class FieldPlaceDetails(
         fun supports(place: MountainPlace) = when (place.kind) {
             "hut", "peak", "shelter" -> true
             else -> false
+        }
+
+        fun reportsTitle(place: MountainPlace) = when (place.kind) {
+            "hut" -> "Reports near the hut"
+            "shelter" -> "Reports near the shelter"
+            else -> "Reports near the summit"
         }
 
         private const val HUT_ARTICLE = "https://bg.wikipedia.org/wiki/Мальовица_(хижа)"
