@@ -20,6 +20,7 @@ import android.graphics.RectF
 import android.graphics.Typeface
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.InsetDrawable
 import android.graphics.drawable.RippleDrawable
 import android.net.Uri
 import android.os.Build
@@ -207,7 +208,7 @@ internal class AtlasUi(
             page.removeAllViews()
             controls.removeAllViews()
             footer.removeAllViews()
-            val back = button("Back") { stepIndex--; render() }.apply {
+            val back = backButton { stepIndex--; render() }.apply {
                 visibility = if (stepIndex == 0) View.INVISIBLE else View.VISIBLE
             }
             controls.addView(back)
@@ -311,6 +312,7 @@ internal class AtlasUi(
         private val footer = column().apply { visibility = View.GONE }
         private val tallDisplay = activity.resources.configuration.screenHeightDp >= 780
         private val close = headerButton("Close", R.drawable.ic_map_close, dialog::dismiss)
+        private val headingTitle = text(title, 22f, bold = true).apply { markHeading(this) }
 
         init {
             frame.addView(dragHandle())
@@ -319,13 +321,20 @@ internal class AtlasUi(
                 heading.addView(headerButton("Back", R.drawable.ic_atlas_back) {
                     dialog.dismiss()
                     back()
-                }, LinearLayout.LayoutParams(dp(48), dp(48)))
+                }.apply {
+                    background = RippleDrawable(
+                        ColorStateList.valueOf(0x23718383),
+                        InsetDrawable(surface(palette.tinted, 18).apply {
+                            setStroke(dp(1), line)
+                        }, dp(6)),
+                        null,
+                    )
+                }, LinearLayout.LayoutParams(dp(48), dp(48)).apply { marginEnd = dp(4) })
                 dialog.setOnCancelListener { back() }
             }
-            heading.addView(text(title, 22f, bold = true).apply { markHeading(this) },
-                LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+            heading.addView(headingTitle, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
             heading.addView(close, LinearLayout.LayoutParams(dp(48), dp(48)))
-            heading.setPadding(dp(20), 0, dp(12), 0)
+            heading.setPadding(dp(if (back == null) 20 else 8), 0, dp(12), 0)
             frame.addView(heading)
             frame.addView(scroll, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, 1f))
             frame.addView(footer)
@@ -339,6 +348,14 @@ internal class AtlasUi(
                 setColorFilter(ink)
                 setOnClickListener { click() }
             }
+
+        fun updateTitle(title: String) {
+            if (headingTitle.text.toString() != title) headingTitle.text = title
+        }
+
+        fun refreshSize() {
+            if (fraction == null) frame.post { sizeWindow() }
+        }
 
         fun setDismissEnabled(enabled: Boolean) {
             close.isEnabled = enabled
@@ -428,7 +445,7 @@ internal class AtlasUi(
                     body.visibility = if (expanded) View.VISIBLE else View.GONE
                     arrow.rotation = if (expanded) 90f else 0f
                     isSelected = expanded
-                    if (fraction == null) frame.post { sizeWindow() }
+                    refreshSize()
                 }
             }
             body.visibility = View.GONE
@@ -601,6 +618,14 @@ internal class AtlasUi(
                 arrayOf(intArrayOf(-android.R.attr.state_enabled), intArrayOf()), intArrayOf(muted, color),
             ))
         }
+
+    fun backButton(action: () -> Unit) = secondaryButton("Back", action = action).apply {
+        val chevron = activity.getDrawable(R.drawable.ic_atlas_back)?.mutate()
+        chevron?.setTintList(textColors)
+        chevron?.setBounds(0, 0, dp(18), dp(18))
+        setCompoundDrawablesRelative(chevron, null, null, null)
+        compoundDrawablePadding = dp(4)
+    }
 
     fun text(content: String, size: Float, color: Int = ink, bold: Boolean = false) =
         TextView(activity).apply {
