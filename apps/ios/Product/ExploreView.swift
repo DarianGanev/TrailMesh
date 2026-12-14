@@ -1319,7 +1319,7 @@ private struct InteractiveRilaMap: UIViewRepresentable {
                 let coordinate = CLLocation(latitude: feature.coordinate.latitude, longitude: feature.coordinate.longitude)
                 var nearest: Place?
                 var nearestDistance: CLLocationDistance = 100
-                for place in resources.places.search(name, limit: 12) {
+                for place in resources.places.matches(named: name) {
                     let latitude = Double(place.latE7) / 10_000_000
                     let longitude = Double(place.lonE7) / 10_000_000
                     let candidate = CLLocation(latitude: latitude, longitude: longitude)

@@ -174,6 +174,9 @@ final class MapsTests: XCTestCase {
         XCTAssertEqual(places.search("elan-hut").first?.id, "node/2")
         XCTAssertTrue(places.search(" --- ").isEmpty)
         XCTAssertTrue(places.search(" ").isEmpty)
+        XCTAssertTrue(places.matches(named: "Elan").isEmpty)
+        XCTAssertEqual(places.matches(named: " elan HUT ").map(\.id), ["node/2"])
+        XCTAssertEqual(places.matches(named: "ХИЖА").map(\.id), ["node/2"])
     }
     func testStyleRejectsExternalResources() throws {
         let files: Set<String> = ["map.pmtiles"]
