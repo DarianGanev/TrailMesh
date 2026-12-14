@@ -95,7 +95,9 @@ internal class FieldMapLayers(style: Style) {
                         val name = sequenceOf("name:bg", "name:latin", "name:en", "name")
                             .mapNotNull(feature::getStringProperty).firstOrNull { it.isNotBlank() }
                             ?: return@feature null
-                        MountainPlace("map:${point.latE7}:${point.lonE7}", name, emptyList(), kind, point)
+                        val placeKind = if (kind == "hut" && feature.getStringProperty("subclass") == "shelter")
+                            "shelter" else kind
+                        MountainPlace("map:${point.latE7}:${point.lonE7}", name, emptyList(), placeKind, point)
                     }
             }
         }

@@ -64,7 +64,6 @@ internal class FieldRoutes(
     private var guidanceJob: Job? = null
     private var routeJob: Job? = null
     private var planner: Dialog? = null
-    private var waitingForLocation = false
     private data class Draft(
         var start: MountainPlace?,
         var destination: MountainPlace?,
@@ -87,7 +86,6 @@ internal class FieldRoutes(
         if (session.route == null || following) return
         session.following = true
         centersOnLocation = true
-        waitingForLocation = false
         updateGuidance("Waiting for GPS. Follow the highlighted trail.")
         startLocation()
         showActive()
@@ -101,20 +99,23 @@ internal class FieldRoutes(
     }
 
     fun planFromLocation(place: MountainPlace) {
-        if (following || computing) return
+        if (following || showCalculationNotice()) return
         showPlanner(Draft(null, place, session.maximumGrade), editing = false)
     }
 
     fun open(initialDestination: MountainPlace? = null) {
-        if (computing) {
-            AlertDialog.Builder(activity).setMessage("Finding a hiking route…").setPositiveButton("Close", null).show()
-            return
-        }
+        if (showCalculationNotice()) return
         when {
             following -> showActive()
             session.route != null -> showPreview()
             else -> showPlanner(Draft(session.origin, session.destination ?: initialDestination, session.maximumGrade), editing = false)
         }
+    }
+
+    private fun showCalculationNotice(): Boolean {
+        if (!computing) return false
+        AlertDialog.Builder(activity).setMessage("Finding a hiking route…").setPositiveButton("Close", null).show()
+        return true
     }
 
     private fun showPlanner(draft: Draft, editing: Boolean, notice: String? = null) {
@@ -253,7 +254,7 @@ internal class FieldRoutes(
             sheet.dialog.dismiss()
             leaveReport()
         }
-        if (waitingForLocation) sheet.row("Location settings") {
+        sheet.row("Location settings") {
             sheet.dialog.dismiss()
             openLocationSettings()
         }
@@ -375,7 +376,6 @@ internal class FieldRoutes(
     fun locationUnavailable() {
         guidanceJob?.cancel()
         if (following) {
-            waitingForLocation = true
             updateGuidance("Location unavailable · Follow the highlighted trail")
         }
     }
@@ -388,7 +388,6 @@ internal class FieldRoutes(
     fun onLocation(fix: Location) {
         val current = session.route ?: return
         if (!following || guidanceJob?.isActive == true) return
-        waitingForLocation = false
         if (fix.accuracy > 60f) {
             updateGuidance("GPS is imprecise · Follow the highlighted trail")
             return
@@ -416,7 +415,6 @@ internal class FieldRoutes(
         guidanceJob?.cancel()
         session.following = false
         centersOnLocation = true
-        waitingForLocation = false
         stopLocation()
         updateGuidance(null)
     }

@@ -35,7 +35,11 @@ internal class FieldPlaceDetails(
             "node/274078291" -> 2729
             else -> elevations.optInt(place.id).takeIf { it > 0 }
         }
-        val type = if (hut) "Mountain hut" else "Summit"
+        val type = when (place.kind) {
+            "hut" -> "Mountain hut"
+            "shelter" -> "Shelter"
+            else -> "Summit"
+        }
         sheet.note(listOfNotNull(type, height?.let { "$it m" }).joinToString(" · "))
         if (canPlan()) {
             sheet.primary("Plan a route") {
@@ -47,7 +51,11 @@ internal class FieldPlaceDetails(
             open("tel:+359882966301", Intent.ACTION_DIAL)
         }
         sheet.setting(
-            if (hut) "Reports near the hut" else "Reports near the summit",
+            when (place.kind) {
+                "hut" -> "Reports near the hut"
+                "shelter" -> "Reports near the shelter"
+                else -> "Reports near the summit"
+            },
             icon = R.drawable.ic_atlas_reports,
         ) {
             sheet.dialog.dismiss()
@@ -147,10 +155,15 @@ internal class FieldPlaceDetails(
 
     private data class Photo(val drawable: Int, val description: String, val source: String, val license: String)
 
-    private companion object {
-        const val HUT_ARTICLE = "https://bg.wikipedia.org/wiki/Мальовица_(хижа)"
-        const val HUT_SOURCE = "https://www.btsbg.org/hizhi/hizha-malovica"
-        val HUT_PHOTOS = listOf(
+    companion object {
+        fun supports(place: MountainPlace) = when (place.kind) {
+            "hut", "peak", "shelter" -> true
+            else -> false
+        }
+
+        private const val HUT_ARTICLE = "https://bg.wikipedia.org/wiki/Мальовица_(хижа)"
+        private const val HUT_SOURCE = "https://www.btsbg.org/hizhi/hizha-malovica"
+        private val HUT_PHOTOS = listOf(
             Photo(R.drawable.hut_malyovitsa_winter, "Malyovitsa hut in winter",
                 "https://commons.wikimedia.org/wiki/File:H_Maliovica_IMG_3256.jpg", "4.0"),
             Photo(R.drawable.hut_malyovitsa_autumn, "Malyovitsa hut in autumn",

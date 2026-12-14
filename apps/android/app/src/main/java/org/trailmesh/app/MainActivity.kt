@@ -38,6 +38,7 @@ import android.widget.TextView
 import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
@@ -117,7 +118,8 @@ class MainActivity : Activity() {
     private var started = false
     private var resumed = false
     private var fieldLayers: FieldMapLayers? = null
-    private var fieldPlaceIndex: PlaceIndex? = null
+    private var fieldPlaceIndex: Deferred<PlaceIndex?>? = null
+    private var placeTap: Job? = null
     private var fieldRoutes: FieldRoutes? = null
     private val fieldReports by lazy {
         FieldReports(this, atlas, scope, { picked, cancelled ->
@@ -361,6 +363,8 @@ class MainActivity : Activity() {
 
     private fun destroyMap() {
         fieldPlaces.close()
+        placeTap?.cancel()
+        fieldPlaceIndex?.cancel()
         fieldPlaceIndex = null
         fieldRoutes?.close()
         fieldRoutes = null
@@ -730,7 +734,7 @@ class MainActivity : Activity() {
                     place.point.latLng(), maxOf(map.cameraPosition.zoom, 13.5),
                 ))
                 renderMapHeading()
-                if (place.kind == "hut" || place.kind == "peak") fieldPlaces.show(place)
+                if (FieldPlaceDetails.supports(place)) fieldPlaces.show(place)
             }
         }
         val locate = mapIcon(R.drawable.ic_atlas_locate, "My location", group = true) { locateOnMap() }
@@ -993,14 +997,9 @@ class MainActivity : Activity() {
     private fun prepareFieldMap(state: ExploreRegionState.Ready, map: MapLibreMap, style: Style) {
         val layers = FieldMapLayers(style)
         fieldLayers = layers
-        scope.launch {
-            val index = withContext(Dispatchers.IO) {
-                try { state.region.places() }
-                catch (_: java.io.IOException) { null }
-                catch (_: MapFailure) { null }
-            }
-            if (fieldLayers === layers) fieldPlaceIndex = index
-        }
+        fieldPlaceIndex?.cancel()
+        val places = loadPlaceIndex(state)
+        fieldPlaceIndex = places
         val manifest = state.region.manifest
         fieldRoutes = FieldRoutes(this, scope, RegionRouter(
             RegionStore(File(filesDir, "offline-regions")), manifest.id, manifest.revision,
@@ -1011,6 +1010,7 @@ class MainActivity : Activity() {
             ::startFieldLocation, ::releaseUnusedLocation, ::openLocationSettings, ::showRouteReports, fieldReports::newReport,
         )
         map.addOnMapClickListener { coordinate ->
+            placeTap?.cancel()
             val select = chooseReportPoint
             if (select != null) {
                 val point = coordinate.mapPoint()
@@ -1027,10 +1027,15 @@ class MainActivity : Activity() {
                 0 -> {
                     val rendered = FieldMapLayers.tappedPlace(map, coordinate, dp(20).toFloat(), manifest.bounds)
                         ?: return@addOnMapClickListener false
-                    val place = fieldPlaceIndex?.resolveRendered(rendered) ?: rendered
-                    selectedPlace = place
-                    renderMapHeading()
-                    if (place.kind == "hut" || place.kind == "peak") fieldPlaces.show(place)
+                    placeTap = scope.launch {
+                        val place = withContext(Dispatchers.Default) {
+                            places.await()?.resolveRendered(rendered) ?: rendered
+                        }
+                        if (fieldLayers !== layers || chooseReportPoint != null || !hasWindowFocus()) return@launch
+                        selectedPlace = place
+                        renderMapHeading()
+                        if (FieldPlaceDetails.supports(place)) fieldPlaces.show(place)
+                    }
                     true
                 }
                 1 -> {
@@ -1136,6 +1141,7 @@ class MainActivity : Activity() {
     }
 
     private fun startMapPointSelection(select: (ReportPoint) -> Unit, cancelled: (() -> Unit)? = null) {
+        placeTap?.cancel()
         // A delayed Locate fix must not move the map under the user's next tap.
         locationTimeout?.cancel()
         locationOneShot = null
@@ -1349,12 +1355,23 @@ class MainActivity : Activity() {
             setOnClickListener(action)
         }
 
+    private fun loadPlaceIndex(state: ExploreRegionState.Ready): Deferred<PlaceIndex?> = scope.async(Dispatchers.IO) {
+        try {
+            state.region.places()
+        } catch (_: java.io.IOException) {
+            null
+        } catch (_: MapFailure) {
+            null
+        }
+    }
+
     private fun showPlaceSearch(
         state: ExploreRegionState.Ready,
         title: String = "Find a place",
         back: (() -> Unit)? = null,
         select: (MountainPlace) -> Unit,
     ) {
+        placeTap?.cancel()
         val sheet = atlas.sheet(title, 0.39f, back)
         val field = EditText(this).apply {
             hint = "Search huts and summits"
@@ -1384,16 +1401,8 @@ class MainActivity : Activity() {
         val results = column()
         sheet.content(results)
         var request: Job? = null
-        val available = fieldPlaceIndex
-        val index = scope.async(Dispatchers.IO) {
-            try {
-                available ?: state.region.places()
-            } catch (_: java.io.IOException) {
-                null
-            } catch (_: MapFailure) {
-                null
-            }
-        }
+        val sharedIndex = fieldPlaceIndex
+        val index = sharedIndex ?: loadPlaceIndex(state)
         fun search() {
             request?.cancel()
             val term = field.text.toString().trim()
@@ -1447,7 +1456,7 @@ class MainActivity : Activity() {
         search()
         sheet.show {
             request?.cancel()
-            index.cancel()
+            if (sharedIndex == null) index.cancel()
         }
         sheet.dialog.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
     }
