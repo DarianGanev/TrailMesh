@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+set -u
+
+log=$(mktemp) || exit 1
+trap 'rm -f -- "$log"' EXIT
+
+./gradlew "$@" 2>&1 | tee "$log"
+status=${PIPESTATUS[0]}
+if (( status == 0 )); then
+  exit 0
+fi
+
+if ! grep -Fq 'Plugin Repositories (could not resolve plugin artifact' "$log"; then
+  exit "$status"
+fi
+
+echo 'Gradle could not download a build plugin. Retrying once.' >&2
+sleep 5
+./gradlew "$@"
