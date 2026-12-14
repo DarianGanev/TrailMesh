@@ -367,15 +367,18 @@ final class ReportSessionTests: XCTestCase {
         let peerRepository = try ReportRepository(path: ":memory:")
         let peer = ExchangeSession(store: peerRepository, nonce: Data(repeating: 4, count: 16), generation: 7, wallClock: { now })
         for action in await peer.start(elapsed: 0) { coordinator.radioReceived(action.bytes, endpoint: "peer", epoch: epoch) }
-        await fulfillment(of: [summarySent], timeout: 15)
+        let summarySentResult = await XCTWaiter.fulfillment(of: [summarySent], timeout: 15)
+        XCTAssertEqual(summarySentResult, .completed, "The radio should send SUMMARY before the clock advances")
         // Retain all SDK tickets uncompleted, then force the engine total deadline.
         clock.value = 30_000
         coordinator.tick()
-        await fulfillment(of: [closeSent], timeout: 15)
+        let closeSentResult = await XCTWaiter.fulfillment(of: [closeSent], timeout: 15)
+        XCTAssertEqual(closeSentResult, .completed, "The radio should send CLOSE at the deadline")
         XCTAssertEqual(coordinator.activeLinkCount, 1)
         XCTAssertFalse(radio.disconnected.contains("peer"))
         for (_, endpoint, ticket) in radio.sent { coordinator.radioSent(ticket: ticket, succeeded: true, endpoint: endpoint, epoch: epoch) }
-        await fulfillment(of: [disconnected], timeout: 15)
+        let disconnectedResult = await XCTWaiter.fulfillment(of: [disconnected], timeout: 15)
+        XCTAssertEqual(disconnectedResult, .completed, "The radio should disconnect after SDK completions")
         XCTAssertEqual(coordinator.activeLinkCount, 0)
         XCTAssertTrue(radio.disconnected.contains("peer"))
     }
