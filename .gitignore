@@ -8,6 +8,9 @@ __pycache__/
 *.py[cod]
 *.swp
 
+# Local and restored Python scripts
+*.py
+
 # Secrets and signing material
 .env
 .env.*

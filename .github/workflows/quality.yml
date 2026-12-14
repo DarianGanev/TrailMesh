@@ -78,7 +78,9 @@ jobs:
         with:
           python-version: '3.11'
       - name: Install protocol and map tooling
-        run: python -m pip install --disable-pip-version-check --requirement tools/protocol/requirements.txt --requirement tools/maps/requirements.txt
+        run: |
+          bash tools/restore-python-tools.sh
+          python -m pip install --disable-pip-version-check --requirement tools/protocol/requirements.txt --requirement tools/maps/requirements.txt
       - name: Validate fixture JSON
         run: python -m json.tool protocol/fixture-v1.json >/dev/null
       - name: Validate frozen fixture contract
@@ -133,7 +135,7 @@ jobs:
           java-version: '17'
       - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
       - name: Run Android unit tests and build the probe
-        run: ./gradlew --no-daemon testDebugUnitTest assembleDebug
+        run: bash ../../../tools/ci/run_gradle.sh --no-daemon testDebugUnitTest assembleDebug
       - name: Upload Android test APK
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -169,12 +171,13 @@ jobs:
             test -s "app/schemas/org.trailmesh.app.persistence.ReportDatabase/$version.json"
           done
       - name: Test repository and build product and instrumentation APKs
-        run: ./gradlew --no-daemon testDebugUnitTest assembleDebug assembleDebugAndroidTest
+        run: bash ../../tools/ci/run_gradle.sh --no-daemon testDebugUnitTest assembleDebug assembleDebugAndroidTest
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.11'
       - name: Require passing tests and unchanged Room schema exports
         run: |
+          bash ../../tools/restore-python-tools.sh
           python ../../tools/ci/check_junit.py app/build/test-results/testDebugUnitTest
           git diff --exit-code -- app/schemas
           test -z "$(git status --porcelain -- app/schemas)"
@@ -229,9 +232,11 @@ jobs:
         with:
           name: TrailMesh-Rila-region
           path: ${{ runner.temp }}/Rila
+      - name: Restore pinned Python tools
+        run: bash tools/restore-python-tools.sh
       - name: Build the APKs before booting the emulator
         working-directory: apps/android
-        run: ./gradlew --no-daemon assembleDebug assembleDebugAndroidTest
+        run: bash ../../tools/ci/run_gradle.sh --no-daemon assembleDebug assembleDebugAndroidTest
       - name: Enable KVM access
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -422,6 +427,7 @@ jobs:
       - name: Verify the authored report using the Python reference
         shell: bash
         run: |
+          bash ../../tools/restore-python-tools.sh
           python3 -m venv "$RUNNER_TEMP/trailmesh-python"
           "$RUNNER_TEMP/trailmesh-python/bin/python" -m pip install --disable-pip-version-check -r ../../tools/protocol/requirements.txt
           PYTHONPATH=../.. "$RUNNER_TEMP/trailmesh-python/bin/python" - <<'PY'
