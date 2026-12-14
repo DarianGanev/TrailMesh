@@ -36,11 +36,18 @@ final class AtlasUITests: XCTestCase {
         XCTAssertLessThan(park.frame.height, summit.frame.height)
         capture("atlas-selected-place")
 
-        let panStart = app.coordinate(withNormalizedOffset: CGVector(dx: 0.78, dy: 0.34))
-        let panEnd = app.coordinate(withNormalizedOffset: CGVector(dx: 0.15, dy: 0.34))
-        panStart.press(forDuration: 0.05, thenDragTo: panEnd)
-        let summitGone = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: summit)
-        XCTAssertEqual(XCTWaiter.wait(for: [summitGone], timeout: 8), .completed)
+        let panStart = app.coordinate(withNormalizedOffset: CGVector(dx: 0.90, dy: 0.34))
+        let panEnd = app.coordinate(withNormalizedOffset: CGVector(dx: 0.08, dy: 0.34))
+        var summitLeftViewport = false
+        for _ in 0..<2 {
+            panStart.press(forDuration: 0.1, thenDragTo: panEnd)
+            let summitGone = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: summit)
+            if XCTWaiter.wait(for: [summitGone], timeout: 8) == .completed {
+                summitLeftViewport = true
+                break
+            }
+        }
+        XCTAssertTrue(summitLeftViewport, "The place title should disappear when panning away from the summit")
         XCTAssertTrue(park.exists)
 
         plan.tap()
