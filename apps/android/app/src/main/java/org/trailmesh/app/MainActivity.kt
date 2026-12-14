@@ -144,6 +144,7 @@ class MainActivity : Activity() {
     private var pickerBack: Button? = null
     private var pickerTarget: View? = null
     private var mapActionDock: View? = null
+    private var guidanceDestination: TextView? = null
     private var guidance: TextView? = null
     private var locationNotice: LinearLayout? = null
     private var mapHeading: TextView? = null
@@ -366,6 +367,7 @@ class MainActivity : Activity() {
         pickerBack = null
         pickerTarget = null
         mapActionDock = null
+        guidanceDestination = null
         guidance = null
         mapHeading = null
         mapRegionHeading = null
@@ -669,13 +671,15 @@ class MainActivity : Activity() {
     private fun addMapControls(
         overlay: FrameLayout, top: LinearLayout, state: ExploreRegionState.Ready,
     ): List<View> {
-        val trailState = column()
-        guidance = label("", 15f, bold = true).apply {
-            setPadding(dp(14), dp(10), dp(14), dp(10))
-            background = mapSurface(12)
-            visibility = View.GONE
-            accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
-        }.also { trailState.addView(it) }
+        val trailState = column().apply {
+            addView(label("", 19f, MUTED, bold = true).apply {
+                visibility = View.GONE
+            }.also { guidanceDestination = it })
+            addView(label("", 28f, bold = true).apply {
+                visibility = View.GONE
+                accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
+            }.also { guidance = it }, itemParams(top = 4))
+        }
         pickLocation = mapPanel().apply {
             addView(label("", 19f, bold = true).also { pickerHeading = it })
             addView(label("", 15f, MUTED).also { pickerHint = it }, itemParams(top = 4))
@@ -687,7 +691,7 @@ class MainActivity : Activity() {
                     select?.invoke(ReportPoint(point, 0))
                 }
             }
-            val back = atlas.secondaryButton("Back") { cancelMapPointSelection() }.also { pickerBack = it }
+            val back = atlas.backButton(::cancelMapPointSelection).also { pickerBack = it }
             addView(atlas.mapActions(confirm, back, spread = false), itemParams(top = 10))
         }
         pickerTarget = android.widget.ImageView(this).apply {
@@ -888,7 +892,7 @@ class MainActivity : Activity() {
         sheet.choice(name, subtitle, R.drawable.ic_atlas_maps, emphasizeLabel = true) {
             sheet.dialog.dismiss()
             when (state) {
-                is ExploreRegionState.Ready -> showInstalledMap(state, fraction, reopen)
+                is ExploreRegionState.Ready -> showInstalledMap(state, reopen)
                 is ExploreRegionState.Installing, ExploreRegionState.Cancelling -> Unit
                 ExploreRegionState.Checking -> Unit
                 else -> showMapDownload(fraction, reopen)
@@ -908,10 +912,10 @@ class MainActivity : Activity() {
         sheet.show()
     }
 
-    private fun showInstalledMap(state: ExploreRegionState.Ready, fraction: Float, back: () -> Unit) {
+    private fun showInstalledMap(state: ExploreRegionState.Ready, back: () -> Unit) {
         val bytes = state.region.manifest.files.sumOf { it.bytes }
         val size = (bytes + 999_999L) / 1_000_000L
-        val sheet = atlas.sheet(state.region.manifest.displayRegionName(), fraction, back)
+        val sheet = atlas.sheet(state.region.manifest.displayRegionName(), back = back)
         sheet.note("Available offline")
         sheet.note("Includes trails, huts, and summits in the downloaded region.")
         sheet.setting("Map storage", "$size MB", R.drawable.ic_atlas_maps)
@@ -932,7 +936,7 @@ class MainActivity : Activity() {
             AlertDialog.Builder(this)
                 .setTitle("Remove the downloaded map?")
                 .setMessage("You’ll need to download it again to use trails, search and routes in this region.")
-                .setNegativeButton("Cancel") { _, _ -> showInstalledMap(state, fraction, back) }
+                .setNegativeButton("Cancel") { _, _ -> showInstalledMap(state, back) }
                 .setPositiveButton("Remove") { _, _ ->
                     val routeClosed = fieldRoutes?.close()
                     fieldRoutes = null
@@ -1028,7 +1032,11 @@ class MainActivity : Activity() {
     private fun openMapReport(report: StoredReport) {
         val layers = fieldLayers ?: return
         layers.selectReport(MapPoint(report.latE7, report.lonE7))
-        fieldReports.details(report, onClosed = { if (fieldLayers === layers) layers.selectReport(null) })
+        fieldReports.details(
+            report,
+            fromMap = true,
+            onClosed = { if (fieldLayers === layers) layers.selectReport(null) },
+        )
     }
 
     private fun refreshFieldReports() {
@@ -1124,6 +1132,10 @@ class MainActivity : Activity() {
         val following = fieldRoutes?.following == true
         val route = region.fieldRouteSession.route
         mapTitleBlock?.visibility = if (following) View.GONE else View.VISIBLE
+        guidanceDestination?.apply {
+            this.text = region.fieldRouteSession.destination?.name.orEmpty()
+            visibility = if (following) View.VISIBLE else View.GONE
+        }
         hikeButton?.visibility = if (route == null) View.VISIBLE else View.GONE
         hikePanel?.apply {
             visibility = if (route == null) View.GONE else View.VISIBLE
@@ -1146,7 +1158,7 @@ class MainActivity : Activity() {
                         controls.toggleCentering()
                         removeAllViews()
                         showGuidance(guidance?.text?.toString())
-                    }
+                    }.apply { withControlIcon(R.drawable.ic_atlas_locate, INK) }
                 } else {
                     atlas.button("Start hike", primary = true) {
                         removeAllViews()
@@ -1160,8 +1172,10 @@ class MainActivity : Activity() {
             if (route == null) removeAllViews()
         }
         guidance?.apply {
-            this.text = text.orEmpty()
-            visibility = if (text == null) View.GONE else View.VISIBLE
+            val instruction = text.orEmpty()
+            if (this.text.toString() != instruction) this.text = instruction
+            textSize = if (following) 28f else 15f
+            visibility = if (instruction.isEmpty()) View.GONE else View.VISIBLE
         }
     }
 
