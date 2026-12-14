@@ -319,6 +319,8 @@ struct ExploreRouteDetails: View {
         AtlasSheet(title: title) {
             Text("From " + origin).foregroundStyle(AtlasStyle.muted)
             LabeledContent("Distance", value: "\(route.distanceKm.formatted(.number.precision(.fractionLength(1)))) km")
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier("atlas.route.details.distance")
             LabeledContent("Estimated time", value: Duration.seconds(route.timeSeconds)
                 .formatted(.units(allowed: [.hours, .minutes], width: .abbreviated)))
             AtlasDivider()

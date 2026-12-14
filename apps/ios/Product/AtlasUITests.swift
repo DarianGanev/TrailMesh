@@ -87,7 +87,8 @@ final class AtlasUITests: XCTestCase {
         }
         capture("atlas-route-preview")
         app.buttons["Details"].tap()
-        XCTAssertTrue(app.staticTexts["Distance"].waitForExistence(timeout: 8))
+        let detailDistance = app.descendants(matching: .any)["atlas.route.details.distance"]
+        XCTAssertTrue(detailDistance.waitForExistence(timeout: 8))
         capture("atlas-route-details")
         try closeSheet(app)
         app.buttons["Edit route"].tap()
