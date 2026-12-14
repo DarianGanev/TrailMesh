@@ -115,6 +115,7 @@ final class ExploreModel {
     }
 
     private let store: RegionStore
+    private let revision: String
     private let manifestHash: String
     private(set) var state: State = .checking
     private(set) var storageNotice: String?
@@ -137,16 +138,26 @@ final class ExploreModel {
         #if targetEnvironment(simulator) && TRAILMESH_DEVELOPMENT
         let environment = ProcessInfo.processInfo.environment
         if let root = environment["TRAILMESH_ATLAS_TEST_STORE"], root.hasPrefix("/"),
+           let revision = environment["TRAILMESH_ATLAS_TEST_REVISION"],
+           revision.utf8.count <= 64,
+           revision.range(of: "^[a-z0-9]+(?:-[a-z0-9]+)*$", options: .regularExpression) != nil,
            let hash = environment["TRAILMESH_ATLAS_TEST_HASH"],
            hash.range(of: "^[a-f0-9]{64}$", options: .regularExpression) != nil {
-            return ExploreModel(store: RegionStore(root: URL(fileURLWithPath: root)), manifestHash: hash)
+            return ExploreModel(
+                store: RegionStore(root: URL(fileURLWithPath: root)), revision: revision, manifestHash: hash
+            )
         }
         #endif
         return ExploreModel()
     }
 
-    init(store: RegionStore = RilaRegion.makeStore(), manifestHash: String = RilaRegion.manifestHash) {
+    init(
+        store: RegionStore = RilaRegion.makeStore(),
+        revision: String = RilaRegion.revision,
+        manifestHash: String = RilaRegion.manifestHash
+    ) {
         self.store = store
+        self.revision = revision
         self.manifestHash = manifestHash
     }
 
@@ -157,7 +168,7 @@ final class ExploreModel {
         state = .checking
         do {
             let region = try await store.openInstalled(
-                id: RilaRegion.id, revision: RilaRegion.revision, expectedSHA256: manifestHash
+                id: RilaRegion.id, revision: revision, expectedSHA256: manifestHash
             )
             await prepareMap(region)
         } catch MapFailure.unavailable {
@@ -185,7 +196,7 @@ final class ExploreModel {
                 _ = try RegionManifest.parse(manifest, expectedSHA256: manifestHash)
                 try token.check()
                 if replacing {
-                    do { try await store.remove(id: RilaRegion.id, revision: RilaRegion.revision) }
+                    do { try await store.remove(id: RilaRegion.id, revision: revision) }
                     catch MapFailure.unavailable {}
                     needsReplacement = false
                 }
@@ -224,7 +235,7 @@ final class ExploreModel {
             // A busy store never deletes files that a renderer or another consumer still holds.
             for attempt in 0..<12 {
                 do {
-                    try await store.remove(id: RilaRegion.id, revision: RilaRegion.revision)
+                    try await store.remove(id: RilaRegion.id, revision: revision)
                     state = .needsDownload
                     break
                 } catch MapFailure.unavailable {
