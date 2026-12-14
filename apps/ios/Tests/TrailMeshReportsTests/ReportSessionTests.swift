@@ -344,31 +344,40 @@ final class ReportSessionTests: XCTestCase {
     func testTerminalCloseWaitsForSDKCompletionBeforeDisconnect() async throws {
         let (_, now, _) = try exchangeFixture()
         let clock = SessionTestClock(), repository = try ReportRepository(path: ":memory:"), radio = FakeReportRadio()
+        let summarySent = expectation(description: "Radio sent SUMMARY")
+        let closeSent = expectation(description: "Radio sent CLOSE")
+        let disconnected = expectation(description: "Radio disconnected after SDK completions")
+        radio.onSend = { bytes in
+            guard let frame = try? ExchangeWire.decode(bytes) else { return }
+            switch frame.body {
+            case .summary: summarySent.fulfill()
+            case .close: closeSent.fulfill()
+            default: break
+            }
+        }
+        radio.onDisconnect = { endpoint in
+            if endpoint == "peer" { disconnected.fulfill() }
+        }
         let coordinator = ReportSessionCoordinator(repository: repository, radio: radio, wallClock: { now }, monotonic: { clock.value }, temporaryID: { "11111111111111111111111111111111" })
         coordinator.start(context: area, publicSharingConsent: true)
+        defer { coordinator.stop() }
         let epoch = coordinator.radioEpoch
         coordinator.radioFound(endpoint: "peer", advertisement: advertisement(0), epoch: epoch)
         coordinator.radioConnected(endpoint: "peer", epoch: epoch)
         let peerRepository = try ReportRepository(path: ":memory:")
         let peer = ExchangeSession(store: peerRepository, nonce: Data(repeating: 4, count: 16), generation: 7, wallClock: { now })
         for action in await peer.start(elapsed: 0) { coordinator.radioReceived(action.bytes, endpoint: "peer", epoch: epoch) }
-        for _ in 0..<1000 {
-            if radio.sent.contains(where: { guard let frame = try? ExchangeWire.decode($0.0) else { return false }; if case .summary = frame.body { return true }; return false }) { break }
-            try await Task.sleep(for: .milliseconds(1))
-        }
+        await fulfillment(of: [summarySent], timeout: 15)
         // Retain all SDK tickets uncompleted, then force the engine total deadline.
-        clock.value = 30000; coordinator.tick()
-        for _ in 0..<1000 {
-            if radio.sent.contains(where: { guard let frame = try? ExchangeWire.decode($0.0) else { return false }; if case .close = frame.body { return true }; return false }) { break }
-            try await Task.sleep(for: .milliseconds(1))
-        }
+        clock.value = 30_000
+        coordinator.tick()
+        await fulfillment(of: [closeSent], timeout: 15)
         XCTAssertEqual(coordinator.activeLinkCount, 1)
         XCTAssertFalse(radio.disconnected.contains("peer"))
         for (_, endpoint, ticket) in radio.sent { coordinator.radioSent(ticket: ticket, succeeded: true, endpoint: endpoint, epoch: epoch) }
-        for _ in 0..<1000 { if coordinator.activeLinkCount == 0 { break }; try await Task.sleep(for: .milliseconds(1)) }
+        await fulfillment(of: [disconnected], timeout: 15)
         XCTAssertEqual(coordinator.activeLinkCount, 0)
         XCTAssertTrue(radio.disconnected.contains("peer"))
-        coordinator.stop()
     }
     private func advertisement(_ index: Int) -> Data { Data(("TMR1|" + "222222222222222222222222" + String(format: "%08x", index + 100)).utf8) }
 }
@@ -377,11 +386,19 @@ final class FakeReportRadio: ReportSessionRadio {
     weak var delegate: (any ReportSessionRadioDelegate)?
     var starts: [(Data, UInt64)] = [], connects: [String] = [], disconnected: [String] = []
     var sent: [(Data, String, UInt64)] = []
+    var onSend: ((Data) -> Void)?
+    var onDisconnect: ((String) -> Void)?
     func start(advertisement: Data, epoch: UInt64) { starts.append((advertisement, epoch)) }
     func stop() { }
     func connect(endpoint: String, advertisement: Data, epoch: UInt64) { connects.append(endpoint) }
-    func disconnect(endpoint: String) { disconnected.append(endpoint) }
-    func send(_ bytes: Data, endpoint: String, ticket: UInt64) throws { sent.append((bytes, endpoint, ticket)) }
+    func disconnect(endpoint: String) {
+        disconnected.append(endpoint)
+        onDisconnect?(endpoint)
+    }
+    func send(_ bytes: Data, endpoint: String, ticket: UInt64) throws {
+        sent.append((bytes, endpoint, ticket))
+        onSend?(bytes)
+    }
 }
 final class SessionTestClock: @unchecked Sendable {
     private let lock = NSLock()
