@@ -273,6 +273,70 @@ internal class FieldReports(
         selectHistory(initialExpired, initialPage)
     }
 
+    fun showScoped(
+        title: String,
+        bounds: ReportBounds,
+        includes: (MapPoint) -> Boolean,
+        back: () -> Unit,
+        cursor: ReportPageCursor? = null,
+    ) {
+        val sheet = atlas.sheet(title, 0.53f, back, translucent = false)
+        val rows = column()
+        var loading: Job? = null
+        sheet.content(rows)
+
+        fun load() {
+            loading?.cancel()
+            rows.removeAllViews()
+            rows.addView(text("Loading reports…"))
+            loading = scope.launch {
+                try {
+                    val result = page(bounds, cursor = cursor)
+                    val candidates = withContext(Dispatchers.Default) {
+                        fieldRows(result.reports).filter { includes(MapPoint(it.latE7, it.lonE7)) }
+                    }
+                    if (!sheet.dialog.isShowing) return@launch
+                    do {
+                        val now = System.currentTimeMillis()
+                        val reports = candidates.filter { it.isCurrentAt(now) }
+                        rows.removeAllViews()
+                        if (reports.isEmpty()) {
+                            rows.addView(text(if (result.hasMore) "No matching reports on this page."
+                                else "No recent reports here."))
+                        }
+                        for (report in reports) {
+                            rows.addView(atlas.detailRow(
+                                categoryName(report.category), subtitle = display(report.status),
+                                icon = R.drawable.ic_atlas_reports, detail = age(report.observedAt),
+                            ) {
+                                sheet.dialog.dismiss()
+                                details(report, back = { showScoped(title, bounds, includes, back, cursor) })
+                            })
+                        }
+                        result.nextCursor?.takeIf { result.hasMore }?.let { next ->
+                            rows.addView(atlas.secondaryButton("More reports") {
+                                sheet.dialog.dismiss()
+                                showScoped(title, bounds, includes, back, next)
+                            })
+                        }
+                        val expiry = reports.minOfOrNull { it.effectiveExpiresAt } ?: break
+                        delay((expiry - now).coerceAtLeast(1L))
+                    } while (sheet.dialog.isShowing)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (error: Exception) {
+                    if (!sheet.dialog.isShowing) return@launch
+                    rows.removeAllViews()
+                    rows.addView(text(readError(error)))
+                    rows.addView(atlas.secondaryButton("Try again", action = ::load))
+                }
+            }
+        }
+
+        sheet.show(registerRefresh(sheet.dialog, ::load, { loading?.cancel() }))
+        load()
+    }
+
     fun details(
         report: StoredReport,
         showOnMap: Boolean = true,

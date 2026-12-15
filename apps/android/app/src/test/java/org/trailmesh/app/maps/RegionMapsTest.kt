@@ -148,6 +148,19 @@ class RegionMapsTest {
     }
 
     @Test
+    fun `route only presents a complete elevation profile`() {
+        val raw = """{"trip":{"status":0,"units":"kilometers","summary":{"length":0.1,"time":10},"legs":[{"shape":"??AA","elevation":[1200,1230,1225]}]}}"""
+        val start = MapPoint(0, 0)
+        val end = MapPoint(10, 10)
+        assertEquals(listOf(1200.0, 1230.0, 1225.0), RouteParser.parse(raw, start, end).elevation)
+        for (samples in listOf("[-500,-499.9]", "[1200,null,1225]", "[]")) {
+            val route = RouteParser.parse(raw.replace("[1200,1230,1225]", samples), start, end)
+            assertTrue(route.elevation.isEmpty())
+            assertEquals(listOf(start, end), route.points)
+        }
+    }
+
+    @Test
     fun `route directions keep verified shape positions`() {
         val raw = """{"trip":{"status":0,"units":"kilometers","summary":{"length":0.1,"time":10},"legs":[{"shape":"??AA","maneuvers":[{"begin_shape_index":0,"end_shape_index":1,"instruction":"Continue on the trail"},{"begin_shape_index":1,"end_shape_index":1,"instruction":"Arrive"}]}]}}"""
         val route = RouteParser.parse(raw, MapPoint(0, 0), MapPoint(10, 10))

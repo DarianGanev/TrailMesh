@@ -38,6 +38,7 @@ import android.widget.TextView
 import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
@@ -66,6 +67,10 @@ import org.trailmesh.app.maps.RilaRegion
 import org.trailmesh.app.maps.FIELD_LOCATION_REQUEST
 import org.trailmesh.app.maps.FieldLocation
 import org.trailmesh.app.maps.FieldMapLayers
+import org.trailmesh.app.maps.FieldPlaceDetails
+import org.trailmesh.app.maps.RouteParser
+import org.trailmesh.app.maps.PlaceIndex
+import org.trailmesh.app.maps.matchPosition
 import org.trailmesh.app.maps.FieldReports
 import org.trailmesh.app.maps.FieldRoutes
 import org.trailmesh.app.maps.HikingRoute
@@ -113,6 +118,8 @@ class MainActivity : Activity() {
     private var started = false
     private var resumed = false
     private var fieldLayers: FieldMapLayers? = null
+    private var fieldPlaceIndex: Deferred<PlaceIndex?>? = null
+    private var placeTap: Job? = null
     private var fieldRoutes: FieldRoutes? = null
     private val fieldReports by lazy {
         FieldReports(this, atlas, scope, { picked, cancelled ->
@@ -122,7 +129,15 @@ class MainActivity : Activity() {
                 val installed = region.state.value as? ExploreRegionState.Ready
                 result(point?.takeIf { installed?.region?.manifest?.bounds?.contains(it.point) == true })
             }
-        }, ::centerOn, ::refreshFieldReports)
+        }, { point ->
+            fieldRoutes?.pauseCentering()
+            centerOn(point)
+        }, ::refreshFieldReports)
+    }
+    private val fieldPlaces by lazy {
+        FieldPlaceDetails(this, atlas, ::showPlaceReports, { place ->
+            fieldRoutes?.planFromLocation(place)
+        }, { fieldRoutes?.following == false })
     }
     private val location by lazy { FieldLocation(this, ::showLocation) }
     private var locationRequested = false
@@ -144,6 +159,7 @@ class MainActivity : Activity() {
     private var pickerBack: Button? = null
     private var pickerTarget: View? = null
     private var mapActionDock: View? = null
+    private var guidancePanel: View? = null
     private var guidanceDestination: TextView? = null
     private var guidance: TextView? = null
     private var locationNotice: LinearLayout? = null
@@ -151,7 +167,6 @@ class MainActivity : Activity() {
     private var mapRegionHeading: TextView? = null
     private var mapTitleBlock: View? = null
     private var hikeButton: Button? = null
-    private var hikePanel: LinearLayout? = null
     private var selectedPlace: MountainPlace? = null
     private val reportClockChanged = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
@@ -347,6 +362,10 @@ class MainActivity : Activity() {
     }
 
     private fun destroyMap() {
+        fieldPlaces.close()
+        placeTap?.cancel()
+        fieldPlaceIndex?.cancel()
+        fieldPlaceIndex = null
         fieldRoutes?.close()
         fieldRoutes = null
         fieldLayers = null
@@ -367,6 +386,7 @@ class MainActivity : Activity() {
         pickerBack = null
         pickerTarget = null
         mapActionDock = null
+        guidancePanel = null
         guidanceDestination = null
         guidance = null
         mapHeading = null
@@ -374,7 +394,6 @@ class MainActivity : Activity() {
         mapTitleBlock = null
         locationNotice = null
         hikeButton = null
-        hikePanel = null
         selectedPlace = null
         pickLocation = null
         mapControls = null
@@ -671,11 +690,13 @@ class MainActivity : Activity() {
     private fun addMapControls(
         overlay: FrameLayout, top: LinearLayout, state: ExploreRegionState.Ready,
     ): List<View> {
-        val trailState = column().apply {
+        val trailState = mapPanel().apply {
+            guidancePanel = this
+            visibility = View.GONE
             addView(label("", 19f, MUTED, bold = true).apply {
                 visibility = View.GONE
             }.also { guidanceDestination = it })
-            addView(label("", 28f, bold = true).apply {
+            addView(label("", 23f, bold = true).apply {
                 visibility = View.GONE
                 accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
             }.also { guidance = it }, itemParams(top = 4))
@@ -714,6 +735,7 @@ class MainActivity : Activity() {
                     place.point.latLng(), maxOf(map.cameraPosition.zoom, 13.5),
                 ))
                 renderMapHeading()
+                if (FieldPlaceDetails.supports(place)) fieldPlaces.show(place)
             }
         }
         val locate = mapIcon(R.drawable.ic_atlas_locate, "My location", group = true) { locateOnMap() }
@@ -746,8 +768,6 @@ class MainActivity : Activity() {
                 bottomMargin = dp(24)
             })
             addView(mapPanel().also { locationNotice = it },
-                LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
-            addView(mapPanel().also { hikePanel = it },
                 LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
             addView(atlas.mapActions(routes, sharingRow(reports)), LinearLayout.LayoutParams(-1, -2))
         }
@@ -976,17 +996,22 @@ class MainActivity : Activity() {
     }
 
     private fun prepareFieldMap(state: ExploreRegionState.Ready, map: MapLibreMap, style: Style) {
-        fieldLayers = FieldMapLayers(style)
+        val layers = FieldMapLayers(style)
+        fieldLayers = layers
+        fieldPlaceIndex?.cancel()
+        val places = loadPlaceIndex(state)
+        fieldPlaceIndex = places
         val manifest = state.region.manifest
         fieldRoutes = FieldRoutes(this, scope, RegionRouter(
             RegionStore(File(filesDir, "offline-regions")), manifest.id, manifest.revision,
             NativeValhallaFactory(cacheDir),
-        ), region.fieldRouteSession, atlas, { select -> showPlaceSearch(state, select) },
+        ), region.fieldRouteSession, atlas, { heading, back, select -> showPlaceSearch(state, heading, back, select) },
             { result -> requestReportLocation { result(it?.point?.takeIf(::isInsideDownloadedMap)) } },
             ::showHikingRoute, ::showGuidance,
-            ::startFieldLocation, ::releaseUnusedLocation, ::openLocationSettings,
+            ::startFieldLocation, ::releaseUnusedLocation, ::openLocationSettings, ::showRouteReports, fieldReports::newReport,
         )
         map.addOnMapClickListener { coordinate ->
+            placeTap?.cancel()
             val select = chooseReportPoint
             if (select != null) {
                 val point = coordinate.mapPoint()
@@ -1001,11 +1026,18 @@ class MainActivity : Activity() {
             val matches = mapReports.filter { it.bundleID in ids && it.isCurrentAt(now) }
             when (matches.size) {
                 0 -> {
-                    val routes = fieldRoutes ?: return@addOnMapClickListener false
-                    val place = FieldMapLayers.tappedPlace(map, coordinate, dp(20).toFloat(), manifest.bounds)
-                    if (place == null || !routes.planFromLocation(place)) return@addOnMapClickListener false
-                    selectedPlace = place
-                    renderMapHeading()
+                    val rendered = FieldMapLayers.tappedPlace(map, coordinate, dp(20).toFloat(), manifest.bounds)
+                        ?: return@addOnMapClickListener false
+                    placeTap = scope.launch {
+                        val place = withContext(Dispatchers.Default) {
+                            places.await()?.resolveRendered(rendered) ?: rendered
+                        }
+                        if (fieldLayers !== layers || chooseReportPoint != null || !hasWindowFocus()) return@launch
+                        selectedPlace = place
+                        renderMapHeading()
+                        if (FieldPlaceDetails.supports(place)) fieldPlaces.show(place)
+                        else fieldRoutes?.planFromLocation(place)
+                    }
                     true
                 }
                 1 -> {
@@ -1049,6 +1081,36 @@ class MainActivity : Activity() {
     private fun reportBounds(state: ExploreRegionState.Ready) =
         state.region.manifest.bounds.let { ReportBounds(it.south, it.north, it.west, it.east) }
 
+    private fun showPlaceReports(place: MountainPlace, back: () -> Unit) {
+        val installed = region.state.value as? ExploreRegionState.Ready ?: return
+        fieldReports.showScoped(
+            FieldPlaceDetails.reportsTitle(place), routeReportBounds(listOf(place.point), reportBounds(installed)),
+            includes = { point -> RouteParser.distance(place.point, point) <= 1_000 },
+            back = back,
+        )
+    }
+
+    private fun showRouteReports(route: HikingRoute, back: () -> Unit) {
+        val installed = region.state.value as? ExploreRegionState.Ready ?: return
+        fieldReports.showScoped("Reports along the route", routeReportBounds(route.points, reportBounds(installed)),
+            includes = { point -> route.matchPosition(point).distanceM <= 1_000 },
+            back = back,
+        )
+    }
+
+    private fun routeReportBounds(points: List<MapPoint>, regionBounds: ReportBounds): ReportBounds {
+        val latPadding = 100_000L
+        val extremeLatitude = points.maxOf { kotlin.math.abs(it.latE7) } + latPadding
+        val longitudeScale = kotlin.math.cos(Math.toRadians(extremeLatitude / 1e7)).coerceAtLeast(0.001)
+        val lonPadding = (latPadding / longitudeScale).toLong()
+        return ReportBounds(
+            south = maxOf(regionBounds.south, points.minOf { it.latE7 } - latPadding),
+            north = minOf(regionBounds.north, points.maxOf { it.latE7 } + latPadding),
+            west = maxOf(regionBounds.west, points.minOf { it.lonE7 } - lonPadding),
+            east = minOf(regionBounds.east, points.maxOf { it.lonE7 } + lonPadding),
+        )
+    }
+
     private fun scheduleReports(state: ExploreRegionState.Ready) {
         if (fieldLayers == null) return
         reportRefresh?.cancel()
@@ -1081,6 +1143,7 @@ class MainActivity : Activity() {
     }
 
     private fun startMapPointSelection(select: (ReportPoint) -> Unit, cancelled: (() -> Unit)? = null) {
+        placeTap?.cancel()
         // A delayed Locate fix must not move the map under the user's next tap.
         locationTimeout?.cancel()
         locationOneShot = null
@@ -1131,50 +1194,20 @@ class MainActivity : Activity() {
     private fun showGuidance(text: String?) {
         val following = fieldRoutes?.following == true
         val route = region.fieldRouteSession.route
+        val instruction = text.orEmpty()
         mapTitleBlock?.visibility = if (following) View.GONE else View.VISIBLE
+        guidancePanel?.visibility = if (following || instruction.isNotEmpty()) View.VISIBLE else View.GONE
         guidanceDestination?.apply {
             this.text = region.fieldRouteSession.destination?.name.orEmpty()
             visibility = if (following) View.VISIBLE else View.GONE
         }
-        hikeButton?.visibility = if (route == null) View.VISIBLE else View.GONE
-        hikePanel?.apply {
-            visibility = if (route == null) View.GONE else View.VISIBLE
-            val controls = fieldRoutes
-            if (route != null && controls != null && childCount == 0) {
-                if (!following) {
-                    addView(label(region.fieldRouteSession.destination?.name.orEmpty(), 21f, bold = true))
-                    val km = java.text.NumberFormat.getNumberInstance().apply { maximumFractionDigits = 1 }
-                    val minutes = (route.seconds / 60).toInt().coerceAtLeast(1)
-                    val duration = listOfNotNull(
-                        (minutes / 60).takeIf { it > 0 }?.let { "$it hr" },
-                        (minutes % 60).takeIf { it > 0 }?.let { "$it min" },
-                    ).joinToString(" ")
-                    addView(atlas.text("${km.format(route.distanceKm)} km  /  About $duration", 15f, MUTED).apply {
-                        fontFeatureSettings = "tnum"
-                    }, itemParams(top = 4))
-                }
-                val primary = if (following) {
-                    atlas.secondaryButton(if (controls.centersOnLocation) "Pause centering" else "Follow location") {
-                        controls.toggleCentering()
-                        removeAllViews()
-                        showGuidance(guidance?.text?.toString())
-                    }.apply { withControlIcon(R.drawable.ic_atlas_locate, INK) }
-                } else {
-                    atlas.button("Start hike", primary = true) {
-                        removeAllViews()
-                        controls.startHike()
-                    }
-                }
-                val secondary = atlas.secondaryButton(if (following) "End hike" else "Clear route",
-                    destructive = following) { controls.end() }
-                addView(atlas.mapActions(primary, secondary, spread = false), itemParams(top = if (following) 0 else 10))
-            }
-            if (route == null) removeAllViews()
+        hikeButton?.text = when {
+            following -> "Active hike"
+            route != null -> "Route preview"
+            else -> "Plan a hike"
         }
         guidance?.apply {
-            val instruction = text.orEmpty()
             if (this.text.toString() != instruction) this.text = instruction
-            textSize = if (following) 28f else 15f
             visibility = if (instruction.isEmpty()) View.GONE else View.VISIBLE
         }
     }
@@ -1269,7 +1302,7 @@ class MainActivity : Activity() {
         if (wantsContinuousLocation) {
             fieldLayers?.showLocation(point)
             fieldRoutes?.onLocation(fix)
-            if (fieldRoutes?.let { it.following && it.centersOnLocation } == true && fix.accuracy <= 60f) {
+            if (chooseReportPoint == null && fieldRoutes?.let { it.following && it.centersOnLocation } == true && fix.accuracy <= 60f) {
                 centerOn(point)
             }
             fixExpiry?.cancel()
@@ -1324,8 +1357,24 @@ class MainActivity : Activity() {
             setOnClickListener(action)
         }
 
-    private fun showPlaceSearch(state: ExploreRegionState.Ready, select: (MountainPlace) -> Unit) {
-        val sheet = atlas.sheet("Find a place", 0.39f)
+    private fun loadPlaceIndex(state: ExploreRegionState.Ready): Deferred<PlaceIndex?> = scope.async(Dispatchers.IO) {
+        try {
+            state.region.places()
+        } catch (_: java.io.IOException) {
+            null
+        } catch (_: MapFailure) {
+            null
+        }
+    }
+
+    private fun showPlaceSearch(
+        state: ExploreRegionState.Ready,
+        title: String = "Find a place",
+        back: (() -> Unit)? = null,
+        select: (MountainPlace) -> Unit,
+    ) {
+        placeTap?.cancel()
+        val sheet = atlas.sheet(title, 0.39f, back)
         val field = EditText(this).apply {
             hint = "Search huts and summits"
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
@@ -1354,15 +1403,8 @@ class MainActivity : Activity() {
         val results = column()
         sheet.content(results)
         var request: Job? = null
-        val index = scope.async(Dispatchers.IO) {
-            try {
-                state.region.places()
-            } catch (_: java.io.IOException) {
-                null
-            } catch (_: MapFailure) {
-                null
-            }
-        }
+        val sharedIndex = fieldPlaceIndex
+        val index = sharedIndex ?: loadPlaceIndex(state)
         fun search() {
             request?.cancel()
             val term = field.text.toString().trim()
@@ -1416,7 +1458,7 @@ class MainActivity : Activity() {
         search()
         sheet.show {
             request?.cancel()
-            index.cancel()
+            if (sharedIndex == null) index.cancel()
         }
         sheet.dialog.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
     }

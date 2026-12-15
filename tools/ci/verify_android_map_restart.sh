@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
-# AGP removes the APKs after connected tests. Run both phases on the separately
-# installed app so the restart test can only pass by reopening the saved pack.
+# Force-stop between phases so the verify phase must reopen the saved pack.
 set -euo pipefail
 pack="${1:?device pack path required}"
 manifest_sha="${2:?manifest SHA-256 required}"
