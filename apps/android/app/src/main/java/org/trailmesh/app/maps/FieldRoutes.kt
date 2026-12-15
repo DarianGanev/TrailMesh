@@ -68,7 +68,13 @@ internal class FieldRoutes(
         var start: MountainPlace?,
         var destination: MountainPlace?,
         var grade: Int,
-    )
+        var resolvedStart: MapPoint? = null,
+    ) {
+        fun chooseStart(place: MountainPlace?) {
+            start = place
+            resolvedStart = null
+        }
+    }
     val following: Boolean get() = session.following
     var centersOnLocation = true
         private set
@@ -126,13 +132,13 @@ internal class FieldRoutes(
             val start = atlas.sheet("Choose a start", back = { showPlanner(draft, editing) })
             start.setting("Use current location", icon = R.drawable.ic_atlas_locate) {
                 start.dialog.dismiss()
-                draft.start = null
+                draft.chooseStart(null)
                 showPlanner(draft, editing)
             }
             start.row("Find a place") {
                 start.dialog.dismiss()
                 selectPlace("Choose a start", { showPlanner(draft, editing) }) { place ->
-                    draft.start = place
+                    draft.chooseStart(place)
                     showPlanner(draft, editing)
                 }
             }
@@ -160,14 +166,14 @@ internal class FieldRoutes(
             }
             show(grades)
         }
-        val start = draft.start ?: session.resolvedStart?.takeIf { editing }?.let {
+        val start = draft.start ?: draft.resolvedStart?.let {
             MountainPlace("", "Previous start", emptyList(), "point", it)
         }
         val destination = draft.destination
         if (start != null && destination != null && start.point != destination.point) {
             sheet.row("Reverse direction") {
                 sheet.dialog.dismiss()
-                draft.start = destination
+                draft.chooseStart(destination)
                 draft.destination = start
                 showPlanner(draft, editing)
             }
@@ -229,7 +235,10 @@ internal class FieldRoutes(
             },
             atlas.secondaryButton("Edit route") {
                 sheet.dialog.dismiss()
-                showPlanner(Draft(session.origin, session.destination, session.maximumGrade), editing = true)
+                showPlanner(
+                    Draft(session.origin, session.destination, session.maximumGrade, resolvedStart = session.resolvedStart),
+                    editing = true,
+                )
             },
         ))
         sheet.row("Clear route") {
