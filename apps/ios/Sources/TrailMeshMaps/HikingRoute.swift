@@ -19,10 +19,28 @@ public struct HikingRoute: Sendable {
     public let points: [MapPoint]
     public let distanceKm: Double, timeSeconds: Double
     public let maneuvers: [Maneuver]
-    public init(points: [MapPoint], distanceKm: Double, timeSeconds: Double, maneuvers: [Maneuver] = []) {
+    public let elevationMeters: [Double]
+
+    public init(points: [MapPoint], distanceKm: Double, timeSeconds: Double,
+                maneuvers: [Maneuver] = [], elevationMeters: [Double] = []) {
         self.points = points; self.distanceKm = distanceKm; self.timeSeconds = timeSeconds
         self.maneuvers = maneuvers
+        self.elevationMeters = (2...10_000).contains(elevationMeters.count)
+            && elevationMeters.allSatisfy { $0 > -499 && $0 <= 9000 }
+            && elevationMeters.contains { $0 != 0 } ? elevationMeters : []
     }
+    public var elevationGainMeters: Int? {
+        guard elevationMeters.count >= 2 else { return nil }
+        return Int(zip(elevationMeters, elevationMeters.dropFirst())
+            .reduce(0.0) { $0 + max(0, $1.1 - $1.0) }.rounded())
+    }
+
+    public var elevationLossMeters: Int? {
+        guard elevationMeters.count >= 2 else { return nil }
+        return Int(zip(elevationMeters, elevationMeters.dropFirst())
+            .reduce(0.0) { $0 + max(0, $1.0 - $1.1) }.rounded())
+    }
+
     public func relevancePoints() throws -> [MapPoint] {
         guard points.count >= 2, points.count <= 2048 else { throw MapFailure.relevanceTooComplex }
         return points
@@ -60,6 +78,7 @@ public struct HikingRoute: Sendable {
         guard manifest.contains(from), manifest.contains(to) else { throw MapFailure.outsideCoverage }
         let locations = [from, to].map { ["lat": Double($0.latE7) / 1e7, "lon": Double($0.lonE7) / 1e7, "search_cutoff": 100.0] }
         let value: [String: Any] = ["locations": locations, "costing": "pedestrian", "units": "kilometers", "shape_format": "polyline6",
+            "elevation_interval": 30,
             "costing_options": ["pedestrian": ["max_hiking_difficulty": maximumHikingDifficulty, "use_ferry": 0]]]
         return String(decoding: try JSONSerialization.data(withJSONObject: value), as: UTF8.self)
     }
@@ -96,7 +115,9 @@ public struct HikingRoute: Sendable {
                 maneuvers.append(Maneuver(pointIndex: index, instruction: instruction, type: maneuver["type"] as? Int))
             }
         }
-        return HikingRoute(points: points, distanceKm: distance, timeSeconds: time, maneuvers: maneuvers)
+        let samples = legs[0]["elevation"] as? [Double] ?? []
+        return HikingRoute(points: points, distanceKm: distance, timeSeconds: time,
+                           maneuvers: maneuvers, elevationMeters: samples)
     }
     static func meters(_ a: MapPoint, _ b: MapPoint) -> Double {
         let lat1 = Double(a.latE7) * .pi / 1.8e9, lat2 = Double(b.latE7) * .pi / 1.8e9

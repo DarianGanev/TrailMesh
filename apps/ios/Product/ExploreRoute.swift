@@ -141,42 +141,37 @@ final class ExploreRoute {
     private var lastMatch: (fixAt: Date, match: HikingRoute.Progress)?
     private var requestID: UUID?
 
-    func setMaximumTrailGrade(_ grade: Int) {
-        guard grade != maximumTrailGrade else { return }
-        maximumTrailGrade = grade
-        clear()
-    }
-
-    func calculate(resources: ExploreMapResources, from: MapPoint, to: MapPoint, destination: String) async {
+    func calculate(resources: ExploreMapResources, from: MapPoint, to: MapPoint,
+                   destination: String, grade: Int) async -> Bool {
         let id = UUID()
-        let grade = maximumTrailGrade
         requestID = id
-        result = nil
-        geometryID = nil
         error = nil
 
         let router = OfflineHikingRouter()
         do {
             try Task.checkCancellation()
             let lease = try await resources.routingLease()
-            guard requestID == id, !Task.isCancelled else { lease.close(); return }
+            guard requestID == id, !Task.isCancelled else { lease.close(); return false }
             try await router.open(resources.region, lease: lease)
-            guard requestID == id, !Task.isCancelled else { await router.close(); return }
+            guard requestID == id, !Task.isCancelled else { await router.close(); return false }
             let route = try await router.route(from: from, to: to, maximumHikingDifficulty: grade)
             await router.close()
             try Task.checkCancellation()
-            guard requestID == id else { return }
+            guard requestID == id else { return false }
             result = route
             geometryID = id
             self.destination = destination
+            maximumTrailGrade = grade
+            return true
         } catch {
             await router.close()
-            guard requestID == id, !Task.isCancelled else { return }
+            guard requestID == id, !Task.isCancelled else { return false }
             switch error {
             case MapFailure.outsideCoverage: self.error = "Both places must be within the downloaded map."
             case MapFailure.noRoute: self.error = "No route at grade \(grade). Check the endpoints and trail grade."
             default: self.error = "The route couldn’t be calculated. Try again."
             }
+            return false
         }
     }
 
@@ -191,6 +186,10 @@ final class ExploreRoute {
         geometryID = nil
         result = nil
         error = nil
+        stop()
+    }
+
+    func stop() {
         navigating = false
         turnInstruction = nil
         lastMatch = nil
@@ -215,18 +214,33 @@ final class ExploreRoute {
     }
 }
 
+@MainActor
 struct ExploreRoutePlanner: View {
     let resources: ExploreMapResources
-    let initialDestination: Place?
+    let editing: Bool
     let route: ExploreRoute
     let location: ExploreLocation
-    let showRoute: () -> Void
+    let showRoute: (Place?, Place) -> Void
 
     @Environment(\.dismiss) private var dismiss
     @State private var start: Place?
     @State private var destination: Place?
     @State private var selecting: Endpoint?
     @State private var request: Task<Void, Never>?
+    @State private var grade: Int
+    @State private var calculationError: String?
+
+    init(resources: ExploreMapResources, initialStart: Place?, initialDestination: Place?, editing: Bool,
+         route: ExploreRoute, location: ExploreLocation, showRoute: @escaping (Place?, Place) -> Void) {
+        self.resources = resources
+        self.editing = editing
+        self.route = route
+        self.location = location
+        self.showRoute = showRoute
+        _start = State(initialValue: initialStart)
+        _destination = State(initialValue: initialDestination)
+        _grade = State(initialValue: route.maximumTrailGrade)
+    }
 
     enum Endpoint: String, Identifiable {
         case start, destination
@@ -235,7 +249,7 @@ struct ExploreRoutePlanner: View {
 
     var body: some View {
         let calculating = request != nil
-        AtlasSheet(title: "Plan a hike") {
+        AtlasSheet(title: editing ? "Edit route" : "Plan a hike") {
             VStack(spacing: 0) {
                 endpointButton("Start", place: start?.name ?? "Current location") {
                     selecting = .start
@@ -248,7 +262,7 @@ struct ExploreRoutePlanner: View {
             }
             .disabled(calculating)
             if start != nil {
-                Button("Use current location") { start = nil; route.clear(); location.requestFix(for: .planner) }
+                Button("Use current location") { start = nil; calculationError = nil; location.requestFix(for: .planner) }
                     .frame(minHeight: 44).disabled(calculating)
             } else if location.recentFix == nil {
                 Button("Get current location") { location.requestFix(for: .planner) }
@@ -258,13 +272,20 @@ struct ExploreRoutePlanner: View {
                         .font(.subheadline).foregroundStyle(AtlasStyle.muted)
                 }
             }
+            if start != nil, destination != nil {
+                Button {
+                    (start, destination) = (destination, start)
+                    calculationError = nil
+                } label: {
+                    Label("Reverse direction", systemImage: "arrow.up.arrow.down")
+                }
+                .frame(minHeight: 44)
+                .disabled(calculating)
+            }
             HStack(spacing: 12) {
                 Text("Maximum trail grade")
                 Spacer(minLength: 0)
-                Picker("Maximum trail grade", selection: Binding(
-                    get: { route.maximumTrailGrade },
-                    set: { route.setMaximumTrailGrade($0) }
-                )) {
+                Picker("Maximum trail grade", selection: $grade) {
                     ForEach(0...6, id: \.self) { grade in
                         Text("Grade \(grade)").tag(grade)
                     }
@@ -275,15 +296,19 @@ struct ExploreRoutePlanner: View {
                 .disabled(calculating)
             }
             .frame(minHeight: 44, alignment: .leading)
-            if let error = route.error { Text(error).foregroundStyle(AtlasStyle.muted) }
+            if sameEndpoint {
+                Text("Choose a different start and destination.").foregroundStyle(AtlasStyle.muted)
+            } else if let calculationError {
+                Text(calculationError).foregroundStyle(AtlasStyle.muted)
+            }
         } footer: {
             AtlasFooter {
                 if calculating {
                     ProgressView("Finding a trail…").frame(maxWidth: .infinity, minHeight: 48)
                 } else {
-                    Button("Find a trail route", action: calculate)
+                    Button(editing ? "Show preview" : "Find a trail route", action: calculate)
                         .buttonStyle(AtlasActionStyle())
-                        .disabled(destination == nil || (start == nil && location.recentFix == nil))
+                        .disabled(sameEndpoint || destination == nil || (start == nil && location.recentFix == nil))
                 }
             }
         }
@@ -293,12 +318,12 @@ struct ExploreRoutePlanner: View {
                     start = place
                     location.cancelFix(for: .planner)
                 } else { destination = place }
-                route.clear()
+                calculationError = nil
                 selecting = nil
             }
             .atlasPresentation(0.39)
         }
-        .onAppear { if destination == nil { destination = initialDestination } }
+        .onChange(of: grade) { _, _ in calculationError = nil }
         .onDisappear {
             request?.cancel()
             location.cancelFix(for: .planner)
@@ -327,18 +352,27 @@ struct ExploreRoutePlanner: View {
         .accessibilityValue(place)
     }
 
+    private var sameEndpoint: Bool {
+        guard let start, let destination else { return false }
+        return start.latE7 == destination.latE7 && start.lonE7 == destination.lonE7
+    }
+
     private func calculate() {
-        guard request == nil, selecting == nil, let destination else { return }
+        guard request == nil, selecting == nil, !sameEndpoint, let destination else { return }
         let from: MapPoint?
         if let start { from = MapPoint(latE7: start.latE7, lonE7: start.lonE7) }
         else { from = location.recentFix.flatMap { MapPoint(coordinate: $0.coordinate) } }
         guard let from else { location.requestFix(for: .planner); return }
         request = Task {
             defer { request = nil }
-            await route.calculate(resources: resources, from: from,
-                to: MapPoint(latE7: destination.latE7, lonE7: destination.lonE7), destination: destination.name)
-            guard !Task.isCancelled, selecting == nil, route.result != nil else { return }
-            showRoute()
+            let calculated = await route.calculate(
+                resources: resources, from: from,
+                to: MapPoint(latE7: destination.latE7, lonE7: destination.lonE7),
+                destination: destination.name, grade: grade
+            )
+            guard !Task.isCancelled, selecting == nil else { return }
+            guard calculated else { calculationError = route.error; return }
+            showRoute(start, destination)
             dismiss()
         }
     }

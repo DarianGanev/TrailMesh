@@ -50,6 +50,7 @@ final class MapsTests: XCTestCase {
         let from = MapPoint(latE7: 10, lonE7: 20), to = MapPoint(latE7: 30, lonE7: 40)
         func encodedDifficulty(_ request: String) throws -> Int {
             let result = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(request.utf8)) as? [String: Any])
+            XCTAssertEqual(result["elevation_interval"] as? Int, 30)
             let options = try XCTUnwrap(result["costing_options"] as? [String: [String: Int]])
             XCTAssertEqual(options["pedestrian"]?["use_ferry"], 0)
             let locations = try XCTUnwrap(result["locations"] as? [[String: Double]])
@@ -99,6 +100,26 @@ final class MapsTests: XCTestCase {
         XCTAssertThrowsError(try route([second, first]))
         XCTAssertThrowsError(try route([["instruction": "Arrive", "begin_shape_index": 2]]))
         XCTAssertThrowsError(try route([["instruction": "", "begin_shape_index": 1]]))
+    }
+
+    func testRouteElevationRejectsMissingGraphSamples() throws {
+        let start = MapPoint(latE7: 0, lonE7: 0)
+        let end = MapPoint(latE7: 100, lonE7: 100)
+        func route(_ heights: [Double]) throws -> HikingRoute {
+            let response: [String: Any] = ["trip": [
+                "status": 0, "units": "kilometers", "summary": ["length": 0.01, "time": 5],
+                "legs": [["shape": "??SS", "elevation": heights]]
+            ]]
+            return try HikingRoute.parse(JSONSerialization.data(withJSONObject: response), from: start, to: end)
+        }
+        let elevated = try route([1200, 1230, 1220, 1241])
+        XCTAssertEqual(elevated.elevationGainMeters, 51)
+        XCTAssertEqual(elevated.elevationLossMeters, 10)
+        for heights in [[], [-500, -499.9], [1200, -500, 1400]] as [[Double]] {
+            let unavailable = try route(heights)
+            XCTAssertTrue(unavailable.elevationMeters.isEmpty)
+            XCTAssertNil(unavailable.elevationGainMeters)
+        }
     }
 
     func testGuidanceUsesTheReturnLegAndSuppressesArrivalUntilNearDestination() throws {
@@ -153,6 +174,9 @@ final class MapsTests: XCTestCase {
         XCTAssertEqual(places.search("elan-hut").first?.id, "node/2")
         XCTAssertTrue(places.search(" --- ").isEmpty)
         XCTAssertTrue(places.search(" ").isEmpty)
+        XCTAssertTrue(places.matches(named: "Elan").isEmpty)
+        XCTAssertEqual(places.matches(named: " elan HUT ").map(\.id), ["node/2"])
+        XCTAssertEqual(places.matches(named: "ХИЖА").map(\.id), ["node/2"])
     }
     func testStyleRejectsExternalResources() throws {
         let files: Set<String> = ["map.pmtiles"]
