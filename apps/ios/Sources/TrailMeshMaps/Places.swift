@@ -38,6 +38,17 @@ public struct PlaceIndex: Sendable {
     private static func words(_ text: String) -> [Substring] {
         normalized(text).split(whereSeparator: { !$0.isLetter && !$0.isNumber })
     }
+
+    public func matches(named label: String) -> [Place] {
+        let name = Self.normalized(label.trimmingCharacters(in: .whitespacesAndNewlines))
+        guard !name.isEmpty else { return [] }
+        return places.filter { place in
+            ([place.name] + place.aliases).contains {
+                Self.normalized($0.trimmingCharacters(in: .whitespacesAndNewlines)) == name
+            }
+        }
+    }
+
     public func search(_ query: String, limit: Int = 50) -> [Place] {
         let tokens = Self.words(query)
         guard !tokens.isEmpty, limit > 0 else { return [] }
