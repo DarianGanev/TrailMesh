@@ -667,7 +667,7 @@ struct ExploreView: View {
         let saved = resources.places.places.filter { ids.contains($0.id) }
         let suggested = resources.places.places.filter { !ids.contains($0.id) && ["way/91744897", "node/274078291"].contains($0.id) }
         let parts = savedRoute.components(separatedBy: "|")
-        return AtlasSheet("Saved") {
+        return AtlasSheet(title: "Saved") {
             if parts.count == 3, let grade = Int(parts[2]), (1...6).contains(grade),
                let end = resources.places.places.first(where: { $0.id == parts[1] }) {
                 let origin = resources.places.places.first { $0.id == parts[0] }
@@ -1096,8 +1096,15 @@ struct ExploreView: View {
                     .frame(maxWidth: .infinity, minHeight: geometry.size.height)
                 }
             }
-            reportSharingPill(mapAvailable: false)
-                .padding(.vertical, 12)
+            HStack(spacing: 0) {
+                mapTab("Reports", "message", action: openReports)
+                mapTab(nearby.state == .running ? "Sharing" : "Nearby", "antenna.radiowaves.left.and.right") {
+                    needsMapForNearby = true
+                }
+            }
+            .padding(4)
+            .exploreGlass(in: Capsule())
+            .padding(12)
         }
         .foregroundStyle(AtlasStyle.ink)
         .background(AtlasStyle.surface.ignoresSafeArea())
