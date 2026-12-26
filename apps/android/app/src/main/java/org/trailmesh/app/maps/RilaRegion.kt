@@ -179,43 +179,81 @@ private fun exploreStyle(resolved: String): String {
     for (index in 0 until layers.length()) {
         val layer = layers.getJSONObject(index)
         when (layer.getString("id")) {
-            "paper" -> layer.getJSONObject("paint").put("background-color", "#e9e6d6")
+            "landcover" -> layer.getJSONObject("paint").put("fill-color",
+                JSONArray("""["match",["get","class"],"wood","#dcf6ef","grass","#edf9f7","#f8fbfb"]"""))
+            "trail-halo" -> layer.getJSONObject("paint").put("line-color", "#ffffff")
+            "paper" -> layer.getJSONObject("paint").put("background-color", "#f9fcfc")
             "mountain-relief" -> layer.getJSONObject("paint").apply {
-                put("hillshade-shadow-color", "#586664")
-                put("hillshade-highlight-color", "#fffdf5")
-                put("hillshade-exaggeration", 0.49)
+                put("hillshade-shadow-color", "#799293")
+                put("hillshade-highlight-color", "#ffffff")
+                put("hillshade-exaggeration", 0.32)
             }
-            "footpaths" -> layer.getJSONObject("paint").put("line-color", "#4b5350")
-            "tracks" -> layer.getJSONObject("paint").put("line-color", "#827d63")
+            "footpaths" -> layer.getJSONObject("paint").apply {
+                put("line-color", "#40585c")
+                put("line-width", 2.8)
+                put("line-dasharray", JSONArray().put(1.85).put(1.5))
+            }
+            "tracks" -> layer.getJSONObject("paint").put("line-color", "#677c7b")
             "trail-names" -> {
                 layer.put("minzoom", 13.5)
-                layer.getJSONObject("paint").put("text-color", "#4b5350")
+                layer.getJSONObject("paint").put("text-color", "#40585c")
             }
-            "water" -> layer.getJSONObject("paint").put("fill-color", "#7aa9bb")
+            "water" -> layer.getJSONObject("paint").put("fill-color", "#6cb6dd")
             "streams" -> layer.getJSONObject("paint").apply {
-                put("line-color", "#357f9e")
-                put("line-opacity", 0.8)
+                put("line-color", "#58a6cd")
+                put("line-opacity", 0.65)
+                put("line-width", 1.9)
             }
             "huts", "peaks" -> {
                 val layout = layer.getJSONObject("layout")
-                val field = layout.optJSONArray("text-field")
-                if (field?.length() == 3 && field.optString(0) == "concat") layout.put("text-field", field.get(2))
                 val isHut = layer.getString("id") == "huts"
+                val localName = if (isHut) "Malyovitsa Hut" else "Malyovitsa"
+                val caption = JSONObject(layer.toString()).apply {
+                    put("id", if (isHut) "hut-caption" else "peak-caption")
+                    val name = JSONArray("""["==",["get","name:en"],"$localName"]""")
+                    put("filter", optJSONArray("filter")?.let { JSONArray().put("all").put(it).put(name) } ?: name)
+                    remove("paint")
+                    put("layout", JSONObject().apply {
+                        put("icon-image", if (isHut) "hut-caption" else "peak-caption")
+                        put("icon-anchor", if (isHut) "right" else "bottom-left")
+                        put("icon-offset", JSONArray(if (isHut) "[-16,0]" else "[-15,-14]"))
+                        put("icon-ignore-placement", true)
+                        put("icon-allow-overlap", true)
+                    })
+                }
+                layers.put(caption)
+                layout.put("text-field", JSONArray("""["format",
+                    ["case",["==",["get","name:en"],"$localName"],"",
+                        ["coalesce",["get","name:en"],["get","name:bg"],["get","name:latin"],["get","name"]]],{},
+                    ["case",["==",["get","name:en"],"$localName"],"",
+                        ["has","ele"],["concat","\n",["to-string",["get","ele"]]," m"],""],{"font-scale":0.84}]
+                """))
                 layout.put("icon-image", if (isHut) "trailmesh-hut" else "trailmesh-peak")
-                layout.put("text-size", if (isHut) 13 else 12)
+                layout.put("text-size", 14.0)
                 layout.put("icon-padding", 6)
-                layout.put("text-anchor", "left")
-                layout.put("text-offset", JSONArray().put(0.8).put(0))
+                layout.put("text-anchor", if (isHut) "right" else "bottom-left")
+                layout.put("text-offset", if (isHut) JSONArray("[-1.2,0]") else JSONArray("[-0.8,-1]"))
                 layout.put("text-max-width", 12)
                 layout.put("text-padding", 5)
+                layout.put("text-justify", if (isHut) "right" else "left")
                 layout.put("text-optional", true)
                 layer.getJSONObject("paint").apply {
-                    put("text-color", "#252c26")
-                    put("text-halo-width", 1.5)
-                    put("text-halo-color", "#fffdf3")
+                    put("text-color", "#10293a")
+                    put("text-halo-blur", 1.0)
+                    put("text-halo-width", 1.2)
+                    put("text-halo-color", "#ffffff")
                 }
             }
         }
     }
+    // water_name starts at z14. Carry its lake point into the overview.
+    style.getJSONObject("sources").put("elenino", JSONObject("""{
+        "type":"geojson","data":{"type":"Feature","properties":{"name":"Elenino Lake"},
+        "geometry":{"type":"Point","coordinates":[23.36876214,42.17213872]}}
+    }"""))
+    layers.put(JSONObject("""{
+        "id":"elenino-label","type":"symbol","source":"elenino","minzoom":13.83,"maxzoom":14,
+        "layout":{"icon-image":"lake-caption","icon-offset":[0,-49],"icon-ignore-placement":true}
+    }"""))
     return style.toString()
 }

@@ -68,6 +68,7 @@ import org.trailmesh.app.maps.FIELD_LOCATION_REQUEST
 import org.trailmesh.app.maps.FieldLocation
 import org.trailmesh.app.maps.FieldMapLayers
 import org.trailmesh.app.maps.FieldPlaceDetails
+import org.trailmesh.app.maps.displayName
 import org.trailmesh.app.maps.RouteParser
 import org.trailmesh.app.maps.PlaceIndex
 import org.trailmesh.app.maps.matchPosition
@@ -99,7 +100,7 @@ class MainActivity : Activity() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val atlas by lazy { AtlasUi(
         this, ::showOfflineMaps, ::showSavedReports, ::showMapCredits, ::showDiagnostics,
-        { region.state.value is ExploreRegionState.Ready },
+        { region.state.value is ExploreRegionState.Ready }, ::applyLayers,
     ) }
     private val PAPER get() = atlas.paper
     private val INK get() = atlas.ink
@@ -137,6 +138,8 @@ class MainActivity : Activity() {
     private val fieldPlaces by lazy {
         FieldPlaceDetails(this, atlas, ::showPlaceReports, { place ->
             fieldRoutes?.planFromLocation(place)
+        }, ::focusPlace, { place ->
+            mapReports.count { RouteParser.distance(place.point, MapPoint(it.latE7, it.lonE7)) <= 1000 }
         }, { fieldRoutes?.following == false })
     }
     private val location by lazy { FieldLocation(this, ::showLocation) }
@@ -156,7 +159,7 @@ class MainActivity : Activity() {
     private var cancelMapPicking: (() -> Unit)? = null
     private var pickerHeading: TextView? = null
     private var pickerHint: TextView? = null
-    private var pickerBack: Button? = null
+    private var pickerBack: View? = null
     private var pickerTarget: View? = null
     private var mapActionDock: View? = null
     private var guidancePanel: View? = null
@@ -452,8 +455,8 @@ class MainActivity : Activity() {
             systemInsets.right, if (mapIsVisible) 0 else systemInsets.bottom,
         )
         mapControls?.setPadding(
-            0, maxOf(systemInsets.top, if (tallDisplay) dp(44) else 0),
-            0, maxOf(systemInsets.bottom, if (tallDisplay) dp(34) else 0),
+            0, maxOf(systemInsets.top, dp(44)),
+            0, (systemInsets.bottom - dp(12)).coerceAtLeast(0),
         )
     }
 
@@ -556,25 +559,26 @@ class MainActivity : Activity() {
     private fun showMap(state: ExploreRegionState.Ready) {
         val canvas = FrameLayout(this).apply { setBackgroundColor(MAP_PAPER) }
         content.addView(canvas, FrameLayout.LayoutParams(-1, -1))
-        val controls = FrameLayout(this)
+        val controls = FrameLayout(this).apply { clipToPadding = false }
         mapControls = controls
         val wash = View(this).apply {
-            val color = if (atlas.dark) 0xFF172527.toInt() else 0xFFEAF3ED.toInt()
+            val color = if (atlas.dark) 0xFF172527.toInt() else 0x88EEFAFA.toInt()
             background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
                 intArrayOf(color, color and 0x00FFFFFF))
         }
         val top = column()
         controls.addView(top, FrameLayout.LayoutParams(-1, -2, Gravity.TOP).apply {
-            marginStart = dp(20)
-            marginEnd = dp(20)
-            topMargin = dp(45)
+            marginStart = dp(16)
+            marginEnd = dp(72)
+            topMargin = dp(7)
         })
-        val regionName = state.region.manifest.displayRegionName()
+        val regionName = if (state.region.manifest.id == "rila") "Rila" else state.region.manifest.name
         val regionTitle = column().apply {
             mapRegionHeading = label(regionName, 15f, MUTED, true).apply {
                 visibility = View.GONE
             }.also(::addView)
-            mapHeading = label(regionName, 28f, bold = true).apply {
+            mapHeading = label(regionName, 32f, bold = true).apply {
+                letterSpacing = -.035f
                 if (Build.VERSION.SDK_INT >= 28) isAccessibilityHeading = true
             }.also(::addView)
         }
@@ -588,9 +592,14 @@ class MainActivity : Activity() {
         fieldActionButtons = addMapControls(controls, top, state)
         updateInsets()
 
+        // Fit the valley between the heading and dock using the DEM's z12 projection.
+        val metrics = resources.displayMetrics
+        val width = (content.width.takeIf { it > 0 } ?: metrics.widthPixels) / metrics.density
+        val height = (content.height.takeIf { it > 0 } ?: metrics.heightPixels) / metrics.density
+        val scale = minOf((width - 132) / 355, (height - 240) / 714).coerceIn(.16f, 1f)
         val initial = restoredCamera ?: CameraPosition.Builder()
-            .target(LatLng(42.183, 23.3725))
-            .zoom(12.45)
+            .target(LatLng(42.178752 + .0001628 / scale, 23.3689014))
+            .zoom(12 + kotlin.math.log2(2400.0 * scale / 512))
             .build()
         restoredCamera = null
         try {
@@ -649,11 +658,17 @@ class MainActivity : Activity() {
                         if (right - left != oldRight - oldLeft || bottom - top != oldBottom - oldTop) updateViewport()
                     }
                     map.addOnCameraIdleListener {
-                        if (mapView === view && !constrainMapCamera(map, viewport)) renderMapHeading()
+                        if (mapView === view && !constrainMapCamera(map, viewport)) {
+                            fieldLayers?.fitPlaceLabels(map, view.width, view.height, resources.displayMetrics.density)
+                            renderMapHeading()
+                        }
                     }
                     updateViewport()
                     map.setStyle(
                         Style.Builder().fromJson(state.style)
+                            .withImage("hut-caption", mapCaption("Malyovitsa Hut", "1,976 m", right = true))
+                            .withImage("peak-caption", mapCaption("Malyovitsa Peak", "2,729 m"))
+                            .withImage("lake-caption", mapCaption("Elenino Lake"))
                             .withImage("trailmesh-hut", requireNotNull(getDrawable(R.drawable.ic_map_hut)))
                             .withImage("trailmesh-peak", requireNotNull(getDrawable(R.drawable.ic_map_peak))),
                     ) { style ->
@@ -702,7 +717,12 @@ class MainActivity : Activity() {
             }.also { guidance = it }, itemParams(top = 4))
         }
         pickLocation = mapPanel().apply {
-            addView(label("", 19f, bold = true).also { pickerHeading = it })
+            val back = mapIcon(R.drawable.ic_atlas_back, "Back to report") { cancelMapPointSelection() }
+            addView(LinearLayout(this@MainActivity).apply {
+                gravity = Gravity.CENTER_VERTICAL
+                addView(back, LinearLayout.LayoutParams(dp(44), dp(44)).apply { marginEnd = dp(10) })
+                addView(label("", 22f, bold = true).also { pickerHeading = it })
+            })
             addView(label("", 15f, MUTED).also { pickerHint = it }, itemParams(top = 4))
             val confirm = atlas.button("Use map center", primary = true) {
                 val point = nativeMap?.cameraPosition?.target?.mapPoint()
@@ -712,22 +732,24 @@ class MainActivity : Activity() {
                     select?.invoke(ReportPoint(point, 0))
                 }
             }
-            val back = atlas.backButton(::cancelMapPointSelection).also { pickerBack = it }
-            addView(atlas.mapActions(confirm, back, spread = false), itemParams(top = 10))
+            pickerBack = back
+            addView(confirm, itemParams(top = 16))
         }
         pickerTarget = android.widget.ImageView(this).apply {
-            setImageResource(R.drawable.ic_atlas_map_center)
-            setColorFilter(INK)
+            setImageResource(R.drawable.ic_report_pin)
+            setColorFilter(ACCENT)
+            background = atlas.surface(PAPER, 22)
+            setPadding(dp(6), dp(6), dp(6), dp(6))
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
             visibility = View.GONE
-        }.also { overlay.addView(it, FrameLayout.LayoutParams(dp(26), dp(26), Gravity.CENTER)) }
+        }.also { overlay.addView(it, FrameLayout.LayoutParams(dp(44), dp(44), Gravity.CENTER)) }
         overlay.addView(pickLocation, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM).apply {
             marginStart = dp(18)
             marginEnd = dp(18)
             bottomMargin = dp(8)
         })
         top.addView(trailState, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) })
-        val search = mapIcon(R.drawable.ic_map_search, "Search places", group = true) {
+        val search = button("Search") {
             showPlaceSearch(state) { place ->
                 val map = nativeMap ?: return@showPlaceSearch
                 selectedPlace = place
@@ -738,46 +760,162 @@ class MainActivity : Activity() {
                 if (FieldPlaceDetails.supports(place)) fieldPlaces.show(place)
             }
         }
-        val locate = mapIcon(R.drawable.ic_atlas_locate, "My location", group = true) { locateOnMap() }
-        val rail = column().apply {
-            background = mapSurface(23)
-            elevation = dp(3).toFloat()
-            clipToOutline = true
-            setPadding(0, dp(2), 0, dp(2))
-            addView(search, dp(48), dp(48))
-            addDivider(horizontal = true)
-            addView(mapIcon(R.drawable.ic_atlas_maps, "Offline maps", group = true) { showOfflineMaps() }, dp(48), dp(48))
-            addDivider(horizontal = true)
-            addView(locate, dp(48), dp(48))
-            addDivider(horizontal = true)
-            addView(mapIcon(R.drawable.ic_atlas_settings, "Settings", group = true) { atlas.showSettings() }, dp(48), dp(48))
+        val blue = 0xff144fc6.toInt()
+        val glass = if (atlas.dark) 0xf21a2937.toInt() else 0xfafcfdff.toInt()
+        fun Button.pill(icon: Int, primary: Boolean) {
+            val tint = if (primary) Color.WHITE else INK
+            val image = buttonIcon(icon, tint)?.apply { setBounds(0, 0, dp(21), dp(21)) }
+            setCompoundDrawablesRelative(image, null, null, null)
+            setTextColor(tint)
+            minimumHeight = dp(if (primary) 52 else 48)
+            background = RippleDrawable(ColorStateList.valueOf(0x22144fc6),
+                shape(if (primary) blue else glass, 26), null)
+            elevation = dp(4).toFloat()
         }
-        val reports = button("Reports") { fieldReports.show(reportBounds(state)) }.apply {
-            styleMapAction(R.drawable.ic_atlas_reports)
-        }
-        val routes = button("Plan a hike", primary = true) {
-            val visibleBounds = nativeMap?.projection?.visibleRegion?.latLngBounds
-            fieldRoutes?.open(selectedPlace?.takeIf { visibleBounds?.contains(it.point.latLng()) == true })
+        search.pill(R.drawable.ic_map_search, false)
+        val routes = button("Plan a hike") {
+            val bounds = nativeMap?.projection?.visibleRegion?.latLngBounds
+            fieldRoutes?.open(selectedPlace?.takeIf { bounds?.contains(it.point.latLng()) == true })
         }.apply {
-            styleMapAction(R.drawable.ic_atlas_route, Color.WHITE)
-            if (resources.configuration.screenWidthDp >= 380) minimumWidth = dp(126)
+            pill(R.drawable.ic_atlas_route, true)
+            setTypeface(Typeface.DEFAULT, Typeface.BOLD)
         }.also { hikeButton = it }
+
+        val settings = mapIcon(R.drawable.cairn_settings, "Settings", group = true) { atlas.showSettings() }.apply {
+            background = shape(glass, 22)
+            elevation = dp(4).toFloat()
+        }
+        overlay.addView(settings, FrameLayout.LayoutParams(dp(44), dp(44), Gravity.TOP or Gravity.END).apply {
+            topMargin = dp(6)
+            marginEnd = dp(16)
+        })
+        val locate = mapIcon(R.drawable.cairn_locate, "My location", group = true) { locateOnMap() }
+        val rail = column().apply {
+            background = shape(glass, 22)
+            elevation = dp(4).toFloat()
+            clipToOutline = true
+            addView(mapIcon(R.drawable.ic_atlas_maps, "Map layers", group = true) { atlas.showLayers() }, dp(44), dp(43))
+            addDivider(horizontal = true)
+            addView(locate, dp(44), dp(44))
+        }
+        val tabs = LinearLayout(this).apply {
+            background = shape(glass, 30)
+            elevation = dp(5).toFloat()
+            setPadding(dp(4), dp(4), dp(4), dp(4))
+        }
+        fun tab(title: String, icon: Int, selected: Boolean = false, action: () -> Unit): Button {
+            val tint = if (selected) (if (atlas.dark) 0xff9ec2ff.toInt() else blue) else INK
+            val view = button(title, action = action).apply {
+                textSize = 12f
+                includeFontPadding = false
+                setTextColor(tint)
+                setPadding(0, dp(4), 0, dp(4))
+                setCompoundDrawables(null, buttonIcon(icon, tint)?.apply { setBounds(0, 0, dp(20), dp(20)) }, null, null)
+                compoundDrawablePadding = dp(4)
+                isSelected = selected
+                background = RippleDrawable(ColorStateList.valueOf(0x22144fc6),
+                    shape(if (selected) 0x0d144fc6 else Color.TRANSPARENT, 26), null)
+            }
+            tabs.addView(view, LinearLayout.LayoutParams(0, -1, 1f))
+            return view
+        }
+        tab("Map", R.drawable.cairn_map, true) {
+            selectedPlace = null
+            renderMapHeading()
+        }
+        val reports = tab("Reports", R.drawable.cairn_message) { fieldReports.show(reportBounds(state)) }
+        tab("Nearby", R.drawable.ic_atlas_nearby) { showNearby() }
+        val saved = tab("Saved", R.drawable.cairn_bookmark) {
+            scope.launch {
+                val index = fieldPlaceIndex?.await() ?: return@launch
+                val sheet = atlas.sheet("Saved")
+                val ids = fieldPlaces.saved
+                val savedPlan = fieldRoutes?.savedPlan(index)
+                if (ids.isEmpty() && savedPlan == null) sheet.note("Use the bookmark on a place or route to find it here.")
+                if (savedPlan != null) {
+                    val hiking = fieldRoutes?.following == true
+                    sheet.setting(savedPlan.first, icon = R.drawable.ic_atlas_route,
+                        subtitle = if (hiking) "End the current hike to open this route" else "Saved route") {
+                        if (!hiking) {
+                            sheet.dialog.dismiss()
+                            savedPlan.second()
+                        }
+                    }
+                }
+                fun entry(place: MountainPlace) {
+                    sheet.setting(place.displayName, icon = if (place.kind == "hut") R.drawable.cairn_house else R.drawable.cairn_mountain) {
+                        sheet.dialog.dismiss()
+                        fieldPlaces.show(place)
+                    }
+                }
+                ids.mapNotNull(index::byId).forEach(::entry)
+                val suggestions = listOf("way/91744897", "node/274078291").filterNot(ids::contains).mapNotNull(index::byId)
+                if (suggestions.isNotEmpty()) sheet.section("Places to explore")
+                suggestions.forEach(::entry)
+                sheet.footer(atlas.button("Find a place", primary = true) { sheet.dialog.dismiss(); search.performClick() })
+                sheet.show()
+            }
+        }
+        val pills = object : LinearLayout(this@MainActivity) {
+            private var compact: Boolean? = null
+
+            override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+                val width = MeasureSpec.getSize(widthMeasureSpec)
+                val narrow = width <= dp(276)
+                if (compact != narrow) {
+                    compact = narrow
+                    val inset = dp(if (narrow) 13 else 22)
+                    routes.setPadding(inset, 0, inset, 0)
+                    routes.compoundDrawablePadding = dp(8)
+                    routes.textSize = if (narrow) 15f else 16f
+                    search.contentDescription = "Search"
+                    search.text = if (narrow) "" else "Search"
+                    search.textSize = 16f
+                    search.compoundDrawablePadding = if (narrow) 0 else dp(8)
+                    if (narrow) search.setPadding(dp(13), 0, dp(14), 0)
+                    else search.setPadding(dp(16), 0, dp(16), 0)
+                }
+                val needed = listOf(routes, search).sumOf {
+                    kotlin.math.ceil(it.paint.measureText(it.text.toString())).toInt() +
+                        it.compoundPaddingLeft + it.compoundPaddingRight
+                }
+                val stack = needed + dp(8) > width
+                orientation = if (stack) VERTICAL else HORIZONTAL
+                (search.layoutParams as LinearLayout.LayoutParams).apply {
+                    leftMargin = if (stack) 0 else dp(8)
+                    topMargin = if (stack) dp(6) else 0
+                }
+                super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+            }
+        }.apply {
+            gravity = Gravity.CENTER_VERTICAL
+            clipChildren = false
+            addView(routes, LinearLayout.LayoutParams(-2, -2))
+            addView(search, LinearLayout.LayoutParams(-2, -2))
+        }
+        val actions = LinearLayout(this).apply {
+            clipChildren = false
+            clipToPadding = false
+            gravity = Gravity.BOTTOM
+            setPadding(dp(4), dp(8), dp(4), dp(10))
+            addView(pills, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(8) })
+            addView(rail)
+        }
         val bottom = column().apply {
-            addView(rail, LinearLayout.LayoutParams(-2, -2).apply {
-                gravity = Gravity.END
-                bottomMargin = dp(24)
-            })
+            clipChildren = false
+            clipToPadding = false
             addView(mapPanel().also { locationNotice = it },
                 LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
-            addView(atlas.mapActions(routes, sharingRow(reports)), LinearLayout.LayoutParams(-1, -2))
+            addView(actions, LinearLayout.LayoutParams(-1, -2))
+            addView(tabs, itemParams(top = 22).apply { height = dp(60) })
         }
         mapActionDock = bottom
         overlay.addView(bottom, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM).apply {
-            marginStart = dp(16)
-            marginEnd = dp(16)
-            bottomMargin = dp(8)
+            marginStart = dp(12)
+            marginEnd = dp(12)
+            bottomMargin = dp(12)
         })
-        return listOf(search, locate, routes, reports).onEach { it.isEnabled = false }
+        return listOf(search, locate, routes, reports, saved, settings).onEach { it.isEnabled = false }
     }
 
     private fun LinearLayout.addDivider(horizontal: Boolean) {
@@ -831,7 +969,7 @@ class MainActivity : Activity() {
         val place = selectedPlace?.takeIf { visibleBounds?.contains(it.point.latLng()) == true }
         mapRegionHeading?.visibility = if (place == null) View.GONE else View.VISIBLE
         mapHeading?.text = place?.name ?: mapRegionHeading?.text
-        mapHeading?.textSize = if (place == null) 28f else 34f
+        mapHeading?.textSize = if (place == null) 32f else 34f
     }
 
     private fun org.trailmesh.app.maps.RegionManifest.displayRegionName() =
@@ -856,8 +994,8 @@ class MainActivity : Activity() {
             },
             cancelled = { root.post(::showNearby) },
         )
-        pickerHeading?.text = "Choose a sharing area"
-        pickerHint?.text = "Tap the center of the 5 km area or move it under the crosshair."
+        pickerHeading?.text = "Set sharing area"
+        pickerHint?.text = "Tap the center of the 5 km area or move it under the pin."
         pickerBack?.contentDescription = "Back to Nearby"
     }
 
@@ -995,9 +1133,50 @@ class MainActivity : Activity() {
         }
     }
 
+    // The offline glyph pack only includes the regular face.
+    private fun mapCaption(name: String, height: String? = null, right: Boolean = false): android.graphics.Bitmap {
+        val scale = resources.displayMetrics.density
+        val lake = height == null
+        val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            typeface = if (lake) android.graphics.Typeface.create("serif", 2) else android.graphics.Typeface.DEFAULT_BOLD
+            textSize = if (lake) 15f else 14f
+            color = if (lake) 0xff296881.toInt() else 0xff10293a.toInt()
+            textAlign = if (right) android.graphics.Paint.Align.RIGHT else android.graphics.Paint.Align.LEFT
+            setShadowLayer(2f, 0f, 0f, Color.WHITE)
+        }
+        val width = kotlin.math.ceil(paint.measureText(name)).toInt() + 6
+        val bitmap = android.graphics.Bitmap.createBitmap(resources.displayMetrics, dp(width), dp(if (lake) 22 else 36),
+            android.graphics.Bitmap.Config.ARGB_8888)
+        val canvas = android.graphics.Canvas(bitmap)
+        canvas.scale(scale, scale)
+        val x = if (right) width - 3f else 3f
+        canvas.drawText(name, x, if (lake) 16f else 15f, paint)
+        if (height != null) {
+            paint.typeface = android.graphics.Typeface.create("sans-serif-medium", 0)
+            paint.textSize = 12f
+            canvas.drawText(height, x, 30f, paint)
+        }
+        return bitmap
+    }
+
+    private fun applyLayers() {
+        val style = nativeMap?.style ?: return
+        fun toggle(key: String, vararg ids: String) {
+            val value = if (atlasPreferences.getBoolean(key, true)) "visible" else "none"
+            ids.forEach { id ->
+                style.getLayer(id)?.setProperties(org.maplibre.android.style.layers.PropertyFactory.visibility(value))
+            }
+        }
+        toggle("terrain", "mountain-relief", "malyovitsa-contours")
+        toggle("peaks", "peaks", "peak-caption")
+        toggle("reports", "field-report-points", "report-mark", "field-report-selection-ring")
+    }
+
     private fun prepareFieldMap(state: ExploreRegionState.Ready, map: MapLibreMap, style: Style) {
         val layers = FieldMapLayers(style)
         fieldLayers = layers
+        applyLayers()
+        mapView?.let { layers.fitPlaceLabels(map, it.width, it.height, resources.displayMetrics.density) }
         fieldPlaceIndex?.cancel()
         val places = loadPlaceIndex(state)
         fieldPlaceIndex = places
@@ -1150,8 +1329,8 @@ class MainActivity : Activity() {
         releaseUnusedLocation()
         chooseReportPoint = select
         cancelMapPicking = cancelled
-        pickerHeading?.text = "Choose the report location"
-        pickerHint?.text = "Tap the spot or move it under the crosshair."
+        pickerHeading?.text = "Set report location"
+        pickerHint?.text = "Tap the spot or move it under the pin."
         pickerBack?.contentDescription = "Back to report"
         pickerTarget?.visibility = View.VISIBLE
         fieldActionButtons.forEach { it.isEnabled = false }
@@ -1186,7 +1365,7 @@ class MainActivity : Activity() {
             val bounds = LatLngBounds.Builder().includes(positions).build()
             val viewport = mapView?.height ?: 0
             nativeMap?.moveCamera(CameraUpdateFactory.newLatLngBounds(
-                bounds, dp(20), minOf(dp(140), viewport / 5), dp(20), minOf(dp(210), viewport / 3),
+                bounds, dp(20), minOf(dp(140), viewport / 5), dp(20), minOf(dp(if (route.elevation.size > 1) 610 else 465), viewport * 2 / 3),
             ))
         }
     }
@@ -1198,7 +1377,7 @@ class MainActivity : Activity() {
         mapTitleBlock?.visibility = if (following) View.GONE else View.VISIBLE
         guidancePanel?.visibility = if (following || instruction.isNotEmpty()) View.VISIBLE else View.GONE
         guidanceDestination?.apply {
-            this.text = region.fieldRouteSession.destination?.name.orEmpty()
+            this.text = region.fieldRouteSession.destination?.displayName.orEmpty()
             visibility = if (following) View.VISIBLE else View.GONE
         }
         hikeButton?.text = when {
@@ -1334,6 +1513,19 @@ class MainActivity : Activity() {
         startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null)))
     }
 
+    private fun focusPlace(place: MountainPlace, opening: Boolean) {
+        mapControls?.visibility = if (opening) View.INVISIBLE else View.VISIBLE
+        val map = nativeMap ?: return
+        if (!opening && selectedPlace != place) return
+        selectedPlace = place
+        renderMapHeading()
+        map.moveCamera(CameraUpdateFactory.newLatLngZoom(place.point.latLng(), maxOf(13.87, map.cameraPosition.zoom)))
+        if (opening) mapView?.let { view ->
+            val center = android.graphics.PointF(view.width / 2f, view.height - dp(162).toFloat())
+            map.moveCamera(CameraUpdateFactory.newLatLng(map.projection.fromScreenLocation(center)))
+        }
+    }
+
     private fun centerOn(point: MapPoint) {
         if (chooseReportPoint != null || !isInsideDownloadedMap(point)) return
         nativeMap?.let { map ->
@@ -1374,7 +1566,7 @@ class MainActivity : Activity() {
         select: (MountainPlace) -> Unit,
     ) {
         placeTap?.cancel()
-        val sheet = atlas.sheet(title, 0.39f, back)
+        val sheet = atlas.sheet(title, 0.86f, back)
         val field = EditText(this).apply {
             hint = "Search huts and summits"
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
@@ -1390,7 +1582,7 @@ class MainActivity : Activity() {
         clear.visibility = View.GONE
         val searchBox = LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL
-            background = mapSurface(12)
+            background = atlas.surface(atlas.palette.tinted, 16)
             addView(android.widget.ImageView(this@MainActivity).apply {
                 setImageResource(R.drawable.ic_map_search)
                 setColorFilter(INK)
@@ -1410,14 +1602,10 @@ class MainActivity : Activity() {
             val term = field.text.toString().trim()
             results.removeAllViews()
             clear.visibility = if (term.isEmpty()) View.GONE else View.VISIBLE
-            if (term.isEmpty()) {
-                results.addView(label("Try a hut, summit, or trailhead.", 16f, MUTED))
-                return
-            }
             results.addView(label("Searching…", 16f, MUTED))
             request = scope.launch {
                 delay(120)
-                val matches = withContext(Dispatchers.IO) { index.await()?.search(term) }
+                val matches = withContext(Dispatchers.IO) { index.await()?.let { if (term.isEmpty()) it.suggestions() else it.search(term) } }
                 results.removeAllViews()
                 if (matches.isNullOrEmpty()) {
                     results.addView(label(
@@ -1431,7 +1619,7 @@ class MainActivity : Activity() {
                             "peak" -> R.drawable.ic_map_peak
                             else -> R.drawable.ic_atlas_locate
                         }
-                        results.addView(atlas.detailRow(place.name, subtitle = placeKind(place), icon = icon) {
+                        results.addView(atlas.detailRow(place.displayName, subtitle = if (place.displayName == place.name) placeKind(place) else place.name, icon = icon) {
                             sheet.dialog.dismiss()
                             select(place)
                         })
@@ -1477,7 +1665,7 @@ class MainActivity : Activity() {
     private fun mapPanel() = column().apply {
         val fill = if (atlas.palette.appearance == AtlasAppearance.CONTRAST) PAPER
             else (PAPER and 0x00FFFFFF) or 0xED000000.toInt()
-        background = shape(fill, 20).apply { setStroke(dp(1), LINE) }
+        background = shape(fill, 28)
         setPadding(dp(14), dp(12), dp(14), dp(12))
         elevation = dp(3).toFloat()
         visibility = View.GONE

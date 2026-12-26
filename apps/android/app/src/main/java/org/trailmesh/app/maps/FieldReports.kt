@@ -115,9 +115,7 @@ internal class FieldReports(
     ) {
         val panel = column()
         val filters = LinearLayout(activity).apply {
-            background = InsetDrawable(atlas.surface(TINT, 18).apply {
-                setStroke(dp(1), LINE)
-            }, 0, dp(4), 0, dp(4))
+            background = InsetDrawable(atlas.surface(TINT, 28), 0, 0, 0, 0)
             setPadding(dp(4), 0, dp(4), 0)
         }
         val rows = column()
@@ -392,7 +390,7 @@ internal class FieldReports(
         sheet.disclosure("Report details", metadata)
         if (showOnMap || fromMap) {
             val label = if (fromMap) "Return to map" else "Show on map"
-            sheet.footer(atlas.secondaryButton(label) {
+            sheet.footer(atlas.button(label, primary = true) {
                 sheet.dialog.dismiss()
                 if (!fromMap) centerOn(MapPoint(report.latE7, report.lonE7))
             }.apply {
@@ -497,13 +495,13 @@ internal class FieldReports(
 
         sheet.section("Report type")
         sheet.content(pickerField(categories))
-        sheet.section("Status")
+        sheet.section("Condition")
         sheet.content(pickerField(conditions))
-        sheet.section("What did you observe?")
+        sheet.section("Note")
         sheet.content(notes)
         sheet.section("Report location")
         sheet.content(column().apply {
-            background = atlas.surface(TINT, 14).apply { setStroke(dp(1), LINE) }
+            background = atlas.surface(TINT, 16)
             addView(locationOption("Choose a point on the map", mapChoice, R.drawable.ic_report_pin) {
                 if (saving) return@locationOption
                 saveInputs()
@@ -615,7 +613,7 @@ internal class FieldReports(
     }
 
     private fun pickerField(spinner: Spinner) = FrameLayout(activity).apply {
-        background = atlas.surface(atlas.paper, 12).apply { setStroke(dp(1), LINE) }
+        background = atlas.surface(TINT, 14)
         spinner.background = controlBackground(Color.TRANSPARENT, 12)
         spinner.minimumHeight = dp(48)
         spinner.setPaddingRelative(dp(12), dp(4), dp(40), dp(4))
@@ -677,7 +675,7 @@ internal class FieldReports(
         button.setTextColor(if (selected) ACCENT else atlas.muted)
         button.typeface = if (selected) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
         val thumb = if (selected) atlas.paper else Color.TRANSPARENT
-        button.background = InsetDrawable(controlBackground(thumb, 16, selected), 0, dp(7), 0, dp(7))
+        button.background = InsetDrawable(controlBackground(thumb, 24), 0, dp(4), 0, dp(4))
         button.setPadding(dp(12), dp(2), dp(12), dp(2))
     }
 

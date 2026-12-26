@@ -160,7 +160,7 @@ internal class FieldSessionPanel(
         val areaChoice = area?.let { scopeChoice("Selected map area", it) }
         val choices = RadioGroup(activity).apply {
             orientation = LinearLayout.VERTICAL
-            background = atlas.surface(atlas.palette.tinted, 16).apply { setStroke(dp(1), atlas.line) }
+            background = atlas.surface(atlas.palette.tinted, 20)
             val inset = dp(8)
             setPadding(inset, 0, inset, 0)
             addView(routeChoice, RadioGroup.LayoutParams(-1, -2))
@@ -372,11 +372,7 @@ internal class FieldSessionPanel(
         }
         if (rendered == screen) return
         rendered = screen
-        sheet?.updateTitle(if (screen.command == Command.Choose && !consented && owner?.canResume != true) {
-            "Share with nearby hikers"
-        } else {
-            "Nearby"
-        })
+        sheet?.updateTitle("Nearby")
         statusRow?.visibility = if (screen.title == null) View.GONE else View.VISIBLE
         statusTitle?.text = screen.title
         scopeView?.text = screen.scope

@@ -90,6 +90,7 @@ internal class FieldRoutes(
 
     private fun startHike() {
         if (session.route == null || following) return
+        progressText = "Waiting for GPS"
         session.following = true
         centersOnLocation = true
         updateGuidance("Waiting for GPS. Follow the highlighted trail.")
@@ -127,7 +128,7 @@ internal class FieldRoutes(
     private fun showPlanner(draft: Draft, editing: Boolean, notice: String? = null) {
         val back: (() -> Unit)? = if (editing) ({ showPreview() }) else null
         val sheet = atlas.sheet(if (editing) "Edit route" else "Plan a hike", back = back)
-        sheet.choice("Start", draft.start?.name ?: "Current location", R.drawable.ic_atlas_locate) {
+        sheet.choice("Start", draft.start?.displayName ?: "Current location", R.drawable.ic_atlas_locate) {
             sheet.dialog.dismiss()
             val start = atlas.sheet("Choose a start", back = { showPlanner(draft, editing) })
             start.setting("Use current location", icon = R.drawable.ic_atlas_locate) {
@@ -144,28 +145,42 @@ internal class FieldRoutes(
             }
             show(start)
         }
-        sheet.choice("Destination", draft.destination?.name ?: "Choose a destination", R.drawable.ic_map_peak) {
+        sheet.choice("Destination", draft.destination?.displayName ?: "Choose a destination", R.drawable.ic_map_peak) {
             sheet.dialog.dismiss()
             selectPlace("Choose a destination", { showPlanner(draft, editing) }) { place ->
                 draft.destination = place
                 showPlanner(draft, editing)
             }
         }
-        sheet.setting("Maximum trail grade", "Grade ${draft.grade}", R.drawable.ic_map_peak) {
-            sheet.dialog.dismiss()
-            val grades = atlas.sheet("Maximum trail grade", back = { showPlanner(draft, editing) })
-            for (grade in 0..6) {
-                val selected = grade == draft.grade
-                val icon = if (selected) android.R.drawable.checkbox_on_background
-                    else android.R.drawable.checkbox_off_background
-                grades.setting("Grade $grade", detail = if (selected) "Selected" else null, icon = icon) {
-                    grades.dialog.dismiss()
-                    draft.grade = grade
-                    showPlanner(draft, editing)
-                }
-            }
-            show(grades)
+        sheet.section("Maximum trail grade")
+        val scale = activity.resources.displayMetrics.density
+        val gradeBar = LinearLayout(activity).apply {
+            background = atlas.surface(atlas.palette.tinted, 30)
+            setPadding(3, 3, 3, 3)
         }
+        val grades = if (draft.grade == 0) 0..6 else 1..6
+        val gradeHint = atlas.text("", 14f, atlas.muted)
+        fun selectGrade(grade: Int) {
+            draft.grade = grade
+            gradeHint.text = listOf("Ungraded", "Easy paths", "Mountain paths", "Demanding mountain paths",
+                "Alpine trails", "Demanding alpine trails", "Difficult alpine trails")[grade]
+            for (index in 0 until gradeBar.childCount) {
+                val button = gradeBar.getChildAt(index) as android.widget.Button
+                val selected = grade == index + grades.first
+                button.isSelected = selected
+                button.setTextColor(if (selected) android.graphics.Color.WHITE else atlas.ink)
+                button.background = if (selected) atlas.surface(atlas.action, 24) else null
+            }
+        }
+        for (grade in grades) {
+            val button = atlas.button(grade.toString()) { selectGrade(grade) }
+            button.setPadding(0, 0, 0, 0)
+            button.contentDescription = "Grade $grade"
+            gradeBar.addView(button, LinearLayout.LayoutParams(0, (46 * scale).toInt(), 1f))
+        }
+        selectGrade(draft.grade)
+        sheet.content(gradeBar)
+        sheet.content(gradeHint)
         val start = draft.start ?: draft.resolvedStart?.let {
             MountainPlace("", "Previous start", emptyList(), "point", it)
         }
@@ -181,17 +196,40 @@ internal class FieldRoutes(
         val samePlace = draft.start?.point?.let { it == destination?.point } == true
         if (samePlace) sheet.note("Choose a different start and destination.")
         else notice?.let(sheet::note)
-        sheet.footer(atlas.button(if (editing) "Show preview" else "Find a trail route", primary = true) {
+        sheet.footer(atlas.button(if (editing) "Show preview" else "Preview route", primary = true) {
             sheet.dialog.dismiss()
             compute(draft, editing)
         }.apply { isEnabled = destination != null && !samePlace })
         show(sheet)
     }
 
+    private val savedRoute = activity.getSharedPreferences("route-bookmark", 0)
+
+    fun savedPlan(index: PlaceIndex): Pair<String, () -> Unit>? {
+        val destination = index.byId(savedRoute.getString("destination", null) ?: return null) ?: return null
+        val origin = savedRoute.getString("origin", null)?.let { index.byId(it) ?: return null }
+        val grade = savedRoute.getInt("grade", RouteParser.DEFAULT_HIKING_DIFFICULTY)
+        return destination.displayName to {
+            if (!following) showPlanner(Draft(origin, destination, grade), editing = false)
+        }
+    }
+
     private fun showPreview(expanded: Boolean = false) {
         val route = session.route ?: return
-        val sheet = atlas.sheet(session.destination?.name ?: "Route preview", translucent = false)
-        sheet.note("From ${session.origin?.name ?: "Current location"}")
+        val sheet = atlas.sheet(session.destination?.displayName ?: "Route preview", translucent = false)
+        val destination = session.destination
+        if (destination != null && destination.id.isNotBlank() && session.origin?.id?.isBlank() != true) {
+            val saved = savedRoute.getString("destination", null) == destination.id &&
+                savedRoute.getString("origin", null) == session.origin?.id &&
+                savedRoute.getInt("grade", -1) == session.maximumGrade
+            sheet.routeBookmark(saved) { selected ->
+                val change = savedRoute.edit().clear()
+                if (selected) change.putString("destination", destination.id).putString("origin", session.origin?.id)
+                    .putInt("grade", session.maximumGrade)
+                change.apply()
+            }
+        }
+        sheet.note("From ${session.origin?.displayName ?: "Current location"}")
         val numbers = NumberFormat.getNumberInstance().apply { maximumFractionDigits = 1 }
         val minutes = (route.seconds / 60).roundToInt().coerceAtLeast(1)
         val duration = listOfNotNull(
@@ -204,35 +242,31 @@ internal class FieldRoutes(
             val metrics = listOf(
                 "Distance" to "${numbers.format(route.distanceKm)} km",
                 "Est. time" to duration,
-                "Ascent" to if (route.elevation.isEmpty()) "Unavailable" else "${climb.roundToInt()} m",
+                "Ascent" to if (route.elevation.isEmpty()) "—" else "${climb.roundToInt()} m",
             )
             for ((label, value) in metrics) {
                 addView(LinearLayout(activity).apply {
                     orientation = LinearLayout.VERTICAL
+                    addView(atlas.text(value, 22f, atlas.ink, bold = true))
                     addView(atlas.text(label, 13f, atlas.muted))
-                    addView(atlas.text(value, 16f, atlas.ink, bold = true))
                 }, LinearLayout.LayoutParams(0, -2, 1f))
             }
         })
-        if (expanded) {
-            if (route.elevation.isEmpty()) {
+        if (route.elevation.size > 1 || expanded) {
+            if (route.elevation.size < 2) {
                 sheet.note("An elevation profile isn’t available for this route.")
             } else {
                 sheet.section("Elevation profile")
                 sheet.content(elevationProfile(route.elevation))
                 val descent = route.elevation.zipWithNext().sumOf { (a, b) -> (a - b).coerceAtLeast(0.0) }
-                sheet.note("Descent: ${descent.roundToInt()} m")
+                if (expanded) sheet.note("Descent: ${descent.roundToInt()} m")
             }
         }
         sheet.setting("Reports along the route", icon = R.drawable.ic_atlas_reports) {
             sheet.dialog.dismiss()
             openReports(route) { showPreview(expanded) }
         }
-        sheet.content(atlas.mapActions(
-            atlas.secondaryButton(if (expanded) "Compact preview" else "Route details") {
-                sheet.dialog.dismiss()
-                showPreview(!expanded)
-            },
+        sheet.footer(atlas.mapActions(
             atlas.secondaryButton("Edit route") {
                 sheet.dialog.dismiss()
                 showPlanner(
@@ -240,21 +274,36 @@ internal class FieldRoutes(
                     editing = true,
                 )
             },
+            atlas.button("Start hike", primary = true) {
+                sheet.dialog.dismiss()
+                startHike()
+            },
         ))
+        sheet.row(if (expanded) "Compact preview" else "Route details") {
+            sheet.dialog.dismiss()
+            showPreview(!expanded)
+        }
         sheet.row("Clear route") {
             sheet.dialog.dismiss()
             end()
         }
-        sheet.footer(atlas.button("Start hike", primary = true) {
-            sheet.dialog.dismiss()
-            startHike()
-        })
         show(sheet)
     }
 
+    private var activeProgress: android.widget.TextView? = null
+    private var progressText = "Waiting for GPS"
+        set(value) {
+            field = value
+            activeProgress?.text = value
+        }
+
     private fun showActive() {
         val route = session.route?.takeIf { following } ?: return
-        val sheet = atlas.sheet("Active hike", translucent = false)
+        val sheet = atlas.sheet(session.destination?.displayName ?: "Active hike", translucent = false)
+        sheet.note("Active hike")
+        activeProgress = atlas.text("Waiting for GPS", 17f, atlas.ink, bold = true).also { sheet.content(it) }
+        activeProgress?.text = progressText
+        if (route.elevation.size > 1) sheet.content(elevationProfile(route.elevation))
         sheet.setting("Reports along the route", icon = R.drawable.ic_atlas_reports) {
             sheet.dialog.dismiss()
             openReports(route) { showActive() }
@@ -268,7 +317,7 @@ internal class FieldRoutes(
             openLocationSettings()
         }
         sheet.footer(atlas.mapActions(
-            atlas.secondaryButton(if (centersOnLocation) "Pause centering" else "Follow location") {
+            atlas.button(if (centersOnLocation) "Pause centering" else "Follow location", primary = true) {
                 toggleCentering()
                 sheet.dialog.dismiss()
                 showActive()
@@ -285,7 +334,11 @@ internal class FieldRoutes(
                 show(confirm)
             },
         ))
-        show(sheet)
+        planner = sheet.dialog
+        sheet.show {
+            if (planner === sheet.dialog) planner = null
+            if (activeProgress?.isAttachedToWindow != true) activeProgress = null
+        }
         sheet.dialog.window?.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
     }
 
@@ -310,9 +363,15 @@ internal class FieldRoutes(
                 val y = pad + plotHeight * (1 - (value - low) / range).toFloat()
                 if (index == 0) path.moveTo(x, y) else path.lineTo(x, y)
             }
-            paint.color = atlas.ink
+            paint.color = atlas.action
             paint.style = Paint.Style.STROKE
             paint.strokeWidth = 2 * resources.displayMetrics.density
+            canvas.drawPath(path, paint)
+            path.lineTo(width - pad, height - pad)
+            path.lineTo(pad, height - pad)
+            path.close()
+            paint.style = Paint.Style.FILL
+            paint.alpha = 35
             canvas.drawPath(path, paint)
         }
     }
@@ -383,6 +442,7 @@ internal class FieldRoutes(
     }
 
     fun locationUnavailable() {
+        progressText = "Location unavailable"
         guidanceJob?.cancel()
         if (following) {
             updateGuidance("Location unavailable · Follow the highlighted trail")
@@ -398,6 +458,7 @@ internal class FieldRoutes(
         val current = session.route ?: return
         if (!following || guidanceJob?.isActive == true) return
         if (fix.accuracy > 60f) {
+            progressText = "Waiting for a precise location"
             updateGuidance("GPS is imprecise · Follow the highlighted trail")
             return
         }
@@ -405,6 +466,12 @@ internal class FieldRoutes(
             val point = fix.mapPoint()
             val match = withContext(Dispatchers.Default) { current.matchPosition(point) }
             if (session.route !== current || !following) return@launch
+            progressText = if (match.distanceM > maxOf(35.0, fix.accuracy.toDouble())) "Off route" else {
+                val index = match.shapePosition.toInt().coerceAtMost(current.points.lastIndex - 1)
+                var meters = (1 - (match.shapePosition - index)) * RouteParser.distance(current.points[index], current.points[index + 1])
+                for (j in index + 1 until current.points.lastIndex) meters += RouteParser.distance(current.points[j], current.points[j + 1])
+                "%.1f km remaining".format(meters / 1000) + if (fix.hasAltitude()) "   ·   ${fix.altitude.roundToInt()} m" else ""
+            }
             val lastPoint = current.points.last()
             when {
                 match.distanceM > maxOf(35.0, fix.accuracy * 2.0) ->

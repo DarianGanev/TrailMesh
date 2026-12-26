@@ -381,6 +381,11 @@ class PlaceIndex private constructor(private val places: List<MountainPlace>) {
             ?.first ?: place
     }
 
+    fun suggestions() = (listOfNotNull(byId("way/91744897"), byId("node/274078291")) +
+        places.filter { it.kind == "hut" || it.kind == "peak" }.take(12)).distinctBy { it.id }
+
+    fun byId(id: String) = places.firstOrNull { it.id == id }
+
     fun search(q: String): List<MountainPlace> {
         val tokens = words(q)
         if (tokens.isEmpty()) return emptyList()
