@@ -29,13 +29,13 @@ enum AtlasAppearance: String, CaseIterable, Identifiable {
 }
 
 enum AtlasStyle {
-    static let ink = adaptive(0x102c35, 0xedf5f4)
-    static let muted = adaptive(0x455b60, 0xb8cbcd)
-    static let accent = adaptive(0x164b56, 0xa0d7e2)
+    static let ink = adaptive(0x10293f, 0xedf5f4)
+    static let muted = adaptive(0x49627b, 0xb8cbcd)
+    static let accent = adaptive(0x164ec7, 0xa9c8ff)
     static let onAccent = adaptive(0xffffff, 0x0b2730)
-    static let surface = adaptive(0xf6f8f7, 0x172629)
-    static let subtle = adaptive(0xe7eeee, 0x23373b)
-    static let rule = adaptive(0xcad8d8, 0x405356)
+    static let surface = adaptive(0xffffff, 0x172629)
+    static let subtle = adaptive(0xeff3f8, 0x23373b)
+    static let rule = adaptive(0xd9e3ef, 0x405356)
     static let mapWash = adaptive(0xeaf3ed, 0x172527)
 
     private static func adaptive(_ light: UInt32, _ dark: UInt32) -> Color {
@@ -58,12 +58,14 @@ struct AtlasSettings: View {
     var openDiagnostics: (() -> Void)? = nil
     @State private var page: Page?
 
-    private enum Page { case maps, permissions, appearance, sharing, credits }
+    private enum Page { case maps, layers, permissions, appearance, sharing, credits }
 
     var body: some View {
         switch page {
         case .maps:
             AtlasOfflineMaps(model: model, back: showSettings, showOnMap: showRegion)
+        case .layers:
+            CairnLayers(back: showSettings)
         case .permissions:
             AtlasPermissions(location: location, back: showSettings)
         case .appearance:
@@ -89,9 +91,12 @@ struct AtlasSettings: View {
             AtlasMapCredits(attribution: model.attribution, back: showSettings)
         case nil:
             AtlasSheet("Settings") {
-                group("On this phone") {
+                group("Maps") {
                     setting("Offline maps and storage", subtitle: model.hasDownloadedMap ? "Rila is downloaded" : nil,
                             icon: "square.3.layers.3d", page: .maps)
+                    setting("Map layers", icon: "square.2.layers.3d", page: .layers)
+                }
+                group("On this phone") {
                     setting("Location and Bluetooth", icon: "location", page: .permissions)
                     setting("Appearance", icon: "sun.max", detail: appearance.name, page: .appearance)
                 }
@@ -132,8 +137,29 @@ struct AtlasSettings: View {
         VStack(alignment: .leading, spacing: 2) {
             Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(AtlasStyle.muted)
                 .accessibilityAddTraits(.isHeader)
-            content()
+            VStack(spacing: 0, content: content)
+                .padding(.horizontal, 14)
+                .background(AtlasStyle.surface, in: RoundedRectangle(cornerRadius: 18))
         }
+    }
+}
+
+struct CairnLayers: View {
+    var back: (() -> Void)? = nil
+    @AppStorage("showTerrain") private var terrain = true
+    @AppStorage("showPeaks") private var peaks = true
+    @AppStorage("showReports") private var reports = true
+
+    var body: some View {
+        AtlasSheet("Map layers", back: back) {
+            Picker("Map style", selection: $terrain) {
+                Text("Terrain").tag(true)
+                Text("Light").tag(false)
+            }.pickerStyle(.segmented)
+            Toggle("Peak labels", isOn: $peaks).frame(minHeight: 48)
+            AtlasDivider()
+            Toggle("Trail reports", isOn: $reports).frame(minHeight: 48)
+        }.tint(AtlasStyle.accent)
     }
 }
 

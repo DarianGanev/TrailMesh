@@ -373,6 +373,7 @@ struct ExploreReportsList: View {
                 Text("Expired").tag(true)
             }
             .pickerStyle(.segmented)
+            .padding(6).background(AtlasStyle.subtle, in: Capsule())
             let matching = entries.entries.filter { ExploreReports.current($0, at: date) != expired }
             if let error = entries.error {
                 Text(error).foregroundStyle(AtlasStyle.muted)
@@ -534,7 +535,10 @@ struct ExploreReportDetails: View {
                 .padding(.top, 8)
             }
             .frame(minHeight: 44)
-            if let onMap { Button("Show on map", action: onMap).frame(minHeight: 44) }
+            if let onMap {
+                Button(action: onMap) { Label("Show on map", systemImage: "mappin.circle") }
+                    .buttonStyle(AtlasActionStyle())
+            }
         }
     }
 
@@ -559,16 +563,26 @@ struct ExploreReportComposer: View {
 
     var body: some View {
         AtlasSheet(title: "Leave a report", canClose: !saving) {
+            Text("Report type").font(.subheadline.weight(.semibold))
             Picker("Report type", selection: $form.category) {
                 ForEach(ReportCategory.allCases) { category in
                     Text(category.title).tag(category)
                 }
             }
-            .frame(minHeight: 44)
-            Picker("Status", selection: $form.status) {
+            .pickerStyle(.menu)
+            .frame(maxWidth: .infinity, minHeight: 50, alignment: .leading)
+            .padding(.horizontal, 12)
+            .background(AtlasStyle.subtle, in: RoundedRectangle(cornerRadius: 14))
+            .tint(AtlasStyle.ink)
+            Text("Condition").font(.subheadline.weight(.semibold))
+            Picker("Condition", selection: $form.status) {
                 ForEach(form.category.statuses, id: \.self) { Text($0.capitalized) }
             }
-            .frame(minHeight: 44)
+            .pickerStyle(.menu)
+            .frame(maxWidth: .infinity, minHeight: 50, alignment: .leading)
+            .padding(.horizontal, 12)
+            .background(AtlasStyle.subtle, in: RoundedRectangle(cornerRadius: 14))
+            .tint(AtlasStyle.ink)
             VStack(alignment: .leading, spacing: 4) {
                 Text("What did you observe?").font(.subheadline.weight(.semibold))
                 TextField("Describe what you saw", text: $form.note, axis: .vertical)

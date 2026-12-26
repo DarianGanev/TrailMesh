@@ -5,7 +5,7 @@ extension HikingRoute {
         public let offset: Double
         let position: MapPoint
         let shapeIndex: Double
-        let distanceAlong: Double
+        public let distanceAlong: Double
     }
 
     /// Prefer the geometric nearest segment. When segments overlap, use recent progress

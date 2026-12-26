@@ -12,15 +12,16 @@ final class AtlasUITests: XCTestCase {
         let enabled = XCTNSPredicateExpectation(predicate: NSPredicate(format: "enabled == true"), object: plan)
         XCTAssertEqual(XCTWaiter.wait(for: [enabled], timeout: 20), .completed)
         XCTAssertFalse(app.buttons["© OpenStreetMap"].exists)
-        let park = app.staticTexts["Rila National Park"]
+        let park = app.staticTexts["Rila"]
         let summit = app.staticTexts["Мальовица"]
         XCTAssertTrue(park.exists)
         XCTAssertFalse(app.staticTexts["Malyovitsa"].exists, "Launch must leave the map place unselected")
         let settings = app.buttons["Settings"]
-        XCTAssertGreaterThan(search.frame.minY, app.frame.midY, "Map tools belong in the lower half")
-        XCTAssertLessThanOrEqual(settings.frame.maxY, min(plan.frame.minY, reports.frame.minY),
-                                 "The entire tool rail belongs above the bottom actions")
-        XCTAssertEqual(plan.frame.midY, reports.frame.midY, accuracy: 8, "Map actions share one row at default text size")
+        XCTAssertLessThan(settings.frame.maxY, app.frame.midY)
+        XCTAssertEqual(plan.frame.midY, search.frame.midY, accuracy: 8)
+        XCTAssertLessThan(plan.frame.maxY, reports.frame.minY)
+        XCTAssertTrue(app.buttons["Saved"].isHittable)
+        XCTAssertTrue(app.buttons["Map"].isSelected)
         capture("atlas-explore")
 
         search.tap()
@@ -55,7 +56,7 @@ final class AtlasUITests: XCTestCase {
         XCTAssertTrue(plannerTitle.waitForExistence(timeout: 8))
         XCTAssertEqual(plannerTitle.label, "Plan a hike")
         XCTAssertTrue(app.staticTexts["Maximum trail grade"].exists)
-        let findRoute = app.buttons["Find a trail route"]
+        let findRoute = app.buttons["Preview route"]
         XCTAssertTrue(findRoute.exists)
         XCTAssertGreaterThan(findRoute.frame.midY, app.frame.maxY - 100, "The route action stays in the sheet footer")
         XCTAssertLessThan(plannerTitle.frame.midX, app.buttons["Close"].frame.midX)
@@ -67,11 +68,8 @@ final class AtlasUITests: XCTestCase {
         try findPlace("Malyovitsa Hut", selecting: "Хижа Мальовица", in: app)
         app.buttons["Destination"].tap()
         try findPlace("Malyovitsa", selecting: "Мальовица", in: app)
-        let grade = app.descendants(matching: .any).matching(identifier: "atlas.route.grade").firstMatch
-        XCTAssertTrue(grade.waitForExistence(timeout: 8))
-        if !grade.isHittable { app.scrollViews.firstMatch.swipeUp() }
-        grade.tap()
         let gradeThree = app.buttons["Grade 3"]
+        if !gradeThree.isHittable { app.scrollViews.firstMatch.swipeUp() }
         XCTAssertTrue(gradeThree.waitForExistence(timeout: 8))
         gradeThree.tap()
         XCTAssertTrue(findRoute.isEnabled)
@@ -119,7 +117,14 @@ final class AtlasUITests: XCTestCase {
         XCTAssertTrue(hideHike.waitForExistence(timeout: 8))
         hideHike.tap()
 
-        app.buttons["Offline maps"].tap()
+        app.buttons["Map layers"].tap()
+        XCTAssertTrue(app.switches["Peak labels"].waitForExistence(timeout: 8))
+        capture("cairn-layers")
+        try closeSheet(app)
+        settings.tap()
+        let offline = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Offline maps and storage")).firstMatch
+        XCTAssertTrue(offline.waitForExistence(timeout: 8))
+        offline.tap()
         XCTAssertTrue(app.staticTexts["Downloaded maps"].waitForExistence(timeout: 8))
         capture("atlas-offline-maps")
         try closeSheet(app)
@@ -168,6 +173,41 @@ final class AtlasUITests: XCTestCase {
     }
 
     @MainActor
+    func testSavedPlacesAndReportDraft() throws {
+        let app = try launch(installedMap: true)
+        let saved = app.buttons["Saved"]
+        XCTAssertTrue(saved.waitForExistence(timeout: 20))
+        let ready = XCTNSPredicateExpectation(predicate: NSPredicate(format: "enabled == true"), object: saved)
+        XCTAssertEqual(XCTWaiter.wait(for: [ready], timeout: 20), .completed)
+        for (name, image) in [("Malyovitsa Hut", "hut"), ("Malyovitsa Peak", "peak")] {
+            saved.tap()
+            let suggestion = app.buttons[name].firstMatch
+            XCTAssertTrue(suggestion.waitForExistence(timeout: 8))
+            if image == "hut" { capture("cairn-saved") }
+            suggestion.tap()
+            let locate = app.buttons["Show on map"]
+            XCTAssertTrue(locate.waitForExistence(timeout: 8))
+            capture("cairn-" + image)
+            if !locate.isHittable { app.scrollViews.firstMatch.swipeUp() }
+            locate.tap()
+            XCTAssertTrue(locate.waitForNonExistence(timeout: 8))
+        }
+        app.buttons["Reports"].tap()
+        let compose = app.buttons["Leave a report"]
+        XCTAssertTrue(compose.waitForExistence(timeout: 8))
+        app.segmentedControls.buttons["Expired"].tap()
+        capture("cairn-expired")
+        compose.tap()
+        let pin = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Choose a point on the map")).firstMatch
+        XCTAssertTrue(pin.waitForExistence(timeout: 8))
+        capture("cairn-compose")
+        if !pin.isHittable { app.scrollViews.firstMatch.swipeUp() }
+        pin.tap()
+        XCTAssertTrue(app.buttons["Use map center"].waitForExistence(timeout: 8))
+        capture("cairn-report-pin")
+    }
+
+    @MainActor
     func testEmptyMapOffersRegionCatalog() throws {
         let app = try launch(installedMap: false)
         XCTAssertTrue(app.staticTexts["No maps downloaded"].waitForExistence(timeout: 15))
@@ -180,7 +220,44 @@ final class AtlasUITests: XCTestCase {
     }
 
     @MainActor
-    private func launch(installedMap: Bool) throws -> XCUIApplication {
+    func testWelcomeScreen() throws {
+        let app = try launch(installedMap: false, completedWelcome: false)
+        let start = app.buttons["Try a sample hike"]
+        XCTAssertTrue(start.waitForExistence(timeout: 20))
+        XCTAssertTrue(app.staticTexts["Hike beyond coverage"].exists)
+        XCTAssertTrue(app.buttons["Skip tour"].isHittable)
+        capture("atlas-welcome")
+        start.tap()
+        XCTAssertTrue(app.buttons["Malyovitsa Peak"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Choose Malyovitsa Peak"].isHittable)
+        capture("cairn-summit")
+        app.buttons["Malyovitsa Peak"].tap()
+        XCTAssertTrue(app.buttons["Read the report"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Hazard"].isHittable)
+        capture("cairn-route")
+        app.buttons["Hazard"].tap()
+        XCTAssertTrue(app.buttons["See how sharing works"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Loose rocks"].exists)
+        capture("cairn-report")
+        app.buttons["See how sharing works"].tap()
+        XCTAssertTrue(app.buttons["Explore the map"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Sharing stays off in this demo."].exists)
+        capture("cairn-sharing")
+        app.buttons["Back"].tap()
+        XCTAssertTrue(app.buttons["See how sharing works"].waitForExistence(timeout: 5))
+        app.buttons["Back"].tap()
+        XCTAssertTrue(app.buttons["Read the report"].waitForExistence(timeout: 5))
+        app.buttons["Back"].tap()
+        XCTAssertTrue(app.buttons["Choose Malyovitsa Peak"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Back"].waitForExistence(timeout: 5))
+        app.buttons["Back"].tap()
+        XCTAssertTrue(start.waitForExistence(timeout: 5))
+        app.buttons["Skip tour"].tap()
+        XCTAssertTrue(start.waitForNonExistence(timeout: 5))
+    }
+
+    @MainActor
+    private func launch(installedMap: Bool, completedWelcome: Bool = true) throws -> XCUIApplication {
         let environment = ProcessInfo.processInfo.environment
         guard let root = environment["TRAILMESH_ATLAS_TEST_STORE"],
               let revision = environment["TRAILMESH_ATLAS_TEST_REVISION"],
@@ -191,7 +268,8 @@ final class AtlasUITests: XCTestCase {
         app.launchEnvironment["TRAILMESH_ATLAS_TEST_STORE"] = installedMap ? root : root + "-empty"
         app.launchEnvironment["TRAILMESH_ATLAS_TEST_HASH"] = hash
         app.launchEnvironment["TRAILMESH_ATLAS_TEST_REVISION"] = revision
-        app.launchArguments += ["-trailmesh.completedWelcome", "YES", "-trailmesh.atlasAppearance", "light"]
+        app.launchArguments += ["-trailmesh.completedWelcome", completedWelcome ? "YES" : "NO",
+                                "-trailmesh.atlasAppearance", "light"]
         app.launch()
         return app
     }

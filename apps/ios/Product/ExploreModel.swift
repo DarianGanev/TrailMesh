@@ -45,48 +45,68 @@ final class ExploreMapResources: Sendable {
     private static func exploreStyle(_ resolved: Data) throws -> Data {
         guard var style = try JSONSerialization.jsonObject(with: resolved) as? [String: Any],
               let layers = style["layers"] as? [[String: Any]] else { return resolved }
-        style["layers"] = layers.map { source in
+        var captions: [[String: Any]] = []
+        var styled = layers.map { source in
             var layer = source
             var paint = layer["paint"] as? [String: Any] ?? [:]
             switch layer["id"] as? String {
+            case "landcover":
+                paint["fill-color"] = ["match", ["get", "class"], "wood", "#dcf6ef", "grass", "#edf9f7", "#f8fbfb"] as [Any]
+            case "trail-halo":
+                paint["line-color"] = "#ffffff"
             case "paper":
-                paint["background-color"] = "#e9e6d6"
+                paint["background-color"] = "#f9fcfc"
             case "mountain-relief":
-                paint["hillshade-shadow-color"] = "#586664"
-                paint["hillshade-highlight-color"] = "#fffdf5"
-                paint["hillshade-exaggeration"] = 0.49
+                paint["hillshade-shadow-color"] = "#799293"
+                paint["hillshade-highlight-color"] = "#ffffff"
+                paint["hillshade-exaggeration"] = 0.32
             case "footpaths":
-                paint["line-color"] = "#4b5350"
-                paint["line-width"] = ["interpolate", ["linear"], ["zoom"], 10, 1.05, 15, 2.1] as [Any]
-                paint["line-dasharray"] = [2.1, 1.65]
+                paint["line-color"] = "#40585c"
+                paint["line-width"] = 2.8
+                paint["line-dasharray"] = [1.85, 1.5]
             case "tracks":
-                paint["line-color"] = "#827d63"
+                paint["line-color"] = "#677c7b"
             case "trail-names":
                 layer["minzoom"] = 13.5
-                paint["text-color"] = "#4b5350"
+                paint["text-color"] = "#40585c"
             case "water":
-                paint["fill-color"] = "#7aa9bb"
+                paint["fill-color"] = "#6cb6dd"
             case "streams":
-                paint["line-color"] = "#357f9e"
-                paint["line-opacity"] = 0.8
+                paint["line-color"] = "#58a6cd"
+                paint["line-opacity"] = 0.65
+                paint["line-width"] = 1.9
             case "huts", "peaks":
                 guard var layout = layer["layout"] as? [String: Any] else { return source }
-                if let field = layout["text-field"] as? [Any], field.count == 3,
-                   field.first as? String == "concat" {
-                    layout["text-field"] = field[2]
-                }
                 let isHut = (layer["id"] as? String) == "huts"
+                let localName = isHut ? "Malyovitsa Hut" : "Malyovitsa"
+                let local: [Any] = ["==", ["get", "name:en"], localName]
+                var label = source
+                let identifier = isHut ? "hut-caption" : "peak-caption"
+                label["id"] = identifier
+                label["paint"] = nil
+                label["filter"] = source["filter"].map { ["all", $0, local] as [Any] } ?? local
+                label["layout"] = ["icon-image": identifier, "icon-anchor": isHut ? "right" : "bottom-left",
+                                   "icon-offset": isHut ? [-16, 0] : [-15, -14],
+                                   "icon-ignore-placement": true, "icon-allow-overlap": true] as [String: Any]
+                captions.append(label)
+                let name: [Any] = ["coalesce", ["get", "name:en"], ["get", "name:bg"], ["get", "name:latin"], ["get", "name"]]
+                let elevation: [Any] = ["concat", "\n", ["to-string", ["get", "ele"]] as [Any], " m"]
+                let caption: [Any] = ["case", local, "", name]
+                let altitude: [Any] = ["case", local, "", ["has", "ele"], elevation, ""]
+                layout["text-field"] = ["format", caption, [String: Any](), altitude, ["font-scale": 0.84]] as [Any]
+                layout["text-justify"] = isHut ? "right" : "left"
                 layout["icon-image"] = isHut ? "trailmesh-hut" : "trailmesh-peak"
-                layout["text-size"] = isHut ? 13 : 12
+                layout["text-size"] = 14
                 layout["icon-padding"] = 6
-                layout["text-anchor"] = "left"
-                layout["text-offset"] = [0.8, 0]
+                layout["text-anchor"] = isHut ? "right" : "bottom-left"
+                layout["text-offset"] = isHut ? [-1.2, 0] : [-0.8, -1]
                 layout["text-max-width"] = 12
                 layout["text-padding"] = 5
                 layout["text-optional"] = true
-                paint["text-color"] = "#252c26"
-                paint["text-halo-width"] = 1.5
-                paint["text-halo-color"] = "#fffdf3"
+                paint["text-color"] = "#10293a"
+                paint["text-halo-blur"] = 1.0
+                paint["text-halo-width"] = 1.2
+                paint["text-halo-color"] = "#ffffff"
                 layer["layout"] = layout
             default:
                 return source
@@ -94,6 +114,18 @@ final class ExploreMapResources: Sendable {
             layer["paint"] = paint
             return layer
         }
+        // The offline water_name layer only includes this point from z14.
+        if var sources = style["sources"] as? [String: Any] {
+            let geometry: [String: Any] = ["type": "Point", "coordinates": [23.36876214, 42.17213872]]
+            let lake: [String: Any] = ["type": "Feature", "properties": ["name": "Elenino Lake"], "geometry": geometry]
+            sources["elenino"] = ["type": "geojson", "data": lake] as [String: Any]
+            style["sources"] = sources
+            let layout: [String: Any] = ["icon-image": "lake-caption", "icon-offset": [0, -49],
+                                         "icon-ignore-placement": true]
+            styled.append(["id": "elenino-label", "source": "elenino", "type": "symbol",
+                           "minzoom": 13.83, "maxzoom": 14, "layout": layout])
+        }
+        style["layers"] = styled + captions
         return try JSONSerialization.data(withJSONObject: style, options: [.sortedKeys])
     }
 

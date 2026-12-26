@@ -3,6 +3,16 @@ import TrailMeshMaps
 import TrailMeshReports
 import UIKit
 
+extension Place {
+    var displayName: String {
+        switch id {
+        case "way/91744897": "Malyovitsa Hut"
+        case "node/274078291": "Malyovitsa Peak"
+        default: name
+        }
+    }
+}
+
 struct ExplorePlaceDetails: View {
     private enum Page {
         case place, information, reports, photos
@@ -22,7 +32,14 @@ struct ExplorePlaceDetails: View {
     private static let hutSite = URL(string: "https://www.btsbg.org/hizhi/hizha-malovica")!
     private static let hutArticle = URL(string: "https://bg.wikipedia.org/wiki/Мальовица_(хижа)")!
     private static let hutPhone = URL(string: "tel:+359882966301")!
-    private static let photos = [
+    private static let peakPhotos = [
+        Photo(asset: "MalyovitsaPeak", caption: "Malyovitsa Peak",
+              source: URL(string: "https://commons.wikimedia.org/wiki/File:Мальовица.jpg")!, license: "Mishlence · CC BY 3.0"),
+        Photo(asset: "MalyovitsaValley", caption: "Malyovitsa valley",
+              source: URL(string: "https://commons.wikimedia.org/wiki/File:Malyovitsa.JPG")!, license: "Preslav")
+    ]
+    private var photos: [Photo] { isMalyovitsaHut ? Array(Self.hutPhotos.reversed()) : Self.peakPhotos }
+    private static let hutPhotos = [
         Photo(asset: "HutMalyovitsaWinter", caption: "Malyovitsa hut in snow",
               source: URL(string: "https://commons.wikimedia.org/wiki/File:H_Maliovica_IMG_3256.jpg")!, license: "4.0"),
         Photo(asset: "HutMalyovitsaAutumn", caption: "Malyovitsa hut in autumn",
@@ -36,6 +53,8 @@ struct ExplorePlaceDetails: View {
     let place: Place
     let manifest: RegionManifest
     let canPlan: Bool
+    let reportCount: Int
+    let showOnMap: () -> Void
     let receiptRevision: UInt64
     let plan: () -> Void
     let showReportOnMap: (StoredReport) -> Void
@@ -47,21 +66,44 @@ struct ExplorePlaceDetails: View {
     var body: some View {
         switch page {
         case .place:
-            AtlasSheet(place.name) {
-                Text(placeSummary).foregroundStyle(AtlasStyle.muted)
+            VStack(alignment: .leading, spacing: 0) {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text(place.displayName).font(.title.bold()).accessibilityAddTraits(.isHeader)
+                        if isMalyovitsaHut || place.id == Self.summitID {
+                            Text(isMalyovitsaHut ? "Хижа Мальовица · Rila National Park" : "Връх Мальовица · Rila National Park")
+                                .font(.subheadline).foregroundStyle(AtlasStyle.muted)
+                            photoPreviews.padding(.top, 8)
+                            AtlasRow(title: "Elevation", icon: "mountain.2", detail: isMalyovitsaHut ? "1,976 m" : "2,729 m")
+                            if isMalyovitsaHut {
+                                Text("A mountain hut in the Malyovitsa valley, on the approach to the peak. Check the latest water and trail reports before leaving.")
+                                    .font(.subheadline).lineSpacing(3).foregroundStyle(AtlasStyle.muted)
+                            }
+                        } else {
+                            Text(placeSummary).foregroundStyle(AtlasStyle.muted)
+                        }
+                        VStack(spacing: 0) {
+                            AtlasDivider()
+                            journeyRow("Reports here", icon: "text.bubble", detail: "\(reportCount) recent") { page = .reports }
+                            AtlasDivider()
+                            journeyRow("Show on map", icon: "mappin.circle", action: showOnMap)
+                        }
+                        if isMalyovitsaHut || place.id == Self.summitID {
+                            Link("Read on Wikipedia ↗", destination: isMalyovitsaHut ? Self.hutArticle : URL(string: "https://bg.wikipedia.org/wiki/Мальовица")!)
+                                .font(.subheadline).underline().tint(AtlasStyle.accent).frame(minHeight: 44)
+                        }
+                    }
+                }
                 if canPlan {
                     Button(action: plan) {
-                        Label("Plan a route", systemImage: "point.topleft.down.to.point.bottomright.curvepath")
-                    }
-                    .buttonStyle(AtlasActionStyle())
-                }
-                if isMalyovitsaHut { phoneLink }
-                journeyRow(reportsTitle, icon: "text.bubble") { page = .reports }
-                if isMalyovitsaHut {
-                    photoPreviews
-                    journeyRow("Hut information", icon: "info.circle") { page = .information }
+                        Label("Plan a hike", systemImage: "point.topleft.down.to.point.bottomright.curvepath")
+                    }.buttonStyle(AtlasActionStyle()).padding(.top, 8)
                 }
             }
+            .foregroundStyle(AtlasStyle.ink)
+            .padding(20)
+            .background(AtlasStyle.surface, in: RoundedRectangle(cornerRadius: 30))
+            .padding(.horizontal, 12)
         case .information:
             AtlasSheet("Hut information", back: { page = .place }) {
                 Text("The hut sits in the Malyovitsa River valley in northwestern Rila. It opened as a mountain shelter in 1934 and is a stop on the E4 trail.")
@@ -82,8 +124,8 @@ struct ExplorePlaceDetails: View {
                 phoneLink
             }
         case .photos:
-            let photo = Self.photos[photoIndex]
-            AtlasSheet("Hut photos", back: { page = galleryReturn }) {
+            let photo = photos[photoIndex]
+            AtlasSheet(isMalyovitsaHut ? "Hut photos" : "Summit photos", back: { page = galleryReturn }) {
                 Image(photo.asset)
                     .resizable().scaledToFit()
                     .frame(maxWidth: .infinity)
@@ -98,7 +140,7 @@ struct ExplorePlaceDetails: View {
                     }
                     .disabled(photoIndex == 0)
                     Spacer()
-                    Text("\(photoIndex + 1) of \(Self.photos.count)").font(.subheadline)
+                    Text("\(photoIndex + 1) of \(photos.count)").font(.subheadline)
                     Spacer()
                     Button {
                         photoIndex += 1
@@ -106,12 +148,18 @@ struct ExplorePlaceDetails: View {
                         Label("Next photo", systemImage: "chevron.right").labelStyle(.iconOnly)
                             .frame(width: 44, height: 44)
                     }
-                    .disabled(photoIndex == Self.photos.count - 1)
+                    .disabled(photoIndex == photos.count - 1)
+                }
+                if isMalyovitsaHut {
+                    phoneLink
+                    journeyRow("Hut information", icon: "info.circle") { page = .information }
                 }
                 DisclosureGroup("Source and license") {
                     VStack(alignment: .leading, spacing: 10) {
-                        Link("Deyan Vasilev (Dido3), Wikimedia Commons", destination: photo.source)
-                        Link("CC BY-SA \(photo.license)", destination: photo.licenseURL)
+                        if isMalyovitsaHut {
+                            Link("Deyan Vasilev (Dido3), Wikimedia Commons", destination: photo.source)
+                            Link("CC BY-SA \(photo.license)", destination: photo.licenseURL)
+                        } else { Link(photo.license, destination: photo.source) }
                     }
                     .font(.subheadline)
                 }
@@ -164,34 +212,38 @@ struct ExplorePlaceDetails: View {
     }
 
     private var photoPreviews: some View {
-        HStack(spacing: 10) {
-            ForEach(Self.photos.indices, id: \.self) { index in
-                let photo = Self.photos[index]
-                Button {
-                    photoIndex = index
-                    galleryReturn = page
-                    page = .photos
-                } label: {
-                    Image(photo.asset)
-                        .resizable().scaledToFill()
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 102)
-                        .clipShape(RoundedRectangle(cornerRadius: 12))
-                        .accessibilityLabel(photo.caption)
+        GeometryReader { proxy in
+            HStack(spacing: 4) {
+                ForEach(photos.indices, id: \.self) { index in
+                    let photo = photos[index]
+                    Button {
+                        photoIndex = index
+                        galleryReturn = page
+                        page = .photos
+                    } label: {
+                        Image(photo.asset)
+                            .resizable().scaledToFill()
+                            .frame(width: (proxy.size.width - 4) * (index == 0 ? 0.62 : 0.38), height: 178)
+                            .clipped()
+                            .accessibilityLabel(photo.caption)
+                    }
+                    .buttonStyle(.plain)
                 }
-                .buttonStyle(.plain)
             }
         }
+        .frame(height: 178)
+        .clipShape(RoundedRectangle(cornerRadius: 16))
     }
 
-    private func journeyRow(_ title: String, icon: String, action: @escaping () -> Void) -> some View {
+    private func journeyRow(_ title: String, icon: String, detail: String? = nil, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             HStack {
-                AtlasRow(title: title, icon: icon)
+                AtlasRow(title: title, icon: icon, detail: detail)
                 Image(systemName: "chevron.right").font(.caption).accessibilityHidden(true)
             }
         }
         .buttonStyle(.plain)
+        .accessibilityLabel(title)
     }
 }
 
@@ -326,7 +378,7 @@ struct ExploreRouteDetails: View {
             AtlasDivider()
             if let gain = route.elevationGainMeters, let loss = route.elevationLossMeters {
                 Text("Elevation profile").font(.headline)
-                profile
+                CairnElevation(route: route)
                 LabeledContent("Ascent", value: "\(gain.formatted()) m")
                 LabeledContent("Descent", value: "\(loss.formatted()) m")
             } else {
@@ -345,7 +397,13 @@ struct ExploreRouteDetails: View {
         }
     }
 
-    private var profile: some View {
+}
+
+struct CairnElevation: View {
+    let route: HikingRoute
+    var height: CGFloat = 120
+
+    var body: some View {
         VStack {
             Canvas { graphics, size in
                 let samples = route.elevationMeters
@@ -365,7 +423,7 @@ struct ExploreRouteDetails: View {
                 graphics.fill(area, with: .color(AtlasStyle.accent.opacity(0.13)))
                 graphics.stroke(line, with: .color(AtlasStyle.accent), lineWidth: 2)
             }
-            .frame(height: 120)
+            .frame(height: height)
             HStack { Text("Start"); Spacer(); Text("Finish") }
                 .font(.caption).foregroundStyle(AtlasStyle.muted)
         }

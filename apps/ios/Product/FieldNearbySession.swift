@@ -158,7 +158,7 @@ struct FieldNearbyView: View {
     @Environment(\.openURL) private var openURL
 
     var body: some View {
-        AtlasSheet(title: nearby.intended ? "Nearby" : "Share with nearby hikers") {
+        AtlasSheet(title: "Nearby") {
             if nearby.intended {
                 AtlasRow(title: status,
                          subtitle: nearby.scope == .route ? "Along your planned route" : "Within 5 km of your selected point",
@@ -182,7 +182,7 @@ struct FieldNearbyView: View {
                 } else if nearby.didStop {
                     Label("Sharing stopped", systemImage: "stop.circle")
                 }
-                Text("Choose where to exchange public trail reports.")
+                Text("Exchange public reports with hikers nearby. Your route and live location stay private.").font(.subheadline).foregroundStyle(AtlasStyle.muted)
                 VStack(spacing: 0) {
                     Button { nearby.selectRoute() } label: {
                         AtlasRow(title: "Your planned route", subtitle: route == nil ? "Plan a route first" : nil,
@@ -193,14 +193,14 @@ struct FieldNearbyView: View {
                     .accessibilityAddTraits(nearby.scope == .route && route != nil ? .isSelected : [])
                     AtlasDivider()
                     Button(action: pickArea) {
-                        AtlasRow(title: "An area on the map", subtitle: nearby.area == nil ? nil : "Area selected",
+                        AtlasRow(title: "An area on the map", subtitle: nearby.area == nil ? "5 km radius" : "Area selected",
                                  icon: nearby.scope == .area ? "checkmark.circle.fill" : "circle")
                     }
                     .buttonStyle(.plain)
                     .accessibilityAddTraits(nearby.scope == .area ? .isSelected : [])
                     AtlasDivider()
                 }
-                Toggle("Share public reports this session", isOn: $consent)
+                Toggle("Share public reports this session", isOn: $consent).tint(AtlasStyle.accent)
                 Text("Other hikers can receive the report’s location, time and note. Your route and live location stay on this phone. Sharing pauses when TrailMesh leaves the foreground.")
                     .font(.subheadline).foregroundStyle(AtlasStyle.muted)
             }

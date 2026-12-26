@@ -16,7 +16,7 @@ struct AtlasSheet<Content: View, Footer: View>: View {
                     headerButton("Back", icon: "chevron.left", action: back)
                 }
                 Text(title)
-                    .font(.title2.weight(.semibold))
+                    .font(.title2.bold())
                     .accessibilityAddTraits(.isHeader)
                     .accessibilityIdentifier("atlas.sheet.title")
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -43,7 +43,7 @@ struct AtlasSheet<Content: View, Footer: View>: View {
                 .labelStyle(.iconOnly)
                 .font(.body.weight(.medium))
                 .frame(width: 44, height: 44)
-                .contentShape(Rectangle())
+                .background(AtlasStyle.subtle, in: Circle())
         }
         .buttonStyle(.plain)
     }
@@ -60,7 +60,6 @@ struct AtlasFooter<Content: View>: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            AtlasDivider()
             content().padding(.horizontal, 20).padding(.vertical, 8)
         }
     }
@@ -79,14 +78,14 @@ struct AtlasActionStyle: ButtonStyle {
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.subheadline.weight(.semibold))
+            .font(.body.bold())
             .multilineTextAlignment(.center)
             .padding(.horizontal, expanded ? 14 : 12)
             .padding(.vertical, 8)
-            .frame(maxWidth: expanded ? .infinity : nil, minHeight: 48)
+            .frame(maxWidth: expanded ? .infinity : nil, minHeight: 52)
             .foregroundStyle(enabled ? (destructive ? .white : AtlasStyle.onAccent) : AtlasStyle.muted)
             .background(enabled ? (destructive ? Color(red: 0.64, green: 0.21, blue: 0.16) : AtlasStyle.accent) : AtlasStyle.subtle,
-                        in: RoundedRectangle(cornerRadius: 14))
+                        in: Capsule())
             .opacity(configuration.isPressed ? 0.82 : 1)
     }
 }
@@ -101,12 +100,12 @@ struct AtlasRow: View {
         HStack(spacing: 12) {
             if let icon {
                 Image(systemName: icon)
-                    .foregroundStyle(AtlasStyle.muted)
-                    .frame(width: 20)
+                    .foregroundStyle(AtlasStyle.accent)
+                    .frame(width: 24)
                     .accessibilityHidden(true)
             }
             VStack(alignment: .leading, spacing: 3) {
-                Text(title).font(.body.weight(.semibold))
+                Text(title).font(.callout.weight(.medium))
                 if let subtitle {
                     Text(subtitle).font(.subheadline).foregroundStyle(AtlasStyle.muted)
                 }
@@ -117,7 +116,7 @@ struct AtlasRow: View {
             }
         }
         .padding(.vertical, 7)
-        .frame(minHeight: 44)
+        .frame(minHeight: 58)
         .contentShape(Rectangle())
     }
 }
@@ -126,22 +125,13 @@ private struct AtlasPresentation: ViewModifier {
     let fraction: CGFloat
     let translucent: Bool
     @Environment(\.dynamicTypeSize) private var typeSize
-    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
-    @AppStorage(AtlasAppearance.preferenceKey) private var appearance = AtlasAppearance.system
 
     func body(content: Content) -> some View {
         content
             .presentationDetents(typeSize.isAccessibilitySize ? [.large] : [.fraction(fraction), .large])
-            .presentationDragIndicator(.visible)
-            .presentationCornerRadius(26)
-            .presentationBackground {
-                if translucent && !reduceTransparency && appearance != .outdoor {
-                    Rectangle().fill(.regularMaterial)
-                        .overlay { AtlasStyle.surface.opacity(0.66) }
-                } else {
-                    AtlasStyle.surface
-                }
-            }
+            .presentationDragIndicator(.hidden)
+            .presentationCornerRadius(30)
+            .presentationBackground(AtlasStyle.surface)
     }
 }
 

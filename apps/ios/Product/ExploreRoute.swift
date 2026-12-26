@@ -138,6 +138,10 @@ final class ExploreRoute {
     private(set) var geometryID: UUID?
     private(set) var maximumTrailGrade = 2
     private(set) var turnInstruction: String?
+    var remainingKm: Double? {
+        guard let lastMatch, let result else { return nil }
+        return max(0, result.distanceKm - lastMatch.match.distanceAlong / 1000)
+    }
     private var lastMatch: (fixAt: Date, match: HikingRoute.Progress)?
     private var requestID: UUID?
 
@@ -202,6 +206,7 @@ final class ExploreRoute {
         let threshold = max(30, fix.horizontalAccuracy)
         guard let match = result.match(point, following: previous, useMovement: age <= 30,
                                        offRouteThreshold: threshold), match.offset <= threshold else {
+            lastMatch = nil
             turnInstruction = "You’re away from the planned trail. Check the map."
             return
         }
@@ -230,7 +235,7 @@ struct ExploreRoutePlanner: View {
     @State private var grade: Int
     @State private var calculationError: String?
 
-    init(resources: ExploreMapResources, initialStart: Place?, initialDestination: Place?, editing: Bool,
+    init(resources: ExploreMapResources, initialStart: Place?, initialDestination: Place?, initialGrade: Int? = nil, editing: Bool,
          route: ExploreRoute, location: ExploreLocation, showRoute: @escaping (Place?, Place) -> Void) {
         self.resources = resources
         self.editing = editing
@@ -239,7 +244,7 @@ struct ExploreRoutePlanner: View {
         self.showRoute = showRoute
         _start = State(initialValue: initialStart)
         _destination = State(initialValue: initialDestination)
-        _grade = State(initialValue: route.maximumTrailGrade)
+        _grade = State(initialValue: initialGrade ?? route.maximumTrailGrade)
     }
 
     enum Endpoint: String, Identifiable {
@@ -258,8 +263,9 @@ struct ExploreRoutePlanner: View {
                 endpointButton("Destination", place: destination?.name ?? "Choose a place") {
                     selecting = .destination
                 }
-                AtlasDivider()
             }
+            .padding(.horizontal, 16)
+            .background(AtlasStyle.subtle, in: RoundedRectangle(cornerRadius: 20))
             .disabled(calculating)
             if start != nil {
                 Button("Use current location") { start = nil; calculationError = nil; location.requestFix(for: .planner) }
@@ -282,20 +288,28 @@ struct ExploreRoutePlanner: View {
                 .frame(minHeight: 44)
                 .disabled(calculating)
             }
-            HStack(spacing: 12) {
-                Text("Maximum trail grade")
-                Spacer(minLength: 0)
-                Picker("Maximum trail grade", selection: $grade) {
-                    ForEach(0...6, id: \.self) { grade in
-                        Text("Grade \(grade)").tag(grade)
+            Text("Maximum trail grade").font(.headline)
+            HStack(spacing: 0) {
+                ForEach(1...6, id: \.self) { value in
+                    Button {
+                        grade = value
+                    } label: {
+                        Text(String(value)).font(.callout.weight(.semibold))
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                            .foregroundStyle(grade == value ? AtlasStyle.onAccent : AtlasStyle.muted)
+                            .background(grade == value ? AtlasStyle.accent : .clear, in: Capsule())
                     }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Grade \(value)")
+                    .accessibilityAddTraits(grade == value ? .isSelected : [])
                 }
-                .pickerStyle(.menu)
-                .labelsHidden()
-                .accessibilityIdentifier("atlas.route.grade")
-                .disabled(calculating)
             }
-            .frame(minHeight: 44, alignment: .leading)
+            .padding(4)
+            .background(AtlasStyle.subtle, in: Capsule())
+            .disabled(calculating)
+            Text(["Ungraded", "Easy paths", "Mountain paths", "Demanding mountain paths", "Alpine trails",
+                  "Demanding alpine trails", "Difficult alpine trails"][grade])
+                .font(.subheadline).foregroundStyle(AtlasStyle.muted)
             if sameEndpoint {
                 Text("Choose a different start and destination.").foregroundStyle(AtlasStyle.muted)
             } else if let calculationError {
@@ -306,7 +320,7 @@ struct ExploreRoutePlanner: View {
                 if calculating {
                     ProgressView("Finding a trail…").frame(maxWidth: .infinity, minHeight: 48)
                 } else {
-                    Button(editing ? "Show preview" : "Find a trail route", action: calculate)
+                    Button(editing ? "Show preview" : "Preview route", action: calculate)
                         .buttonStyle(AtlasActionStyle())
                         .disabled(sameEndpoint || destination == nil || (start == nil && location.recentFix == nil))
                 }
@@ -334,6 +348,8 @@ struct ExploreRoutePlanner: View {
                                 select: @escaping () -> Void) -> some View {
         Button(action: select) {
             HStack(spacing: 12) {
+                Image(systemName: title == "Start" ? "circle.circle" : "flag")
+                    .foregroundStyle(AtlasStyle.accent)
                 VStack(alignment: .leading, spacing: 4) {
                     Text(title)
                         .font(.subheadline)
