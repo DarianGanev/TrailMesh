@@ -171,7 +171,7 @@ struct ExploreView: View {
                                   openReportsAfterSettings = true
                                   showingSettings = false
                               }, showRegion: showRegionOnMap, openDiagnostics: settingsDiagnosticsAction)
-                    .atlasPresentation(0.70)
+                    .atlasPresentation(0.76)
             }
             .fullScreenCover(isPresented: $showingWelcome, onDismiss: openCatalogAfterWelcome) {
                 AtlasWelcome { chooseMap in
@@ -670,7 +670,7 @@ struct ExploreView: View {
     private func placeNavigation(_ place: Place) -> some View {
         let saved = bookmarks.contains(place.id)
         return HStack {
-            mapTool("Back", icon: "chevron.left") { showingPlaceDetails = false }.exploreGlass(in: Circle())
+            mapTool("Back to map", icon: "chevron.left") { showingPlaceDetails = false }.exploreGlass(in: Circle())
             Spacer()
             mapTool(saved ? "Remove from Saved" : "Save", icon: saved ? "bookmark.fill" : "bookmark") {
                 var ids = bookmarks

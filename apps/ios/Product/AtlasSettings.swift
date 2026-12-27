@@ -90,30 +90,35 @@ struct AtlasSettings: View {
         case .credits:
             AtlasMapCredits(attribution: model.attribution, back: showSettings)
         case nil:
-            AtlasSheet("Settings") {
+            AtlasSheet("Settings", grouped: true) {
                 group("Maps") {
                     setting("Offline maps and storage", subtitle: model.hasDownloadedMap ? "Rila is downloaded" : nil,
-                            icon: "square.3.layers.3d", page: .maps)
+                            icon: "map", page: .maps)
+                    AtlasDivider()
                     setting("Map layers", icon: "square.2.layers.3d", page: .layers)
                 }
                 group("On this phone") {
                     setting("Location and Bluetooth", icon: "location", page: .permissions)
-                    setting("Appearance", icon: "sun.max", detail: appearance.name, page: .appearance)
+                    AtlasDivider()
+                    setting("Appearance", icon: "moon", detail: appearance.name, page: .appearance)
                 }
                 group("Your data") {
                     setting("Sharing and privacy", icon: "antenna.radiowaves.left.and.right", page: .sharing)
                 }
-                group("About TrailMesh") {
-                    Button(action: openWalkthrough) { AtlasRow(title: "How TrailMesh works", icon: "questionmark.circle") }
-                        .buttonStyle(.plain)
+                group("About Cairn") {
+                    Button(action: openWalkthrough) {
+                        settingsRow("Welcome tour", icon: "mountain.2")
+                    }
+                    .buttonStyle(.plain)
                     AtlasDivider()
                     setting("Map data and licences", icon: "info.circle", page: .credits)
                     if let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String {
+                        AtlasDivider()
                         AtlasRow(title: "App version", icon: "app", detail: version)
-                        if openDiagnostics != nil { AtlasDivider() }
                     }
                     if let openDiagnostics {
-                        Button(action: openDiagnostics) { AtlasRow(title: "Developer tools", icon: "ellipsis") }
+                        AtlasDivider()
+                        Button(action: openDiagnostics) { settingsRow("Developer tools", icon: "ellipsis") }
                             .buttonStyle(.plain)
                     }
                 }
@@ -124,23 +129,33 @@ struct AtlasSettings: View {
     private func showSettings() { page = nil }
 
     private func setting(_ title: String, subtitle: String? = nil, icon: String, detail: String? = nil, page: Page) -> some View {
-        VStack(spacing: 0) {
-            Button { self.page = page } label: {
-                AtlasRow(title: title, subtitle: subtitle, icon: icon, detail: detail)
-            }
-            .buttonStyle(.plain)
-            AtlasDivider()
+        Button { self.page = page } label: {
+            settingsRow(title, icon: icon, subtitle: subtitle, detail: detail)
         }
+        .buttonStyle(.plain)
+    }
+
+    private func settingsRow(_ title: String, icon: String, subtitle: String? = nil, detail: String? = nil) -> some View {
+        HStack {
+            AtlasRow(title: title, subtitle: subtitle, icon: icon, detail: detail)
+            Image(systemName: "chevron.right")
+                .font(.caption.weight(.medium))
+                .foregroundStyle(AtlasStyle.muted)
+                .accessibilityHidden(true)
+        }
+        .contentShape(Rectangle())
     }
 
     private func group<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(AtlasStyle.muted)
+        VStack(alignment: .leading, spacing: 8) {
+            Text(title).font(.subheadline.weight(.medium)).foregroundStyle(AtlasStyle.muted)
+                .padding(.leading, 12)
                 .accessibilityAddTraits(.isHeader)
             VStack(spacing: 0, content: content)
                 .padding(.horizontal, 14)
-                .background(AtlasStyle.surface, in: RoundedRectangle(cornerRadius: 18))
+                .background(AtlasStyle.surface, in: RoundedRectangle(cornerRadius: 20))
         }
+        .padding(.bottom, 10)
     }
 }
 

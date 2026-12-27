@@ -73,6 +73,7 @@ final class AtlasUITests: XCTestCase {
         XCTAssertTrue(gradeThree.waitForExistence(timeout: 8))
         gradeThree.tap()
         XCTAssertTrue(findRoute.isEnabled)
+        capture("cairn-plan-ready")
         findRoute.tap()
         let startHike = app.buttons["Start hike"]
         XCTAssertTrue(startHike.waitForExistence(timeout: 30))
@@ -83,6 +84,10 @@ final class AtlasUITests: XCTestCase {
             XCTAssertFalse(metric.frame.isEmpty)
             XCTAssertTrue(app.frame.contains(metric.frame), "\(identifier) should appear without scrolling")
         }
+        XCTAssertTrue(app.buttons["Clear route"].isHittable)
+        XCTAssertTrue(app.buttons["Save route"].isHittable || app.buttons["Remove saved route"].isHittable)
+        XCTAssertTrue(app.buttons["Edit route"].isHittable)
+        XCTAssertTrue(startHike.isHittable)
         capture("atlas-route-preview")
         app.buttons["Details"].tap()
         let detailDistance = app.descendants(matching: .any)["atlas.route.details.distance"]
@@ -93,6 +98,7 @@ final class AtlasUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Show preview"].waitForExistence(timeout: 8))
         XCTAssertEqual(app.buttons["Start"].value as? String, "Хижа Мальовица")
         XCTAssertEqual(app.buttons["Destination"].value as? String, "Мальовица")
+        capture("cairn-edit-before-reverse")
         app.buttons["Reverse direction"].tap()
         XCTAssertEqual(app.buttons["Start"].value as? String, "Мальовица")
         XCTAssertEqual(app.buttons["Destination"].value as? String, "Хижа Мальовица")
@@ -127,12 +133,22 @@ final class AtlasUITests: XCTestCase {
         offline.tap()
         XCTAssertTrue(app.staticTexts["Downloaded maps"].waitForExistence(timeout: 8))
         capture("atlas-offline-maps")
+        let region = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Rila National Park")).firstMatch
+        XCTAssertTrue(region.waitForExistence(timeout: 8))
+        region.tap()
+        XCTAssertTrue(app.buttons["Remove downloaded map"].waitForExistence(timeout: 8))
+        capture("cairn-offline-detail")
         try closeSheet(app)
 
         settings.tap()
         let storage = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Offline maps and storage")).firstMatch
         XCTAssertTrue(storage.waitForExistence(timeout: 8))
         capture("atlas-settings")
+        let appearance = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Appearance")).firstMatch
+        XCTAssertTrue(appearance.waitForExistence(timeout: 8))
+        appearance.tap()
+        XCTAssertTrue(app.buttons["Outdoor high contrast"].waitForExistence(timeout: 8))
+        capture("cairn-appearance")
         try closeSheet(app)
 
         reports.tap()
@@ -154,6 +170,7 @@ final class AtlasUITests: XCTestCase {
         let selection = app.descendants(matching: .any)
             .matching(NSPredicate(format: "label CONTAINS %@", "Area selected")).firstMatch
         XCTAssertTrue(selection.waitForExistence(timeout: 8))
+        capture("cairn-area-selected")
         try closeSheet(app)
     }
 
@@ -188,6 +205,14 @@ final class AtlasUITests: XCTestCase {
             let locate = app.buttons["Show on map"]
             XCTAssertTrue(locate.waitForExistence(timeout: 8))
             capture("cairn-" + image)
+            let localReports = app.buttons["Reports here"]
+            if !localReports.isHittable { app.scrollViews.firstMatch.swipeUp() }
+            localReports.tap()
+            let back = app.buttons["Back"].firstMatch
+            XCTAssertTrue(back.waitForExistence(timeout: 8))
+            capture("cairn-" + image + "-reports")
+            back.tap()
+            XCTAssertTrue(locate.waitForExistence(timeout: 8))
             if !locate.isHittable { app.scrollViews.firstMatch.swipeUp() }
             locate.tap()
             XCTAssertTrue(locate.waitForNonExistence(timeout: 8))

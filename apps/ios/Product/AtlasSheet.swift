@@ -5,6 +5,7 @@ struct AtlasSheet<Content: View, Footer: View>: View {
     let title: String
     var back: (() -> Void)? = nil
     var canClose = true
+    var grouped = false
     @ViewBuilder let content: () -> Content
     @ViewBuilder let footer: () -> Footer
     @Environment(\.dismiss) private var dismiss
@@ -35,7 +36,7 @@ struct AtlasSheet<Content: View, Footer: View>: View {
             footer()
         }
         .foregroundStyle(AtlasStyle.ink)
-        .background(AtlasStyle.surface, in: RoundedRectangle(cornerRadius: 30))
+        .background(grouped ? AtlasStyle.subtle : AtlasStyle.surface, in: RoundedRectangle(cornerRadius: 30))
     }
 
     private func headerButton(_ title: String, icon: String, action: @escaping () -> Void) -> some View {
@@ -51,8 +52,8 @@ struct AtlasSheet<Content: View, Footer: View>: View {
 }
 
 extension AtlasSheet where Footer == EmptyView {
-    init(_ title: String, back: (() -> Void)? = nil, @ViewBuilder content: @escaping () -> Content) {
-        self.init(title: title, back: back, content: content, footer: { EmptyView() })
+    init(_ title: String, back: (() -> Void)? = nil, grouped: Bool = false, @ViewBuilder content: @escaping () -> Content) {
+        self.init(title: title, back: back, grouped: grouped, content: content, footer: { EmptyView() })
     }
 }
 
