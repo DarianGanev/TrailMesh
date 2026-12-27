@@ -396,111 +396,113 @@ private struct SummitMap: View {
         Color.clear
             .overlay {
                 GeometryReader { proxy in
-                    let w = proxy.size.width
-                    let h = proxy.size.height
-                    let top = min(114, h * 0.34)
-                    let bottom = h - 64
-                    let target = route && Self.points.indices.contains(284) ? Self.points[284] : CGPoint(x: 1609, y: 2025)
-                    let zoom = report ? 0.78 : min((bottom - top) / 714, (w - 128) / 355, 0.72)
-                    let z = max(w / 3200, h / 3200, zoom)
-                    let x = w / 2 - (report ? target.x : 1770) * z
-                    let y = (top + bottom) / 2 - (report ? target.y : 1846) * z
-                    if let image = Self.terrain {
-                        Image(uiImage: image)
-                            .resizable()
-                            .frame(width: 3600 * z, height: 3600 * z)
-                            .position(x: x + 1800 * z, y: y + 1800 * z)
-                            .blur(radius: sharing ? 1.5 : 0)
-                            .accessibilityHidden(true)
-                    }
-                    if route {
-                        SampleTrail(points: Self.points, x: x, y: y, zoom: z)
-                    }
-                    if route && !report {
-                        Image(systemName: "mountain.2")
-                            .frame(width: 34, height: 34)
-                            .background(.white, in: Circle())
-                            .shadow(color: .black.opacity(0.2), radius: 4, y: 2)
-                            .overlay(alignment: .leading) {
-                                caption("Malyovitsa Peak").padding(.leading, 48)
-                            }
-                            .position(x: x + 1609 * z, y: y + 2025 * z)
-                    }
-                    if !report && !sharing {
-                        Image(systemName: "house")
-                            .frame(width: 34, height: 34)
-                            .background(.white, in: Circle())
-                            .shadow(color: .black.opacity(0.2), radius: 4, y: 2)
-                            .overlay(alignment: .trailing) {
-                                caption("Malyovitsa Hut").padding(.trailing, 40)
-                            }
-                            .position(x: x + 1913 * z, y: y + 1482 * z)
-                    }
-                    if sharing {
-                        ExchangeDemo()
-                    } else {
-                        let tint = route ? Color(red: 163/255, green: 69/255, blue: 11/255) : blue
-                        Button(action: choose) {
-                            Image(systemName: route ? "exclamationmark.triangle" : "mountain.2")
-                                .foregroundStyle(.white)
-                                .frame(width: 46, height: 46)
-                                .background(tint, in: Circle())
-                                .overlay(Circle().strokeBorder(.white, lineWidth: 3))
-                                .background(Circle().fill(tint.opacity(0.14)).padding(-7))
-                                .shadow(color: .black.opacity(0.2), radius: 5, y: 3)
-                                .overlay(alignment: .leading) {
-                                    if !route { caption("Malyovitsa Peak").padding(.leading, 54) }
-                                }
-                        }
-                        .buttonStyle(.plain)
-                        .disabled(report)
-                        .accessibilityHidden(report)
-                        .accessibilityLabel(route ? "Hazard" : "Malyovitsa Peak")
-                        .position(x: x + target.x * z, y: y + target.y * z)
-                    }
+                    scene(size: proxy.size)
                 }
                 .clipped()
                 .ignoresSafeArea(edges: .top)
             }
-            .overlay(alignment: .top) {
-                HStack {
-                    Button(action: back) {
-                        Image(systemName: "chevron.left").frame(width: 44, height: 44)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Back")
-                    .background {
-                        if #available(iOS 26.0, *) {
-                            Circle().fill(.clear).glassEffect(.regular.interactive(), in: Circle())
-                        } else {
-                            Circle().fill(.white.opacity(0.93))
-                        }
-                    }
-                    Spacer()
-                    Button(sharing ? "Close" : "Skip", action: skip)
-                        .frame(minWidth: 44, minHeight: 44)
-                        .buttonStyle(.plain)
-                }
-                .font(.subheadline.weight(.semibold))
-                .overlay {
-                    VStack(spacing: 8) {
-                        Text("Sample hike").font(.system(size: 14, weight: .semibold))
-                        HStack(spacing: 4) {
-                            ForEach(0..<4) { index in
-                                Capsule().fill(index < step ? blue : Color.black.opacity(0.18))
-                                    .frame(width: 26, height: 4)
-                            }
-                        }
-                    }
-                    .accessibilityElement(children: .ignore)
-                    .accessibilityLabel("Sample hike, step \(step) of 4")
-                }
-                .padding(.horizontal, 20)
-                .padding(.top, 8)
-                .padding(.bottom, 36)
-                .background(LinearGradient(colors: [.white.opacity(0.6), .clear], startPoint: .top, endPoint: .bottom))
-            }
+            .overlay(alignment: .top) { navigation }
             .foregroundStyle(Color(red: 14/255, green: 36/255, blue: 57/255))
+    }
+
+    private var navigation: some View {
+        HStack {
+            Button(action: back) {
+                Image(systemName: "chevron.left").frame(width: 44, height: 44)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Back")
+            .exploreGlass(in: Circle())
+            Spacer()
+            Button(sharing ? "Close" : "Skip", action: skip)
+                .frame(minWidth: 44, minHeight: 44)
+                .buttonStyle(.plain)
+        }
+        .font(.subheadline.weight(.semibold))
+        .overlay {
+            VStack(spacing: 8) {
+                Text("Sample hike").font(.system(size: 14, weight: .semibold))
+                HStack(spacing: 4) {
+                    ForEach(0..<4) { index in
+                        Capsule().fill(index < step ? blue : Color.black.opacity(0.18))
+                            .frame(width: 26, height: 4)
+                    }
+                }
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Sample hike, step \(step) of 4")
+        }
+        .padding(.horizontal, 20)
+        .padding(.top, 8)
+        .padding(.bottom, 36)
+        .background(LinearGradient(colors: [.white.opacity(0.6), .clear], startPoint: .top, endPoint: .bottom))
+    }
+
+    @ViewBuilder
+    private func scene(size: CGSize) -> some View {
+        let w = size.width
+        let h = size.height
+        let top = min(140, h * 0.36)
+        let bottom = h - 64
+        let target = route && Self.points.indices.contains(284) ? Self.points[284] : CGPoint(x: 1609, y: 2025)
+        let zoom: CGFloat = report ? 0.78 : min((bottom - top) / 714, (w - 128) / 355, 0.72)
+        let z = max(w / 3200, h / 3200, zoom)
+        let x = w / 2 - (report ? target.x : 1770) * z
+        let midY = (top + bottom) / 2
+        let y = report ? midY - target.y * z : max(top - 1482 * z, midY - 1846 * z)
+        if let image = Self.terrain {
+            Image(uiImage: image)
+                .resizable()
+                .frame(width: 3600 * z, height: 3600 * z)
+                .position(x: x + 1800 * z, y: y + 1800 * z)
+                .blur(radius: sharing ? 1.5 : 0)
+                .accessibilityHidden(true)
+        }
+        if route {
+            SampleTrail(points: Self.points, x: x, y: y, zoom: z)
+        }
+        if route && !report {
+            Image(systemName: "mountain.2")
+                .frame(width: 34, height: 34)
+                .background(.white, in: Circle())
+                .shadow(color: .black.opacity(0.2), radius: 4, y: 2)
+                .overlay(alignment: .leading) {
+                    caption("Malyovitsa Peak").padding(.leading, 48)
+                }
+                .position(x: x + 1609 * z, y: y + 2025 * z)
+        }
+        if !report && !sharing {
+            Image(systemName: "house")
+                .frame(width: 34, height: 34)
+                .background(.white, in: Circle())
+                .shadow(color: .black.opacity(0.2), radius: 4, y: 2)
+                .overlay(alignment: .trailing) {
+                    caption("Malyovitsa Hut").padding(.trailing, 40)
+                }
+                .position(x: x + 1913 * z, y: y + 1482 * z)
+        }
+        if sharing {
+            ExchangeDemo()
+        } else {
+            let tint = route ? Color(red: 163/255, green: 69/255, blue: 11/255) : blue
+            Button(action: choose) {
+                Image(systemName: route ? "exclamationmark.triangle" : "mountain.2")
+                    .foregroundStyle(.white)
+                    .frame(width: 46, height: 46)
+                    .background(tint, in: Circle())
+                    .overlay(Circle().strokeBorder(.white, lineWidth: 3))
+                    .background(Circle().fill(tint.opacity(0.14)).padding(-7))
+                    .shadow(color: .black.opacity(0.2), radius: 5, y: 3)
+                    .overlay(alignment: .leading) {
+                        if !route { caption("Malyovitsa Peak").padding(.leading, 54) }
+                    }
+            }
+            .buttonStyle(.plain)
+            .disabled(report)
+            .accessibilityHidden(report)
+            .accessibilityLabel(route ? "Hazard" : "Malyovitsa Peak")
+            .position(x: x + target.x * z, y: y + target.y * z)
+        }
     }
 
     private func caption(_ name: String) -> some View {

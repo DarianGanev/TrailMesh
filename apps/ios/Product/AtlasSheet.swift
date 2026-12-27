@@ -35,6 +35,7 @@ struct AtlasSheet<Content: View, Footer: View>: View {
             footer()
         }
         .foregroundStyle(AtlasStyle.ink)
+        .background(AtlasStyle.surface, in: RoundedRectangle(cornerRadius: 30))
     }
 
     private func headerButton(_ title: String, icon: String, action: @escaping () -> Void) -> some View {

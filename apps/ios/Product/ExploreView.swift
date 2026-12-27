@@ -403,6 +403,8 @@ struct ExploreView: View {
         .overlay(alignment: .top) {
             if showingPlaceDetails, let place = selectedPlace {
                 placeNavigation(place)
+            } else if route.result != nil && !route.navigating && !pickingMapPoint {
+                previewNavigation
             } else if !pickingMapPoint && (route.result == nil || route.navigating) {
                 mapHeading(resources)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -422,7 +424,7 @@ struct ExploreView: View {
             }
         }
         .overlay(alignment: .topTrailing) {
-            if !pickingMapPoint && !showingPlaceDetails {
+            if !pickingMapPoint && !showingPlaceDetails && (route.result == nil || route.navigating) {
                 mapTool("Settings", icon: "slider.horizontal.3") { showingSettings = true }
                     .exploreGlass(in: Circle())
                     .padding(.trailing, 16)
@@ -646,6 +648,24 @@ struct ExploreView: View {
     }
 
     private var bookmarks: Set<String> { Set(savedPlaces.split(separator: "|").map(String.init)) }
+
+    private var previewNavigation: some View {
+        HStack {
+            mapTool("Clear route", icon: "chevron.left") { clearRoute() }
+                .exploreGlass(in: Circle())
+            Spacer()
+            if let end = routeEnd {
+                let key = [routeStart?.id ?? "", end.id, String(route.maximumTrailGrade)].joined(separator: "|")
+                let saved = savedRoute == key
+                mapTool(saved ? "Remove saved route" : "Save route", icon: saved ? "bookmark.fill" : "bookmark") {
+                    savedRoute = saved ? "" : key
+                }
+                .exploreGlass(in: Circle())
+            }
+        }
+        .padding(.horizontal, 16)
+        .padding(.top, 4)
+    }
 
     private func placeNavigation(_ place: Place) -> some View {
         let saved = bookmarks.contains(place.id)
@@ -926,27 +946,27 @@ struct ExploreView: View {
                             .font(.subheadline).foregroundStyle(AtlasStyle.muted)
                     }
                     Spacer()
-                    if !route.navigating, let end = routeEnd {
-                        let key = [routeStart?.id ?? "", end.id, String(route.maximumTrailGrade)].joined(separator: "|")
-                        Button {
-                            savedRoute = savedRoute == key ? "" : key
-                        } label: {
-                            Image(systemName: savedRoute == key ? "bookmark.fill" : "bookmark")
-                                .frame(width: 44, height: 44)
-                        }.accessibilityLabel(savedRoute == key ? "Remove saved route" : "Save route")
+                    if route.navigating {
+                        Button { showingHikePanel = false } label: {
+                            Image(systemName: "xmark").frame(width: 44, height: 44)
+                                .background(AtlasStyle.subtle, in: Circle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Hide active hike panel")
+                    } else if let id = routeEnd?.id, id == "node/274078291" || id == "way/91744897" {
+                        Image(id == "node/274078291" ? "MalyovitsaPeak" : "HutMalyovitsaAutumn")
+                            .resizable().scaledToFill().frame(width: 64, height: 54)
+                            .clipShape(RoundedRectangle(cornerRadius: 12))
+                            .accessibilityHidden(true)
                     }
-                    Button {
-                        if route.navigating { showingHikePanel = false } else { clearRoute() }
-                    } label: {
-                        Image(systemName: "xmark").frame(width: 44, height: 44)
-                            .background(AtlasStyle.subtle, in: Circle())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(route.navigating ? "Hide active hike panel" : "Clear route")
                 }
                 HStack(spacing: 6) { routeMetrics(result) }
-                if result.elevationMeters.count > 1 {
-                    CairnElevation(route: result, height: route.navigating ? 32 : 70)
+                if route.navigating {
+                    if result.elevationMeters.count > 1 {
+                        CairnElevation(route: result, height: 32)
+                    }
+                } else {
+                    previewDetails(result)
                 }
                 AtlasDivider()
                 Button {
@@ -976,12 +996,18 @@ struct ExploreView: View {
                             .buttonStyle(.bordered)
                     }
                 } else {
-                    HStack {
-                        Button("Details") { showingRouteDetails = true }
-                        Spacer()
+                    HStack(spacing: 12) {
                         Button("Edit route", action: editRoute)
-                    }.tint(AtlasStyle.accent).frame(minHeight: 44)
-                    Button("Start hike", action: startHike).buttonStyle(AtlasActionStyle())
+                            .font(.callout.weight(.semibold))
+                            .padding(.horizontal, 18)
+                            .frame(minHeight: 52)
+                            .background(AtlasStyle.subtle, in: Capsule())
+                            .tint(AtlasStyle.accent)
+                        Button(action: startHike) {
+                            Label("Start hike", systemImage: "location")
+                        }
+                        .buttonStyle(AtlasActionStyle())
+                    }
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -990,6 +1016,29 @@ struct ExploreView: View {
             .foregroundStyle(AtlasStyle.ink)
             .background(AtlasStyle.surface, in: RoundedRectangle(cornerRadius: 24))
         }
+    }
+
+    private func previewDetails(_ result: HikingRoute) -> some View {
+        Button { showingRouteDetails = true } label: {
+            VStack(spacing: 4) {
+                HStack {
+                    if result.elevationMeters.count > 1 {
+                        Text("Elevation").fontWeight(.semibold)
+                    }
+                    Spacer()
+                    Text("Details").foregroundStyle(AtlasStyle.accent)
+                    Image(systemName: "chevron.right").font(.caption)
+                }
+                .font(.subheadline)
+                if result.elevationMeters.count > 1 {
+                    CairnElevation(route: result, height: 70)
+                }
+            }
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Details")
     }
 
     @ViewBuilder
@@ -1134,7 +1183,7 @@ private struct ExploreGlass<S: Shape>: ViewModifier {
     }
 }
 
-private extension View {
+extension View {
     func exploreGlass<S: Shape>(in shape: S) -> some View {
         modifier(ExploreGlass(shape: shape))
     }
@@ -1374,8 +1423,8 @@ private struct InteractiveRilaMap: UIViewRepresentable {
                 map.setVisibleCoordinateBounds(
                     MLNCoordinateBounds(sw: MapPoint(latE7: south, lonE7: west).coordinate,
                                         ne: MapPoint(latE7: north, lonE7: east).coordinate),
-                    edgePadding: UIEdgeInsets(top: 76, left: 30, bottom: min(475, map.bounds.height * 0.55), right: 30),
-                    animated: !UIAccessibility.isReduceMotionEnabled, completionHandler: nil
+                    edgePadding: UIEdgeInsets(top: 112, left: 40, bottom: min(490, map.bounds.height * 0.56), right: 68),
+                    animated: false, completionHandler: nil
                 )
             }
         case .zoom(let step): map.zoomLevel += step
