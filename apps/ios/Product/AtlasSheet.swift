@@ -142,3 +142,17 @@ extension View {
         modifier(AtlasPresentation(fraction: fraction, translucent: translucent))
     }
 }
+
+struct CairnSecondaryAction: ButtonStyle {
+    var danger = false
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.callout.weight(.semibold))
+            .foregroundStyle(danger ? Color.red : AtlasStyle.accent)
+            .padding(.horizontal, 20)
+            .frame(minHeight: 52)
+            .background(danger ? Color.red.opacity(0.09) : AtlasStyle.subtle, in: Capsule())
+            .opacity(configuration.isPressed ? 0.75 : 1)
+    }
+}

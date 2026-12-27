@@ -57,10 +57,21 @@ struct AtlasSettings: View {
     let showRegion: () -> Void
     var openDiagnostics: (() -> Void)? = nil
     @State private var page: Page?
+    @Environment(\.colorScheme) private var scheme
+    private static let thumbnail = NSDataAsset(name: "CairnTerrain").flatMap { UIImage(data: $0.data) }
 
     private enum Page { case maps, layers, permissions, appearance, sharing, credits }
 
     var body: some View {
+        settingsPage
+            .padding(.horizontal, 12)
+            .padding(.bottom, 6)
+            .presentationBackground(.clear)
+            .presentationDragIndicator(.hidden)
+            .presentationDetents(page == .layers ? [.height(302), .large] : [.height(652), .large])
+    }
+
+    @ViewBuilder private var settingsPage: some View {
         switch page {
         case .maps:
             AtlasOfflineMaps(model: model, back: showSettings, showOnMap: showRegion)
@@ -92,18 +103,35 @@ struct AtlasSettings: View {
         case nil:
             AtlasSheet("Settings", grouped: true) {
                 group("Maps") {
-                    setting("Offline maps and storage", subtitle: model.hasDownloadedMap ? "Rila is downloaded" : nil,
-                            icon: "map", page: .maps)
+                    Button { page = .maps } label: {
+                        HStack(spacing: 12) {
+                            if let image = Self.thumbnail {
+                                Image(uiImage: image).resizable().scaledToFill().frame(width: 44, height: 44)
+                                    .clipShape(RoundedRectangle(cornerRadius: 10)).accessibilityHidden(true)
+                            }
+                            AtlasRow(title: "Offline maps", subtitle: model.hasDownloadedMap ? "Rila · Downloaded" : "No downloaded maps")
+                            Image(systemName: "chevron.right").font(.caption).foregroundStyle(AtlasStyle.muted)
+                                .accessibilityHidden(true)
+                        }
+                        .frame(minHeight: 68)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
                     AtlasDivider()
                     setting("Map layers", icon: "square.2.layers.3d", page: .layers)
                 }
-                group("On this phone") {
-                    setting("Location and Bluetooth", icon: "location", page: .permissions)
-                    AtlasDivider()
-                    setting("Appearance", icon: "moon", detail: appearance.name, page: .appearance)
-                }
-                group("Your data") {
-                    setting("Sharing and privacy", icon: "antenna.radiowaves.left.and.right", page: .sharing)
+                group("Appearance") {
+                    HStack {
+                        Button { page = .appearance } label: {
+                            AtlasRow(title: "Dark appearance", icon: "moon")
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Choose appearance mode")
+                        Toggle("Dark appearance", isOn: Binding(
+                            get: { scheme == .dark },
+                            set: { appearance = $0 ? .dark : .light }
+                        )).labelsHidden().tint(AtlasStyle.accent)
+                    }
                 }
                 group("About Cairn") {
                     Button(action: openWalkthrough) {
@@ -111,7 +139,14 @@ struct AtlasSettings: View {
                     }
                     .buttonStyle(.plain)
                     AtlasDivider()
-                    setting("Map data and licences", icon: "info.circle", page: .credits)
+                    setting("Map and photo credits", subtitle: "OpenStreetMap contributors and other sources", icon: "info.circle", page: .credits)
+                }
+                group("On this phone") {
+                    setting("Location and Bluetooth", icon: "location", page: .permissions)
+                    AtlasDivider()
+                    setting("Sharing and privacy", icon: "antenna.radiowaves.left.and.right", page: .sharing)
+                    AtlasDivider()
+                    setting("Appearance options", icon: "sun.max", detail: appearance.name, page: .appearance)
                     if let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String {
                         AtlasDivider()
                         AtlasRow(title: "App version", icon: "app", detail: version)
@@ -155,7 +190,7 @@ struct AtlasSettings: View {
                 .padding(.horizontal, 14)
                 .background(AtlasStyle.surface, in: RoundedRectangle(cornerRadius: 20))
         }
-        .padding(.bottom, 10)
+        .padding(.bottom, 14)
     }
 }
 
@@ -167,14 +202,41 @@ struct CairnLayers: View {
 
     var body: some View {
         AtlasSheet("Map layers", back: back) {
-            Picker("Map style", selection: $terrain) {
-                Text("Terrain").tag(true)
-                Text("Light").tag(false)
-            }.pickerStyle(.segmented)
-            Toggle("Peak labels", isOn: $peaks).frame(minHeight: 48)
-            AtlasDivider()
-            Toggle("Trail reports", isOn: $reports).frame(minHeight: 48)
-        }.tint(AtlasStyle.accent)
+            HStack(spacing: 0) {
+                style("Terrain", shaded: true)
+                style("Light", shaded: false)
+            }
+            .padding(4)
+            .background(AtlasStyle.subtle, in: Capsule())
+            VStack(spacing: 0) {
+                AtlasDivider()
+                layer("Peak labels", icon: "mountain.2", enabled: $peaks)
+                AtlasDivider()
+                layer("Trail reports", icon: "exclamationmark.triangle", enabled: $reports)
+            }
+        }
+        .tint(AtlasStyle.accent)
+    }
+
+    private func style(_ title: String, shaded: Bool) -> some View {
+        Button { terrain = shaded } label: {
+            Text(title).font(.callout.weight(.medium))
+                .foregroundStyle(terrain == shaded ? AtlasStyle.ink : AtlasStyle.muted)
+                .frame(maxWidth: .infinity, minHeight: 44)
+                .background(terrain == shaded ? AtlasStyle.surface : .clear, in: Capsule())
+                .shadow(color: .black.opacity(terrain == shaded ? 0.09 : 0), radius: 3, y: 1)
+                .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(terrain == shaded ? .isSelected : [])
+    }
+
+    private func layer(_ title: String, icon: String, enabled: Binding<Bool>) -> some View {
+        Toggle(isOn: enabled) {
+            AtlasRow(title: title, icon: icon)
+        }
+        .frame(minHeight: 64)
+        .accessibilityLabel(Text(title))
     }
 }
 
@@ -263,6 +325,11 @@ struct AtlasMapCredits: View {
     var body: some View {
         AtlasSheet("Map data and licences", back: back) {
             Text(attribution)
+            Text("Photos").font(.headline)
+            Link("Malyovitsa Peak · Mishlence, CC BY 3.0", destination: URL(string: "https://commons.wikimedia.org/wiki/File:Мальовица.jpg")!)
+            Link("Malyovitsa valley · Preslav", destination: URL(string: "https://commons.wikimedia.org/wiki/File:Malyovitsa.JPG")!)
+            Text("Open a hut photo to view its source and licence.").foregroundStyle(AtlasStyle.muted)
+            AtlasDivider()
             Link("OpenStreetMap licence", destination: URL(string: "https://www.openstreetmap.org/copyright")!)
                 .frame(minHeight: 44)
             AtlasDivider()

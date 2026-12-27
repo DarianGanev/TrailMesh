@@ -359,74 +359,173 @@ struct ExploreScopedReports: View {
     }
 }
 
-struct ExploreRouteDetails: View {
+struct CairnProfile: View {
     let route: HikingRoute
-    let title: String
-    let origin: String
-    let edit: () -> Void
-    let reports: () -> Void
-    let start: () -> Void
+    let hiking: Bool
+    let remaining: Double?
+    @State private var selection: Double?
+
+    private var progress: Double? {
+        guard hiking, let remaining, route.distanceKm > 0 else { return nil }
+        return max(0, min(1, 1 - remaining / route.distanceKm))
+    }
+
+    private func metres(_ height: Double) -> String {
+        "\(Int(height.rounded()).formatted()) m"
+    }
+
+    private var readout: String {
+        let samples = route.elevationMeters
+        guard let selection, samples.count > 1 else { return "Slide along the trail" }
+        let index = Int((selection * Double(samples.count - 1)).rounded())
+        return (route.distanceKm * selection).formatted(.number.precision(.fractionLength(1))) + " km · " + metres(samples[index])
+    }
 
     var body: some View {
-        AtlasSheet(title: title) {
-            Text("From " + origin).foregroundStyle(AtlasStyle.muted)
-            LabeledContent("Distance", value: "\(route.distanceKm.formatted(.number.precision(.fractionLength(1)))) km")
-                .accessibilityElement(children: .combine)
-                .accessibilityIdentifier("atlas.route.details.distance")
-            LabeledContent("Estimated time", value: Duration.seconds(route.timeSeconds)
-                .formatted(.units(allowed: [.hours, .minutes], width: .abbreviated)))
-            AtlasDivider()
-            if let gain = route.elevationGainMeters, let loss = route.elevationLossMeters {
-                Text("Elevation profile").font(.headline)
-                CairnElevation(route: route)
-                LabeledContent("Ascent", value: "\(gain.formatted()) m")
-                LabeledContent("Descent", value: "\(loss.formatted()) m")
+        let values = route.elevationMeters
+        if values.count > 1, let low = values.min(), let high = values.max() {
+            if hiking {
+                graph(values, low: low, high: high)
+                    .frame(height: 37)
+                    .accessibilityHidden(true)
             } else {
-                Text("Elevation profile unavailable for this map.").foregroundStyle(AtlasStyle.muted)
+                VStack(spacing: 8) {
+                    HStack {
+                        Text("Elevation").font(.subheadline.weight(.semibold))
+                        Spacer()
+                        Text(readout).font(.footnote).foregroundStyle(AtlasStyle.muted)
+                    }
+                    HStack(alignment: .top, spacing: 8) {
+                        VStack(spacing: 4) {
+                            GeometryReader { proxy in
+                                graph(values, low: low, high: high)
+                                    .contentShape(Rectangle())
+                                    .gesture(DragGesture(minimumDistance: 0).onChanged { event in
+                                        selection = min(1, max(0, Double(event.location.x / max(1, proxy.size.width))))
+                                    })
+                            }.frame(height: 74)
+                            HStack(spacing: 0) {
+                                ForEach(0..<4) { tick in
+                                    Text((route.distanceKm * Double(tick) / 4).formatted(.number.precision(.fractionLength(0...1))))
+                                    Spacer(minLength: 0)
+                                }
+                                Text(route.distanceKm.formatted(.number.precision(.fractionLength(1))) + " km")
+                            }
+                        }
+                        VStack(alignment: .leading) {
+                            Text(metres(high))
+                            Spacer()
+                            Text(metres(low))
+                        }.frame(height: 74)
+                    }
+                    .font(.caption2)
+                    .foregroundStyle(AtlasStyle.muted)
+                }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("Elevation profile")
+                .accessibilityValue(readout + ", " + metres(low) + " to " + metres(high))
+                .accessibilityIdentifier("atlas.route.profile")
+                .accessibilityAdjustableAction { direction in
+                    selection = max(0, min(1, (selection ?? 0) + (direction == .increment ? 0.05 : -0.05)))
+                }
             }
-            AtlasDivider()
-            Button(action: reports) {
-                AtlasRow(title: "Reports along the route", icon: "text.bubble")
-            }
-            .buttonStyle(.plain)
-            Button("Edit route", action: edit).frame(minHeight: 44)
-        } footer: {
-            AtlasFooter {
-                Button("Start hike", action: start).buttonStyle(AtlasActionStyle())
-            }
+        } else if !hiking {
+            Text("Elevation profile unavailable for this map.").font(.subheadline).foregroundStyle(AtlasStyle.muted)
         }
     }
 
+    private func graph(_ values: [Double], low: Double, high: Double) -> some View {
+        Canvas { ctx, size in
+            let span = max(high - low, 1)
+            let points = values.enumerated().map { index, value in
+                CGPoint(x: size.width * CGFloat(index) / CGFloat(values.count - 1),
+                        y: 3 + (size.height - 8) * CGFloat((high - value) / span))
+            }
+            if !hiking {
+                for fraction: CGFloat in [0.05, 0.5, 0.95] {
+                    var rule = Path()
+                    rule.move(to: CGPoint(x: 0, y: size.height * fraction))
+                    rule.addLine(to: CGPoint(x: size.width, y: size.height * fraction))
+                    ctx.stroke(rule, with: .color(AtlasStyle.rule), style: StrokeStyle(lineWidth: 1, dash: [3, 3]))
+                }
+            }
+            var line = Path()
+            line.addLines(points)
+            var fill = line
+            fill.addLine(to: CGPoint(x: size.width, y: size.height))
+            fill.addLine(to: CGPoint(x: 0, y: size.height))
+            fill.closeSubpath()
+            ctx.fill(fill, with: .color(AtlasStyle.accent.opacity(0.13)))
+            ctx.stroke(line, with: .color(AtlasStyle.accent), lineWidth: 1.8)
+            if let fraction = hiking ? progress : selection {
+                let p = points[Int((fraction * Double(points.count - 1)).rounded())]
+                let y = hiking ? size.height : p.y
+                var track = Path()
+                track.move(to: CGPoint(x: hiking ? 0 : p.x, y: hiking ? y : 0))
+                track.addLine(to: CGPoint(x: p.x, y: size.height))
+                ctx.stroke(track, with: .color(AtlasStyle.accent), lineWidth: hiking ? 4 : 1)
+                let dot = Path(ellipseIn: CGRect(x: p.x - 7, y: y - 7, width: 14, height: 14))
+                ctx.fill(dot, with: .color(AtlasStyle.accent))
+                ctx.stroke(dot, with: .color(.white), lineWidth: 3)
+            }
+        }
+    }
 }
 
-struct CairnElevation: View {
+struct CairnRouteReports: View {
     let route: HikingRoute
-    var height: CGFloat = 120
+    let reports: [StoredReport]
+    let hiking: Bool
+    let open: () -> Void
+    @State private var recent: [StoredReport] = []
 
     var body: some View {
-        VStack {
-            Canvas { graphics, size in
-                let samples = route.elevationMeters
-                guard samples.count >= 2, let low = samples.min(), let high = samples.max() else { return }
-                let span = max(high - low, 1)
-                let points = samples.enumerated().map { index, sample in
-                    CGPoint(x: size.width * CGFloat(index) / CGFloat(samples.count - 1),
-                            y: 4 + (size.height - 8) * (1 - CGFloat((sample - low) / span)))
+        Button(action: open) {
+            HStack(spacing: 12) {
+                let latest = recent.first
+                let hazard = latest?.category == "obstruction"
+                Image(systemName: hazard ? "exclamationmark.triangle" : "message")
+                    .foregroundStyle(hazard ? Color.orange : AtlasStyle.accent)
+                    .frame(width: 24).accessibilityHidden(true)
+                if let latest {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(hiking ? "\(recent.count) trail report\(recent.count == 1 ? "" : "s")" : latest.status.capitalized)
+                        HStack(spacing: 4) {
+                            Text(hiking ? latest.status.capitalized : ReportCategory.title(for: latest))
+                            Text("·")
+                            Text(ExploreReportDetails.date(latest.observedAt), style: .relative)
+                        }.font(.footnote).foregroundStyle(AtlasStyle.muted)
+                    }
+                    Spacer()
+                    if !hiking {
+                        Text("\(recent.count) report\(recent.count == 1 ? "" : "s")")
+                            .font(.footnote.weight(.medium)).foregroundStyle(AtlasStyle.accent)
+                    }
+                } else {
+                    Text("Reports along the route")
+                    Spacer()
                 }
-                guard let first = points.first, let last = points.last else { return }
-                var line = Path()
-                line.addLines(points)
-                var area = line
-                area.addLine(to: CGPoint(x: last.x, y: size.height))
-                area.addLine(to: CGPoint(x: first.x, y: size.height))
-                area.closeSubpath()
-                graphics.fill(area, with: .color(AtlasStyle.accent.opacity(0.13)))
-                graphics.stroke(line, with: .color(AtlasStyle.accent), lineWidth: 2)
+                Image(systemName: "chevron.right").font(.caption).foregroundStyle(AtlasStyle.muted)
             }
-            .frame(height: height)
-            HStack { Text("Start"); Spacer(); Text("Finish") }
-                .font(.caption).foregroundStyle(AtlasStyle.muted)
+            .font(.callout.weight(.medium))
+            .frame(minHeight: 58)
+            .contentShape(Rectangle())
         }
-        .accessibilityHidden(true)
+        .buttonStyle(.plain)
+        .task(id: reports.map(\.bundleID)) {
+            let matches = await Self.matching(reports, route: route)
+            if !Task.isCancelled { recent = matches }
+        }
+    }
+
+    private nonisolated static func matching(_ reports: [StoredReport], route: HikingRoute) async -> [StoredReport] {
+        guard !reports.isEmpty, let path = try? route.reportRelevance() else { return [] }
+        let context = RelevanceContext(route: path)
+        let now = Int64(Date.now.timeIntervalSince1970 * 1000)
+        return reports.filter { report in
+            let candidate = RelevanceReport(id: report.bundleID, observedAt: report.observedAt,
+                expiresAt: report.effectiveExpiresAt, latitude: report.latitude, longitude: report.longitude)
+            return RelevancePolicy.evaluate(candidate, context: context, now: now) == .eligible
+        }.sorted { $0.observedAt > $1.observedAt }
     }
 }
