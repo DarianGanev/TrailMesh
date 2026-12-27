@@ -90,7 +90,7 @@ internal class FieldRoutes(
 
     private fun startHike() {
         if (session.route == null || following) return
-        progressText = "Waiting for GPS"
+        progressText = NO_PROGRESS
         session.following = true
         centersOnLocation = true
         updateGuidance("Waiting for GPS. Follow the highlighted trail.")
@@ -218,18 +218,24 @@ internal class FieldRoutes(
         val route = session.route ?: return
         val sheet = atlas.sheet(session.destination?.displayName ?: "Route preview", translucent = false)
         val destination = session.destination
-        if (destination != null && destination.id.isNotBlank() && session.origin?.id?.isBlank() != true) {
+        val canSave = destination != null && destination.id.isNotBlank() && session.origin?.id?.isBlank() != true
+        if (canSave) {
             val saved = savedRoute.getString("destination", null) == destination.id &&
                 savedRoute.getString("origin", null) == session.origin?.id &&
                 savedRoute.getInt("grade", -1) == session.maximumGrade
-            sheet.routeBookmark(saved) { selected ->
+            sheet.mapHeader(saved, clearRoute = ::end) { selected ->
                 val change = savedRoute.edit().clear()
                 if (selected) change.putString("destination", destination.id).putString("origin", session.origin?.id)
                     .putInt("grade", session.maximumGrade)
                 change.apply()
             }
         }
-        sheet.note("From ${session.origin?.displayName ?: "Current location"}")
+        val thumbnail = when (destination?.id) {
+            "node/274078291" -> R.drawable.malyovitsa_peak
+            "way/91744897" -> R.drawable.hut_malyovitsa_autumn
+            else -> null
+        }
+        sheet.routeHeading(session.origin?.displayName ?: "Current location", thumbnail)
         val numbers = NumberFormat.getNumberInstance().apply { maximumFractionDigits = 1 }
         val minutes = (route.seconds / 60).roundToInt().coerceAtLeast(1)
         val duration = listOfNotNull(
@@ -252,15 +258,21 @@ internal class FieldRoutes(
                 }, LinearLayout.LayoutParams(0, -2, 1f))
             }
         })
-        if (route.elevation.size > 1 || expanded) {
-            if (route.elevation.size < 2) {
-                sheet.note("An elevation profile isn’t available for this route.")
-            } else {
-                sheet.section("Elevation profile")
-                sheet.content(elevationProfile(route.elevation))
+        sheet.content(atlas.detailRow(
+            title = if (route.elevation.size > 1) "Elevation" else "Route",
+            detail = if (expanded) "Show less" else "Details",
+        ) {
+            sheet.dialog.dismiss()
+            showPreview(!expanded)
+        })
+        if (route.elevation.size > 1) {
+            sheet.content(elevationProfile(route.elevation))
+            if (expanded) {
                 val descent = route.elevation.zipWithNext().sumOf { (a, b) -> (a - b).coerceAtLeast(0.0) }
-                if (expanded) sheet.note("Descent: ${descent.roundToInt()} m")
+                sheet.note("Descent: ${descent.roundToInt()} m")
             }
+        } else if (expanded) {
+            sheet.note("An elevation profile isn’t available for this route.")
         }
         sheet.setting("Reports along the route", icon = R.drawable.ic_atlas_reports) {
             sheet.dialog.dismiss()
@@ -279,19 +291,19 @@ internal class FieldRoutes(
                 startHike()
             },
         ))
-        sheet.row(if (expanded) "Compact preview" else "Route details") {
-            sheet.dialog.dismiss()
-            showPreview(!expanded)
-        }
-        sheet.row("Clear route") {
-            sheet.dialog.dismiss()
-            end()
+        if (!canSave) {
+            sheet.row("Clear route") {
+                sheet.dialog.dismiss()
+                end()
+            }
         }
         show(sheet)
     }
 
+    private companion object { const val NO_PROGRESS = "Remaining distance  —" }
+
     private var activeProgress: android.widget.TextView? = null
-    private var progressText = "Waiting for GPS"
+    private var progressText = NO_PROGRESS
         set(value) {
             field = value
             activeProgress?.text = value
@@ -301,8 +313,7 @@ internal class FieldRoutes(
         val route = session.route?.takeIf { following } ?: return
         val sheet = atlas.sheet(session.destination?.displayName ?: "Active hike", translucent = false)
         sheet.note("Active hike")
-        activeProgress = atlas.text("Waiting for GPS", 17f, atlas.ink, bold = true).also { sheet.content(it) }
-        activeProgress?.text = progressText
+        activeProgress = atlas.text(progressText, 17f, atlas.ink, bold = true).also { sheet.content(it) }
         if (route.elevation.size > 1) sheet.content(elevationProfile(route.elevation))
         sheet.setting("Reports along the route", icon = R.drawable.ic_atlas_reports) {
             sheet.dialog.dismiss()
@@ -347,7 +358,7 @@ internal class FieldRoutes(
         private val path = Path()
 
         init {
-            minimumHeight = (116 * resources.displayMetrics.density).toInt()
+            minimumHeight = (84 * resources.displayMetrics.density).toInt()
             contentDescription = "Elevation profile, ${values.first().roundToInt()} to ${values.last().roundToInt()} metres"
         }
 
@@ -442,7 +453,7 @@ internal class FieldRoutes(
     }
 
     fun locationUnavailable() {
-        progressText = "Location unavailable"
+        progressText = NO_PROGRESS
         guidanceJob?.cancel()
         if (following) {
             updateGuidance("Location unavailable · Follow the highlighted trail")
@@ -451,14 +462,17 @@ internal class FieldRoutes(
 
     fun locationPaused() {
         guidanceJob?.cancel()
-        if (following) updateGuidance("Waiting for GPS · Follow the highlighted trail")
+        if (following) {
+            progressText = NO_PROGRESS
+            updateGuidance("Waiting for GPS · Follow the highlighted trail")
+        }
     }
 
     fun onLocation(fix: Location) {
         val current = session.route ?: return
         if (!following || guidanceJob?.isActive == true) return
         if (fix.accuracy > 60f) {
-            progressText = "Waiting for a precise location"
+            progressText = NO_PROGRESS
             updateGuidance("GPS is imprecise · Follow the highlighted trail")
             return
         }
@@ -466,7 +480,12 @@ internal class FieldRoutes(
             val point = fix.mapPoint()
             val match = withContext(Dispatchers.Default) { current.matchPosition(point) }
             if (session.route !== current || !following) return@launch
-            progressText = if (match.distanceM > maxOf(35.0, fix.accuracy.toDouble())) "Off route" else {
+            if (match.distanceM > maxOf(35.0, fix.accuracy.toDouble())) {
+                progressText = "Off route"
+                updateGuidance("Off the highlighted trail · Check the map")
+                return@launch
+            }
+            progressText = run {
                 val index = match.shapePosition.toInt().coerceAtMost(current.points.lastIndex - 1)
                 var meters = (1 - (match.shapePosition - index)) * RouteParser.distance(current.points[index], current.points[index + 1])
                 for (j in index + 1 until current.points.lastIndex) meters += RouteParser.distance(current.points[j], current.points[j + 1])
@@ -474,8 +493,6 @@ internal class FieldRoutes(
             }
             val lastPoint = current.points.last()
             when {
-                match.distanceM > maxOf(35.0, fix.accuracy * 2.0) ->
-                    updateGuidance("Off the highlighted trail · Check the map")
                 RouteParser.distance(point, lastPoint) <= maxOf(15.0, fix.accuracy.toDouble()) &&
                     match.shapePosition >= current.points.lastIndex - 1 ->
                     updateGuidance("Near your destination")

@@ -68,6 +68,7 @@ internal class AtlasUi(
     private val openDiagnostics: () -> Unit,
     private val hasDownloadedMap: () -> Boolean,
     private val layersChanged: () -> Unit = {},
+    private val mapHeaderVisible: (Boolean) -> Unit = {},
 ) {
     val palette = AtlasPalette(activity)
     private val appearance get() = palette.appearance
@@ -78,6 +79,7 @@ internal class AtlasUi(
     val line get() = palette.line
     val action get() = palette.action
     private val dialogs = mutableSetOf<Dialog>()
+    private var headerOwner: Dialog? = null
 
     fun close() {
         dialogs.toList().forEach(Dialog::dismiss)
@@ -115,9 +117,9 @@ internal class AtlasUi(
     }
 
     fun showSettings() {
-        val sheet = sheet("Settings", 0.70f)
-        sheet.section("Maps")
-        sheet.setting("Offline maps and storage", icon = R.drawable.ic_atlas_maps,
+        val sheet = sheet("Settings", 0.78f, translucent = false)
+        sheet.settingsGroup("Maps")
+        sheet.setting("Offline maps and storage", icon = R.drawable.cairn_map,
             subtitle = "Rila is downloaded".takeIf { hasDownloadedMap() }) {
             sheet.dialog.dismiss()
             openMaps(::showSettings)
@@ -126,12 +128,12 @@ internal class AtlasUi(
             sheet.dialog.dismiss()
             showLayers(::showSettings)
         }
-        sheet.section("On this phone")
-        sheet.setting("Location and Bluetooth", icon = R.drawable.ic_atlas_locate) {
+        sheet.settingsGroup("On this phone")
+        sheet.setting("Location and Bluetooth", icon = R.drawable.cairn_locate) {
             sheet.dialog.dismiss()
             showPermissions()
         }
-        sheet.setting("Appearance", appearance.label, android.R.drawable.ic_menu_day) {
+        sheet.setting("Appearance", appearance.label, R.drawable.cairn_moon) {
             sheet.dialog.dismiss()
             val modes = sheet("Appearance", 0.70f, ::showSettings)
             for (option in AtlasAppearance.entries) {
@@ -146,13 +148,13 @@ internal class AtlasUi(
             }
             modes.show()
         }
-        sheet.section("Your data")
+        sheet.settingsGroup("Your data")
         sheet.setting("Sharing and privacy", icon = R.drawable.ic_atlas_nearby) {
             sheet.dialog.dismiss()
             showSharing()
         }
-        sheet.section("About TrailMesh")
-        sheet.setting("How TrailMesh works", icon = android.R.drawable.ic_menu_help) { sheet.dialog.dismiss(); showWelcome() }
+        sheet.settingsGroup("About Cairn")
+        sheet.setting("Welcome tour", icon = R.drawable.cairn_mountain) { sheet.dialog.dismiss(); showWelcome() }
         sheet.setting("Map data and licences", icon = android.R.drawable.ic_menu_info_details) {
             sheet.dialog.dismiss()
             openCredits(::showSettings)
@@ -315,17 +317,25 @@ internal class AtlasUi(
                 setOnClickListener { click() }
             }
 
-        fun mapHeader(saved: Boolean, toggle: (Boolean) -> Unit) {
+        fun mapHeader(saved: Boolean, clearRoute: (() -> Unit)? = null, toggle: (Boolean) -> Unit) {
             val root = android.widget.FrameLayout(activity)
             val heading = headingTitle.parent as LinearLayout
             heading.removeView(close)
             val nav = LinearLayout(activity).apply {
-                addView(headerButton("Back", R.drawable.ic_atlas_back, dialog::dismiss), dp(44), dp(44))
+                val backLabel = if (clearRoute == null) "Back" else "Clear route"
+                addView(headerButton(backLabel, R.drawable.ic_atlas_back) {
+                    dialog.dismiss()
+                    clearRoute?.invoke()
+                }, dp(44), dp(44))
                 addView(View(activity), LinearLayout.LayoutParams(0, 1, 1f))
                 val bookmark = headerButton("Save", R.drawable.cairn_bookmark) {}
                 fun display(value: Boolean) {
                     bookmark.isSelected = value
-                    bookmark.contentDescription = if (value) "Remove from Saved" else "Save"
+                    bookmark.contentDescription = when {
+                        clearRoute != null -> if (value) "Remove saved route" else "Save route"
+                        value -> "Remove from Saved"
+                        else -> "Save"
+                    }
                     bookmark.setColorFilter(if (value) action else ink)
                     bookmark.background = surface(if (value) palette.tinted else paper, 22)
                 }
@@ -347,20 +357,22 @@ internal class AtlasUi(
 
         private var floatingHeader = false
 
-        fun routeBookmark(saved: Boolean, toggle: (Boolean) -> Unit) {
-            val button = headerButton("Save route", R.drawable.cairn_bookmark) {}
-            fun display(value: Boolean) {
-                button.isSelected = value
-                button.contentDescription = if (value) "Remove saved route" else "Save route"
-                button.setColorFilter(if (value) action else ink)
-            }
-            display(saved)
-            button.setOnClickListener {
-                display(!button.isSelected)
-                toggle(button.isSelected)
-            }
+        fun routeHeading(origin: String, image: Int?) {
             val row = headingTitle.parent as LinearLayout
-            row.addView(button, row.indexOfChild(close), LinearLayout.LayoutParams(dp(48), dp(48)))
+            row.removeView(headingTitle)
+            row.addView(column().apply {
+                addView(headingTitle, MATCH_PARENT, WRAP_CONTENT)
+                addView(text("From $origin", 15f, muted))
+            }, 0, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+            if (image != null) {
+                row.addView(android.widget.ImageView(activity).apply {
+                    setImageResource(image)
+                    scaleType = android.widget.ImageView.ScaleType.CENTER_CROP
+                    background = surface(palette.tinted, 12)
+                    clipToOutline = true
+                }, dp(64), dp(54))
+            }
+            row.setPadding(dp(20), dp(6), dp(20), dp(4))
         }
 
         fun updateTitle(title: String) {
@@ -398,9 +410,36 @@ internal class AtlasUi(
             footer.visibility = View.VISIBLE
         }
 
+        private var settingsCard: LinearLayout? = null
+
+        fun settingsGroup(title: String) {
+            page.addView(text(title, 14f, muted, true).apply {
+                setPaddingRelative(dp(12), 0, 0, 0)
+                markHeading(this)
+            }, item(top = if (settingsCard == null) 4 else 22))
+            settingsCard = column().apply {
+                background = surface(paper, 20)
+                setPadding(dp(16), 0, dp(16), 0)
+                page.addView(this, item(top = 8))
+            }
+        }
+
         fun setting(title: String, detail: String? = null, icon: Int, subtitle: String? = null, click: (() -> Unit)? = null) {
-            page.addView(detailRow(title, subtitle, icon, detail, click))
-            divider()
+            val row = detailRow(title, subtitle, icon, detail, click)
+            val card = settingsCard
+            if (card == null) {
+                page.addView(row)
+                divider()
+                return
+            }
+            if (card.childCount > 0) card.addView(View(activity).apply { setBackgroundColor(line) }, MATCH_PARENT, dp(1))
+            if (click != null) row.addView(android.widget.ImageView(activity).apply {
+                setImageResource(R.drawable.ic_atlas_back)
+                rotation = 180f
+                setColorFilter(muted)
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            }, LinearLayout.LayoutParams(dp(18), dp(18)).apply { marginStart = dp(8) })
+            card.addView(row, MATCH_PARENT, WRAP_CONTENT)
         }
 
         fun primary(title: String, enabled: Boolean = true, action: () -> Unit) {
@@ -511,14 +550,20 @@ internal class AtlasUi(
             var removeBlurListener: (() -> Unit)? = null
             this@AtlasUi.show(dialog) {
                 removeBlurListener?.invoke()
+                if (headerOwner === dialog) {
+                    headerOwner = null
+                    mapHeaderVisible(false)
+                }
                 onDismiss()
             }
             dialog.window?.apply {
-                val sheetBackground = surface(paper, 30)
+                val sheetBackground = surface(if (settingsCard == null) paper else palette.tinted, 30)
                 if (floatingHeader) {
                     if (Build.VERSION.SDK_INT >= 30) insetsController?.setSystemBarsAppearance(8, 8)
                     setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Color.TRANSPARENT))
                     headingTitle.textSize = 26f
+                    headerOwner = dialog
+                    mapHeaderVisible(true)
                 } else {
                     frame.background = null
                     setBackgroundDrawable(sheetBackground)

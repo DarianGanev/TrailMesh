@@ -101,6 +101,7 @@ class MainActivity : Activity() {
     private val atlas by lazy { AtlasUi(
         this, ::showOfflineMaps, ::showSavedReports, ::showMapCredits, ::showDiagnostics,
         { region.state.value is ExploreRegionState.Ready }, ::applyLayers,
+        mapHeaderVisible = { visible -> mapControls?.alpha = if (visible) 0f else 1f },
     ) }
     private val PAPER get() = atlas.paper
     private val INK get() = atlas.ink
@@ -1365,7 +1366,8 @@ class MainActivity : Activity() {
             val bounds = LatLngBounds.Builder().includes(positions).build()
             val viewport = mapView?.height ?: 0
             nativeMap?.moveCamera(CameraUpdateFactory.newLatLngBounds(
-                bounds, dp(20), minOf(dp(140), viewport / 5), dp(20), minOf(dp(if (route.elevation.size > 1) 610 else 465), viewport * 2 / 3),
+                bounds, dp(40), minOf(dp(116), viewport / 5), dp(40),
+                minOf(dp(if (route.elevation.size > 1) 496 else 360), viewport * 2 / 3),
             ))
         }
     }
