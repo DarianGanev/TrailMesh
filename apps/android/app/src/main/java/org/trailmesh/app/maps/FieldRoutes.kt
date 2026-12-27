@@ -3,12 +3,8 @@ package org.trailmesh.app.maps
 import android.app.Activity
 import android.app.AlertDialog
 import android.app.Dialog
-import android.graphics.Canvas
-import android.graphics.Paint
-import android.graphics.Path
 import android.location.Location
 import android.view.View
-import android.view.WindowManager
 import android.widget.LinearLayout
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -20,7 +16,7 @@ import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.withContext
 import org.trailmesh.app.AtlasUi
 import org.trailmesh.app.R
-import java.text.NumberFormat
+import org.trailmesh.app.persistence.StoredReport
 import java.util.concurrent.ExecutionException
 import java.util.concurrent.Future
 import kotlin.math.roundToInt
@@ -53,10 +49,10 @@ internal class FieldRoutes(
     private val selectPlace: (String, () -> Unit, (MountainPlace) -> Unit) -> Unit,
     private val currentLocation: ((MapPoint?) -> Unit) -> Unit,
     private val updateMap: (HikingRoute?, Boolean) -> Unit,
-    private val updateGuidance: (String?) -> Unit,
+    private val mapGuidance: (String?) -> Unit,
     private val startLocation: () -> Unit,
     private val stopLocation: () -> Unit,
-    private val openLocationSettings: () -> Unit,
+    private val present: (CairnRoutePanel?) -> Unit,
     private val openReports: (HikingRoute, () -> Unit) -> Unit,
     private val leaveReport: () -> Unit,
 ) {
@@ -85,12 +81,16 @@ internal class FieldRoutes(
     }
 
     fun pauseCentering() {
-        if (following) centersOnLocation = false
+        if (following) {
+            centersOnLocation = false
+            followButton?.text = "Follow location"
+        }
     }
 
     private fun startHike() {
         if (session.route == null || following) return
-        progressText = NO_PROGRESS
+        remainingKm = null
+        altitude = null
         session.following = true
         centersOnLocation = true
         updateGuidance("Waiting for GPS. Follow the highlighted trail.")
@@ -101,8 +101,13 @@ internal class FieldRoutes(
     fun restoreMap() {
         val route = session.route ?: return
         updateMap(route, false)
-        if (following) locationPaused()
-        else updateGuidance(null)
+        if (following) {
+            locationPaused()
+            showActive()
+        } else {
+            updateGuidance(null)
+            showPreview()
+        }
     }
 
     fun planFromLocation(place: MountainPlace) {
@@ -214,177 +219,107 @@ internal class FieldRoutes(
         }
     }
 
-    private fun showPreview(expanded: Boolean = false) {
-        val route = session.route ?: return
-        val sheet = atlas.sheet(session.destination?.displayName ?: "Route preview", translucent = false)
-        val destination = session.destination
-        val canSave = destination != null && destination.id.isNotBlank() && session.origin?.id?.isBlank() != true
-        if (canSave) {
-            val saved = savedRoute.getString("destination", null) == destination.id &&
-                savedRoute.getString("origin", null) == session.origin?.id &&
-                savedRoute.getInt("grade", -1) == session.maximumGrade
-            sheet.mapHeader(saved, clearRoute = ::end) { selected ->
-                val change = savedRoute.edit().clear()
-                if (selected) change.putString("destination", destination.id).putString("origin", session.origin?.id)
-                    .putInt("grade", session.maximumGrade)
-                change.apply()
-            }
-        }
-        val thumbnail = when (destination?.id) {
-            "node/274078291" -> R.drawable.malyovitsa_peak
-            "way/91744897" -> R.drawable.hut_malyovitsa_autumn
-            else -> null
-        }
-        sheet.routeHeading(session.origin?.displayName ?: "Current location", thumbnail)
-        val numbers = NumberFormat.getNumberInstance().apply { maximumFractionDigits = 1 }
-        val minutes = (route.seconds / 60).roundToInt().coerceAtLeast(1)
-        val duration = listOfNotNull(
-            (minutes / 60).takeIf { it > 0 }?.let { "$it hr" },
-            (minutes % 60).takeIf { it > 0 }?.let { "$it min" },
-        ).joinToString(" ")
-        val climb = route.elevation.zipWithNext().sumOf { (a, b) -> (b - a).coerceAtLeast(0.0) }
-        sheet.content(LinearLayout(activity).apply {
-            orientation = LinearLayout.HORIZONTAL
-            val metrics = listOf(
-                "Distance" to "${numbers.format(route.distanceKm)} km",
-                "Est. time" to duration,
-                "Ascent" to if (route.elevation.isEmpty()) "—" else "${climb.roundToInt()} m",
-            )
-            for ((label, value) in metrics) {
-                addView(LinearLayout(activity).apply {
-                    orientation = LinearLayout.VERTICAL
-                    addView(atlas.text(value, 22f, atlas.ink, bold = true))
-                    addView(atlas.text(label, 13f, atlas.muted))
-                }, LinearLayout.LayoutParams(0, -2, 1f))
-            }
-        })
-        sheet.content(atlas.detailRow(
-            title = if (route.elevation.size > 1) "Elevation" else "Route",
-            detail = if (expanded) "Show less" else "Details",
-        ) {
-            sheet.dialog.dismiss()
-            showPreview(!expanded)
-        })
-        if (route.elevation.size > 1) {
-            sheet.content(elevationProfile(route.elevation))
-            if (expanded) {
-                val descent = route.elevation.zipWithNext().sumOf { (a, b) -> (a - b).coerceAtLeast(0.0) }
-                sheet.note("Descent: ${descent.roundToInt()} m")
-            }
-        } else if (expanded) {
-            sheet.note("An elevation profile isn’t available for this route.")
-        }
-        sheet.setting("Reports along the route", icon = R.drawable.ic_atlas_reports) {
-            sheet.dialog.dismiss()
-            openReports(route) { showPreview(expanded) }
-        }
-        sheet.footer(atlas.mapActions(
-            atlas.secondaryButton("Edit route") {
-                sheet.dialog.dismiss()
-                showPlanner(
-                    Draft(session.origin, session.destination, session.maximumGrade, resolvedStart = session.resolvedStart),
-                    editing = true,
-                )
-            },
-            atlas.button("Start hike", primary = true) {
-                sheet.dialog.dismiss()
-                startHike()
-            },
-        ))
-        if (!canSave) {
-            sheet.row("Clear route") {
-                sheet.dialog.dismiss()
-                end()
-            }
-        }
-        show(sheet)
+    private var currentPanel: CairnRoutePanel? = null
+    private var followButton: android.widget.Button? = null
+    private var remainingKm: Double? = null
+    private var altitude: Int? = null
+    private var instruction: String? = null
+    private var matching: Job? = null
+    private var currentReports = emptyList<StoredReport>()
+
+    val panelOpen get() = currentPanel != null
+    val canSave get() = !session.destination?.id.isNullOrBlank() && session.origin?.id?.isBlank() != true
+    val bookmarked get() = canSave && savedRoute.getString("destination", null) == session.destination?.id &&
+        savedRoute.getString("origin", null) == session.origin?.id &&
+        savedRoute.getInt("grade", -1) == session.maximumGrade
+
+    fun toggleBookmark() {
+        if (!canSave) return
+        val change = savedRoute.edit().clear()
+        if (!bookmarked) change.putString("destination", session.destination?.id)
+            .putString("origin", session.origin?.id).putInt("grade", session.maximumGrade)
+        change.apply()
     }
 
-    private companion object { const val NO_PROGRESS = "Remaining distance  —" }
+    fun fit() = updateMap(session.route, true)
 
-    private var activeProgress: android.widget.TextView? = null
-    private var progressText = NO_PROGRESS
-        set(value) {
-            field = value
-            activeProgress?.text = value
+    fun closePanel() {
+        currentPanel = null
+        followButton = null
+        matching?.cancel()
+        present(null)
+        if (following) mapGuidance(instruction) else end()
+    }
+
+    fun refreshReports(items: List<StoredReport>) {
+        currentReports = items
+        val panel = currentPanel ?: return
+        val route = session.route ?: return
+        matching?.cancel()
+        matching = scope.launch {
+            val matches = withContext(Dispatchers.Default) {
+                items.filter { route.matchPosition(MapPoint(it.latE7, it.lonE7)).distanceM <= 1000 }
+            }
+            if (panel === currentPanel) panel.reports(matches)
         }
+    }
+
+    private fun updateGuidance(text: String?) {
+        instruction = text
+        if (following) currentPanel?.progress(remainingKm, altitude, text.orEmpty())
+        mapGuidance(text)
+    }
+
+    private fun panel(buttons: View) {
+        val route = session.route ?: return
+        val view = CairnRoutePanel(activity, atlas, route, session, { openReports(route) {} }, leaveReport, buttons)
+        currentPanel = view
+        if (following) view.progress(remainingKm, altitude, instruction.orEmpty())
+        present(view)
+        refreshReports(currentReports)
+    }
+
+    private fun showPreview() {
+        val edit = atlas.secondaryButton("Edit route") {
+            showPlanner(Draft(session.origin, session.destination, session.maximumGrade,
+                resolvedStart = session.resolvedStart), editing = true)
+        }
+        val start = atlas.button("Start hike", primary = true, action = ::startHike).apply {
+            val density = resources.displayMetrics.density
+            val icon = activity.getDrawable(R.drawable.ic_atlas_locate)?.mutate()
+            icon?.setTint(android.graphics.Color.WHITE)
+            val size = (19 * density).roundToInt()
+            icon?.setBounds(0, 0, size, size)
+            setCompoundDrawablesRelative(icon, null, null, null)
+            compoundDrawablePadding = (8 * density).roundToInt()
+            val inset = (minOf(48f, resources.configuration.screenWidthDp * 0.116f) * density).roundToInt()
+            setPadding(inset, paddingTop, inset, paddingBottom)
+        }
+        panel(atlas.mapActions(edit, start))
+    }
 
     private fun showActive() {
-        val route = session.route?.takeIf { following } ?: return
-        val sheet = atlas.sheet(session.destination?.displayName ?: "Active hike", translucent = false)
-        sheet.note("Active hike")
-        activeProgress = atlas.text(progressText, 17f, atlas.ink, bold = true).also { sheet.content(it) }
-        if (route.elevation.size > 1) sheet.content(elevationProfile(route.elevation))
-        sheet.setting("Reports along the route", icon = R.drawable.ic_atlas_reports) {
-            sheet.dialog.dismiss()
-            openReports(route) { showActive() }
+        if (!following) return
+        val follow = atlas.button(if (centersOnLocation) "Pause centering" else "Follow location", primary = true) {
+            toggleCentering()
+            followButton?.text = if (centersOnLocation) "Pause centering" else "Follow location"
         }
-        sheet.setting("Leave a report", icon = R.drawable.ic_atlas_reports) {
-            sheet.dialog.dismiss()
-            leaveReport()
-        }
-        sheet.row("Location settings") {
-            sheet.dialog.dismiss()
-            openLocationSettings()
-        }
-        sheet.footer(atlas.mapActions(
-            atlas.button(if (centersOnLocation) "Pause centering" else "Follow location", primary = true) {
-                toggleCentering()
-                sheet.dialog.dismiss()
-                showActive()
-            },
-            atlas.secondaryButton("End hike", destructive = true) {
-                sheet.dialog.dismiss()
-                val confirm = atlas.sheet("End this hike?", back = { showActive() }, translucent = false)
-                confirm.note("You’ll return to the route preview.")
-                confirm.footer(atlas.button("End hike", primary = true) {
+        followButton = follow
+        val finish = atlas.secondaryButton("End hike", destructive = true) {
+            val confirm = atlas.sheet("End this hike?", back = {}, translucent = false)
+            confirm.note("Your route will stay available on the map.")
+            confirm.footer(atlas.mapActions(
+                atlas.button("Keep hiking", primary = true) { confirm.dialog.dismiss() },
+                atlas.secondaryButton("End hike", destructive = true) {
                     confirm.dialog.dismiss()
                     stopHike()
+                    fit()
                     showPreview()
-                })
-                show(confirm)
-            },
-        ))
-        planner = sheet.dialog
-        sheet.show {
-            if (planner === sheet.dialog) planner = null
-            if (activeProgress?.isAttachedToWindow != true) activeProgress = null
+                },
+            ))
+            show(confirm)
         }
-        sheet.dialog.window?.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
-    }
-
-    private fun elevationProfile(values: List<Double>) = object : View(activity) {
-        private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-        private val path = Path()
-
-        init {
-            minimumHeight = (84 * resources.displayMetrics.density).toInt()
-            contentDescription = "Elevation profile, ${values.first().roundToInt()} to ${values.last().roundToInt()} metres"
-        }
-
-        override fun onDraw(canvas: Canvas) {
-            val low = values.minOrNull() ?: return
-            val range = ((values.maxOrNull() ?: low) - low).coerceAtLeast(1.0)
-            val pad = 8 * resources.displayMetrics.density
-            val plotWidth = (width - 2 * pad).coerceAtLeast(0f)
-            val plotHeight = (height - 2 * pad).coerceAtLeast(0f)
-            path.reset()
-            values.forEachIndexed { index, value ->
-                val x = pad + plotWidth * index / values.lastIndex
-                val y = pad + plotHeight * (1 - (value - low) / range).toFloat()
-                if (index == 0) path.moveTo(x, y) else path.lineTo(x, y)
-            }
-            paint.color = atlas.action
-            paint.style = Paint.Style.STROKE
-            paint.strokeWidth = 2 * resources.displayMetrics.density
-            canvas.drawPath(path, paint)
-            path.lineTo(width - pad, height - pad)
-            path.lineTo(pad, height - pad)
-            path.close()
-            paint.style = Paint.Style.FILL
-            paint.alpha = 35
-            canvas.drawPath(path, paint)
-        }
+        panel(atlas.mapActions(follow, finish))
     }
 
     private fun show(sheet: AtlasUi.Sheet) {
@@ -453,7 +388,8 @@ internal class FieldRoutes(
     }
 
     fun locationUnavailable() {
-        progressText = NO_PROGRESS
+        remainingKm = null
+        altitude = null
         guidanceJob?.cancel()
         if (following) {
             updateGuidance("Location unavailable · Follow the highlighted trail")
@@ -463,7 +399,8 @@ internal class FieldRoutes(
     fun locationPaused() {
         guidanceJob?.cancel()
         if (following) {
-            progressText = NO_PROGRESS
+            remainingKm = null
+            altitude = null
             updateGuidance("Waiting for GPS · Follow the highlighted trail")
         }
     }
@@ -472,7 +409,8 @@ internal class FieldRoutes(
         val current = session.route ?: return
         if (!following || guidanceJob?.isActive == true) return
         if (fix.accuracy > 60f) {
-            progressText = NO_PROGRESS
+            remainingKm = null
+            altitude = null
             updateGuidance("GPS is imprecise · Follow the highlighted trail")
             return
         }
@@ -481,15 +419,17 @@ internal class FieldRoutes(
             val match = withContext(Dispatchers.Default) { current.matchPosition(point) }
             if (session.route !== current || !following) return@launch
             if (match.distanceM > maxOf(35.0, fix.accuracy.toDouble())) {
-                progressText = "Off route"
+                remainingKm = null
+                altitude = null
                 updateGuidance("Off the highlighted trail · Check the map")
                 return@launch
             }
-            progressText = run {
+            altitude = if (fix.hasAltitude()) fix.altitude.roundToInt() else null
+            remainingKm = run {
                 val index = match.shapePosition.toInt().coerceAtMost(current.points.lastIndex - 1)
                 var meters = (1 - (match.shapePosition - index)) * RouteParser.distance(current.points[index], current.points[index + 1])
                 for (j in index + 1 until current.points.lastIndex) meters += RouteParser.distance(current.points[j], current.points[j + 1])
-                "%.1f km remaining".format(meters / 1000) + if (fix.hasAltitude()) "   ·   ${fix.altitude.roundToInt()} m" else ""
+                meters / 1000
             }
             val lastPoint = current.points.last()
             when {
@@ -522,6 +462,7 @@ internal class FieldRoutes(
 
     fun close(): Future<*> {
         planner?.dismiss()
+        matching?.cancel()
         routeJob?.cancel()
         guidanceJob?.cancel()
         return router.closeAsync()

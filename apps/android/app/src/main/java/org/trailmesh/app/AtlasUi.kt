@@ -94,33 +94,73 @@ internal class AtlasUi(
         dialog.show()
     }
 
+    private fun switch(label: String, checked: Boolean, change: (Boolean) -> Unit) =
+        android.widget.Switch(activity).apply {
+            contentDescription = label
+            isChecked = checked
+            minHeight = dp(48)
+            switchMinWidth = dp(48)
+            val colors = ColorStateList(
+                arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()), intArrayOf(action, muted),
+            )
+            thumbDrawable = surface(Color.WHITE, 15).apply {
+                setSize(dp(24), dp(30))
+                setStroke(dp(3), colors)
+            }
+            trackDrawable = surface(muted, 15).apply { setSize(dp(48), dp(30)) }
+            trackTintList = colors
+            setOnCheckedChangeListener { _, enabled -> change(enabled) }
+        }
+
     fun showLayers(back: (() -> Unit)? = null) {
-        val sheet = sheet("Map layers", back = back)
-        for ((key, name) in listOf("terrain" to "Terrain shading", "peaks" to "Peak labels", "reports" to "Trail reports")) {
-            sheet.content(android.widget.Switch(activity).apply {
-                text = name
-                textSize = 16f
-                setTextColor(ink)
-                minimumHeight = dp(50)
-                isChecked = activity.atlasPreferences.getBoolean(key, true)
-                setOnCheckedChangeListener { _, checked ->
-                    activity.atlasPreferences.edit().putBoolean(key, checked).apply()
-                    layersChanged()
-                }
-            })
+        val sheet = sheet("Map layers", back = back, translucent = false)
+        val prefs = activity.atlasPreferences
+        val styles = LinearLayout(activity).apply {
+            background = surface(palette.tinted, 26)
+            setPadding(dp(4), dp(4), dp(4), dp(4))
         }
-        sheet.setting("Offline maps", icon = R.drawable.cairn_map) {
-            sheet.dialog.dismiss()
-            openMaps { showLayers(back) }
+        fun display(terrain: Boolean) {
+            for (index in 0..1) {
+                val control = styles.getChildAt(index) as Button
+                val selected = (index == 0) == terrain
+                control.isSelected = selected
+                control.background = if (selected) surface(paper, 22) else null
+                control.elevation = if (selected) dp(2).toFloat() else 0f
+                control.setTextColor(if (selected) ink else muted)
+            }
         }
+        listOf("Terrain", "Light").forEachIndexed { index, label ->
+            val control = button(label) {
+                prefs.edit().putBoolean("terrain", index == 0).apply()
+                display(index == 0)
+                layersChanged()
+            }
+            control.typeface = Typeface.create("sans-serif-medium", 0)
+            styles.addView(control, LinearLayout.LayoutParams(0, dp(44), 1f))
+        }
+        display(prefs.getBoolean("terrain", true))
+        sheet.content(styles)
+        fun layer(key: String, name: String, icon: Int) {
+            sheet.content(View(activity).apply { minimumHeight = dp(1); setBackgroundColor(line) })
+            val toggle = switch(name, prefs.getBoolean(key, true)) { enabled ->
+                prefs.edit().putBoolean(key, enabled).apply()
+                layersChanged()
+            }
+            val row = detailRow(name, icon = icon) { toggle.toggle() }
+            row.minimumHeight = dp(54)
+            row.addView(toggle)
+            sheet.content(row)
+        }
+        layer("peaks", "Peak labels", R.drawable.cairn_mountain)
+        layer("reports", "Trail reports", R.drawable.cairn_alert)
         sheet.show()
     }
 
     fun showSettings() {
-        val sheet = sheet("Settings", 0.78f, translucent = false)
+        val sheet = sheet("Settings", 0.80f, translucent = false)
         sheet.settingsGroup("Maps")
-        sheet.setting("Offline maps and storage", icon = R.drawable.cairn_map,
-            subtitle = "Rila is downloaded".takeIf { hasDownloadedMap() }) {
+        sheet.setting("Offline maps", icon = R.drawable.cairn_map,
+            subtitle = if (hasDownloadedMap()) "Rila · Downloaded" else "No downloaded maps") {
             sheet.dialog.dismiss()
             openMaps(::showSettings)
         }
@@ -128,36 +168,36 @@ internal class AtlasUi(
             sheet.dialog.dismiss()
             showLayers(::showSettings)
         }
+        sheet.settingsGroup("Appearance")
+        val theme = switch("Dark appearance", dark) { checked ->
+            val mode = if (checked) AtlasAppearance.DARK else AtlasAppearance.LIGHT
+            activity.atlasPreferences.edit().putString("appearance", mode.name).apply()
+            sheet.dialog.dismiss()
+            activity.recreate()
+        }
+        sheet.themeRow(theme) {
+            sheet.dialog.dismiss()
+            showAppearance()
+        }
+        sheet.settingsGroup("About Cairn")
+        sheet.setting("Welcome tour", icon = R.drawable.cairn_mountain) { sheet.dialog.dismiss(); showWelcome() }
+        sheet.setting("Map and photo credits", icon = android.R.drawable.ic_menu_info_details,
+            subtitle = "OpenStreetMap contributors and other sources") {
+            sheet.dialog.dismiss()
+            openCredits(::showSettings)
+        }
         sheet.settingsGroup("On this phone")
         sheet.setting("Location and Bluetooth", icon = R.drawable.cairn_locate) {
             sheet.dialog.dismiss()
             showPermissions()
         }
-        sheet.setting("Appearance", appearance.label, R.drawable.cairn_moon) {
-            sheet.dialog.dismiss()
-            val modes = sheet("Appearance", 0.70f, ::showSettings)
-            for (option in AtlasAppearance.entries) {
-                modes.setting(option.label, icon = if (option == appearance) android.R.drawable.checkbox_on_background
-                    else android.R.drawable.checkbox_off_background) {
-                    if (option != appearance) {
-                        activity.atlasPreferences.edit().putString("appearance", option.name).apply()
-                        modes.dialog.dismiss()
-                        activity.recreate()
-                    }
-                }
-            }
-            modes.show()
-        }
-        sheet.settingsGroup("Your data")
         sheet.setting("Sharing and privacy", icon = R.drawable.ic_atlas_nearby) {
             sheet.dialog.dismiss()
             showSharing()
         }
-        sheet.settingsGroup("About Cairn")
-        sheet.setting("Welcome tour", icon = R.drawable.cairn_mountain) { sheet.dialog.dismiss(); showWelcome() }
-        sheet.setting("Map data and licences", icon = android.R.drawable.ic_menu_info_details) {
+        sheet.setting("Appearance options", appearance.label, R.drawable.cairn_moon) {
             sheet.dialog.dismiss()
-            openCredits(::showSettings)
+            showAppearance()
         }
         @Suppress("DEPRECATION")
         val version = activity.packageManager.getPackageInfo(activity.packageName, 0).versionName
@@ -166,6 +206,21 @@ internal class AtlasUi(
             sheet.setting("Developer tools", icon = android.R.drawable.ic_menu_manage) { sheet.dialog.dismiss(); openDiagnostics() }
         }
         sheet.show()
+    }
+
+    private fun showAppearance() {
+        val modes = sheet("Appearance", 0.70f, ::showSettings)
+        for (option in AtlasAppearance.entries) {
+            modes.setting(option.label, icon = if (option == appearance) android.R.drawable.checkbox_on_background
+                else android.R.drawable.checkbox_off_background) {
+                if (option != appearance) {
+                    activity.atlasPreferences.edit().putString("appearance", option.name).apply()
+                    modes.dialog.dismiss()
+                    activity.recreate()
+                }
+            }
+        }
+        modes.show()
     }
 
     private fun showPermissions() {
@@ -281,6 +336,7 @@ internal class AtlasUi(
         private val headingTitle = text(title, 22f, bold = true).apply { markHeading(this) }
 
         init {
+            if (!translucent) scroll.isVerticalScrollBarEnabled = false
             frame.addView(dragHandle())
             val heading = LinearLayout(activity).apply { gravity = Gravity.CENTER_VERTICAL }
             if (back != null) {
@@ -317,22 +373,17 @@ internal class AtlasUi(
                 setOnClickListener { click() }
             }
 
-        fun mapHeader(saved: Boolean, clearRoute: (() -> Unit)? = null, toggle: (Boolean) -> Unit) {
+        fun mapHeader(saved: Boolean, toggle: (Boolean) -> Unit) {
             val root = android.widget.FrameLayout(activity)
             val heading = headingTitle.parent as LinearLayout
             heading.removeView(close)
             val nav = LinearLayout(activity).apply {
-                val backLabel = if (clearRoute == null) "Back" else "Clear route"
-                addView(headerButton(backLabel, R.drawable.ic_atlas_back) {
-                    dialog.dismiss()
-                    clearRoute?.invoke()
-                }, dp(44), dp(44))
+                addView(headerButton("Back", R.drawable.ic_atlas_back, dialog::dismiss), dp(44), dp(44))
                 addView(View(activity), LinearLayout.LayoutParams(0, 1, 1f))
                 val bookmark = headerButton("Save", R.drawable.cairn_bookmark) {}
                 fun display(value: Boolean) {
                     bookmark.isSelected = value
                     bookmark.contentDescription = when {
-                        clearRoute != null -> if (value) "Remove saved route" else "Save route"
                         value -> "Remove from Saved"
                         else -> "Save"
                     }
@@ -357,22 +408,12 @@ internal class AtlasUi(
 
         private var floatingHeader = false
 
-        fun routeHeading(origin: String, image: Int?) {
-            val row = headingTitle.parent as LinearLayout
-            row.removeView(headingTitle)
-            row.addView(column().apply {
-                addView(headingTitle, MATCH_PARENT, WRAP_CONTENT)
-                addView(text("From $origin", 15f, muted))
-            }, 0, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
-            if (image != null) {
-                row.addView(android.widget.ImageView(activity).apply {
-                    setImageResource(image)
-                    scaleType = android.widget.ImageView.ScaleType.CENTER_CROP
-                    background = surface(palette.tinted, 12)
-                    clipToOutline = true
-                }, dp(64), dp(54))
-            }
-            row.setPadding(dp(20), dp(6), dp(20), dp(4))
+        fun themeRow(toggle: View, modes: () -> Unit) {
+            val row = detailRow("Dark appearance", icon = R.drawable.cairn_moon, click = modes)
+            row.minimumHeight = dp(64)
+            row.contentDescription = "Choose appearance mode"
+            row.addView(toggle)
+            settingsCard?.addView(row, MATCH_PARENT, WRAP_CONTENT)
         }
 
         fun updateTitle(title: String) {
@@ -432,6 +473,16 @@ internal class AtlasUi(
                 divider()
                 return
             }
+            if (icon == R.drawable.cairn_map) {
+                val thumbnail = row.getChildAt(0) as android.widget.ImageView
+                val options = android.graphics.BitmapFactory.Options().apply { inSampleSize = 16 }
+                thumbnail.setImageBitmap(android.graphics.BitmapFactory.decodeResource(activity.resources, R.drawable.cairn_terrain, options))
+                thumbnail.clearColorFilter()
+                thumbnail.background = surface(palette.tinted, 10)
+                thumbnail.clipToOutline = true
+                thumbnail.layoutParams = LinearLayout.LayoutParams(dp(44), dp(44)).apply { marginEnd = dp(12) }
+            }
+            row.minimumHeight = dp(if (subtitle == null) 64 else 72)
             if (card.childCount > 0) card.addView(View(activity).apply { setBackgroundColor(line) }, MATCH_PARENT, dp(1))
             if (click != null) row.addView(android.widget.ImageView(activity).apply {
                 setImageResource(R.drawable.ic_atlas_back)
@@ -558,12 +609,15 @@ internal class AtlasUi(
             }
             dialog.window?.apply {
                 val sheetBackground = surface(if (settingsCard == null) paper else palette.tinted, 30)
+                if (floatingHeader || !translucent) {
+                    headingTitle.textSize = 26f
+                    headingTitle.letterSpacing = -0.025f
+                    headerOwner = dialog
+                    mapHeaderVisible(true)
+                }
                 if (floatingHeader) {
                     if (Build.VERSION.SDK_INT >= 30) insetsController?.setSystemBarsAppearance(8, 8)
                     setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Color.TRANSPARENT))
-                    headingTitle.textSize = 26f
-                    headerOwner = dialog
-                    mapHeaderVisible(true)
                 } else {
                     frame.background = null
                     setBackgroundDrawable(sheetBackground)

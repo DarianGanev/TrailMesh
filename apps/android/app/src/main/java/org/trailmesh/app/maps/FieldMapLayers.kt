@@ -35,6 +35,8 @@ private fun MapPoint.geometry() = Point.fromLngLat(lonE7 / 1e7, latE7 / 1e7)
 
 internal class FieldMapLayers(style: Style) {
     private val route = GeoJsonSource("field-route")
+    private val start = GeoJsonSource("field-route-start")
+    private val finish = GeoJsonSource("field-route-finish")
     private val reports = GeoJsonSource("field-reports")
     private val selected = GeoJsonSource("field-report-selection")
     private val location = GeoJsonSource("field-location")
@@ -72,12 +74,19 @@ internal class FieldMapLayers(style: Style) {
             style.addSource(source)
             style.addLayerAbove(RasterLayer("malyovitsa-contours", source.id), "mountain-relief")
         }
-        listOf(route, reports, selected, location).forEach(style::addSource)
+        listOf(route, start, finish, reports, selected, location).forEach(style::addSource)
         style.addLayer(LineLayer("field-route-edge", route.id).withProperties(
             lineColor(Color.WHITE), lineWidth(7f), lineCap(Property.LINE_CAP_ROUND), lineJoin(Property.LINE_JOIN_ROUND),
         ))
         style.addLayer(LineLayer("field-route-line", route.id).withProperties(
             lineColor(Color.rgb(22, 78, 199)), lineWidth(4f), lineCap(Property.LINE_CAP_ROUND), lineJoin(Property.LINE_JOIN_ROUND),
+        ))
+        val blue = Color.rgb(22, 78, 199)
+        style.addLayer(CircleLayer("field-route-origin", start.id).withProperties(
+            circleColor(Color.WHITE), circleRadius(5f), circleStrokeColor(blue), circleStrokeWidth(4f),
+        ))
+        style.addLayer(CircleLayer("field-route-destination", finish.id).withProperties(
+            circleColor(blue), circleRadius(5f), circleStrokeColor(Color.WHITE), circleStrokeWidth(4f),
         ))
         style.addLayer(CircleLayer(REPORT_LAYER, reports.id).withProperties(
             circleColor(Color.rgb(151, 68, 11)), circleRadius(10f), circleStrokeColor(Color.WHITE), circleStrokeWidth(2f),
@@ -95,10 +104,16 @@ internal class FieldMapLayers(style: Style) {
         ))
     }
 
-    fun showRoute(geometry: HikingRoute?) =
-        route.setGeoJson(if (geometry == null) emptyFeatures() else FeatureCollection.fromFeature(
-            Feature.fromGeometry(LineString.fromLngLats(geometry.points.map { it.geometry() })),
-        ))
+    fun showRoute(geometry: HikingRoute?) {
+        val points = geometry?.points.orEmpty()
+        if (points.size < 2) {
+            for (source in listOf(route, start, finish)) source.setGeoJson(emptyFeatures())
+            return
+        }
+        route.setGeoJson(LineString.fromLngLats(points.map { it.geometry() }))
+        start.setGeoJson(points.first().geometry())
+        finish.setGeoJson(points.last().geometry())
+    }
 
     fun showReports(rows: List<StoredReport>) = reports.setGeoJson(FeatureCollection.fromFeatures(
         rows.map { report ->
