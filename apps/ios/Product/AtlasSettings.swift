@@ -119,6 +119,7 @@ struct AtlasSettings: View {
                     .buttonStyle(.plain)
                     AtlasDivider()
                     setting("Map layers", icon: "square.2.layers.3d", page: .layers)
+                        .accessibilityIdentifier("atlas.settings.layers")
                 }
                 group("Appearance") {
                     HStack {

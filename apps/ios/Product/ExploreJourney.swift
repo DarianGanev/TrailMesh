@@ -477,12 +477,13 @@ struct CairnProfile: View {
             ctx.stroke(line, with: .color(AtlasStyle.accent), lineWidth: 1.8)
             if let fraction = hiking ? progress : selection {
                 let p = points[Int((fraction * Double(points.count - 1)).rounded())]
+                let x = hiking ? 8 + CGFloat(fraction) * max(0, size.width - 16) : p.x
                 let y = hiking ? size.height : p.y
                 var track = Path()
-                track.move(to: CGPoint(x: hiking ? 0 : p.x, y: hiking ? y : 0))
-                track.addLine(to: CGPoint(x: p.x, y: size.height))
+                track.move(to: CGPoint(x: hiking ? 0 : x, y: hiking ? y : 0))
+                track.addLine(to: CGPoint(x: x, y: size.height))
                 ctx.stroke(track, with: .color(AtlasStyle.accent), lineWidth: hiking ? 4 : 1)
-                let dot = Path(ellipseIn: CGRect(x: p.x - 7, y: y - 7, width: 14, height: 14))
+                let dot = Path(ellipseIn: CGRect(x: x - 7, y: y - 7, width: 14, height: 14))
                 ctx.fill(dot, with: .color(AtlasStyle.accent))
                 ctx.stroke(dot, with: .color(.white), lineWidth: 3)
             }

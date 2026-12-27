@@ -169,7 +169,7 @@ final class AtlasUITests: XCTestCase {
         let storage = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Offline maps")).firstMatch
         XCTAssertTrue(storage.waitForExistence(timeout: 8))
         capture("atlas-settings")
-        app.buttons["Map layers"].tap()
+        app.buttons["atlas.settings.layers"].tap()
         XCTAssertTrue(app.switches["Peak labels"].waitForExistence(timeout: 8))
         capture("cairn-settings-layers")
         app.buttons["Back"].tap()

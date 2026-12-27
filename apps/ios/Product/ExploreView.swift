@@ -301,7 +301,7 @@ struct ExploreView: View {
                 } saved: { point in
                     reportDestination = nil
                     reportNotice = "Report saved on this phone."
-                    cameraRequest = ExploreCameraRequest(command: .location(point))
+                    centerMap(on: point)
                     markerRevision = UUID()
                 } refreshMarkers: {
                     markerRevision = UUID()
@@ -328,7 +328,7 @@ struct ExploreView: View {
         showingPlaceDetails = false
         if route.navigating { followsHikePosition = false }
         let point = MapPoint(latE7: report.latitude, lonE7: report.longitude)
-        cameraRequest = ExploreCameraRequest(command: .location(point))
+        centerMap(on: point)
     }
 
     private var pickingMapPoint: Bool { pickingReportLocation || pickingNearbyArea }
@@ -463,7 +463,7 @@ struct ExploreView: View {
                         .padding(12)
                         .background(AtlasStyle.surface, in: RoundedRectangle(cornerRadius: 16))
                 }
-                if !pickingMapPoint && route.result != nil {
+                if !showingPreferences && !pickingMapPoint && route.result != nil {
                     mapTools(mapLoaded: mapLoaded)
                         .frame(maxWidth: .infinity, alignment: .trailing)
                         .padding(.bottom, route.navigating && !showingHikePanel ? 0 : 18)
@@ -501,7 +501,7 @@ struct ExploreView: View {
                         .onTapGesture { self.reportNotice = nil }
                 }
                 if !pickingMapPoint {
-                    if route.result == nil {
+                    if !showingPreferences && route.result == nil {
                         mapHomeActions(mapLoaded: mapLoaded)
                             .padding(.horizontal, 4)
                             .padding(.bottom, 22)
@@ -553,13 +553,16 @@ struct ExploreView: View {
             }
             .atlasPresentation(0.68)
         }
+        .onChange(of: showingHikePanel) { _, _ in
+            if route.navigating { centerOnHikePosition() }
+        }
         .onChange(of: location.fix) { _, fix in
             route.updateGuidance(using: location.recentFix)
             guard !pickingMapPoint, locating || (route.navigating && followsHikePosition),
                   let fix, location.recentFix != nil,
                   let point = MapPoint(coordinate: fix.coordinate) else { return }
             if resources.region.manifest.contains(point) {
-                cameraRequest = ExploreCameraRequest(command: .location(point))
+                centerMap(on: point)
             } else if locating {
                 locationNotice = "Your location is outside this downloaded map."
             }
@@ -890,7 +893,7 @@ struct ExploreView: View {
                 locationNotice = "Your location is outside this downloaded map."
                 return
             }
-            cameraRequest = ExploreCameraRequest(command: .location(point))
+            centerMap(on: point)
         } else {
             locating = true
             location.requestFix(for: .map)
@@ -1123,11 +1126,16 @@ struct ExploreView: View {
         centerOnHikePosition()
     }
 
+    private func centerMap(on point: MapPoint) {
+        let panelVisible = route.result != nil && (!route.navigating || showingHikePanel)
+        cameraRequest = ExploreCameraRequest(command: .location(point, abovePanel: panelVisible))
+    }
+
     private func centerOnHikePosition() {
         guard followsHikePosition, let fix = location.recentFix,
               let point = MapPoint(coordinate: fix.coordinate),
               activeManifest?.contains(point) == true else { return }
-        cameraRequest = ExploreCameraRequest(command: .location(point))
+        centerMap(on: point)
     }
 
     private func clearRoute() {
@@ -1317,7 +1325,7 @@ private enum ExploreCameraCommand {
     case overview
     case place(Place)
     case detail(Place)
-    case location(MapPoint)
+    case location(MapPoint, abovePanel: Bool)
     case route([MapPoint])
     case zoom(Double)
 }
@@ -1436,10 +1444,15 @@ private struct InteractiveRilaMap: UIViewRepresentable {
                 zoomLevel: max(map.zoomLevel, 13.5),
                 animated: !UIAccessibility.isReduceMotionEnabled
             )
-        case .location(let point):
+        case .location(let point, let abovePanel):
             guard resources.region.manifest.contains(point) else { return }
             map.setCenter(point.coordinate, zoomLevel: max(map.zoomLevel, 14),
-                          animated: !UIAccessibility.isReduceMotionEnabled)
+                          animated: !abovePanel && !UIAccessibility.isReduceMotionEnabled)
+            if abovePanel {
+                // Place the fix in the visible map between the top controls and the route panel.
+                let anchor = CGPoint(x: map.bounds.midX, y: map.bounds.height * 0.71)
+                map.setCenter(map.convert(anchor, toCoordinateFrom: map), animated: false)
+            }
         case .route(let points):
             if let south = points.map(\.latE7).min(), let north = points.map(\.latE7).max(),
                let west = points.map(\.lonE7).min(), let east = points.map(\.lonE7).max(),
@@ -1523,11 +1536,11 @@ private struct InteractiveRilaMap: UIViewRepresentable {
 
             let start = MLNPointAnnotation()
             start.coordinate = coordinates[0]
-            start.title = "Start"
+            start.title = "Route start marker"
             routeStart = start
             let finish = MLNPointAnnotation()
             finish.coordinate = coordinates[coordinates.count - 1]
-            finish.title = "Destination"
+            finish.title = "Route destination marker"
             routeFinish = finish
             map.addAnnotation(start)
             map.addAnnotation(finish)
