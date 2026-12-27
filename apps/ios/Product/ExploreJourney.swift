@@ -389,48 +389,66 @@ struct CairnProfile: View {
                     .frame(height: 37)
                     .accessibilityHidden(true)
             } else {
-                VStack(spacing: 8) {
-                    HStack {
-                        Text("Elevation").font(.subheadline.weight(.semibold))
-                        Spacer()
-                        Text(readout).font(.footnote).foregroundStyle(AtlasStyle.muted)
-                    }
-                    HStack(alignment: .top, spacing: 8) {
-                        VStack(spacing: 4) {
-                            GeometryReader { proxy in
-                                graph(values, low: low, high: high)
-                                    .contentShape(Rectangle())
-                                    .gesture(DragGesture(minimumDistance: 0).onChanged { event in
-                                        selection = min(1, max(0, Double(event.location.x / max(1, proxy.size.width))))
-                                    })
-                            }.frame(height: 74)
-                            HStack(spacing: 0) {
-                                ForEach(0..<4) { tick in
-                                    Text((route.distanceKm * Double(tick) / 4).formatted(.number.precision(.fractionLength(0...1))))
-                                    Spacer(minLength: 0)
-                                }
-                                Text(route.distanceKm.formatted(.number.precision(.fractionLength(1))) + " km")
-                            }
-                        }
-                        VStack(alignment: .leading) {
-                            Text(metres(high))
-                            Spacer()
-                            Text(metres(low))
-                        }.frame(height: 74)
-                    }
-                    .font(.caption2)
-                    .foregroundStyle(AtlasStyle.muted)
-                }
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel("Elevation profile")
-                .accessibilityValue(readout + ", " + metres(low) + " to " + metres(high))
-                .accessibilityIdentifier("atlas.route.profile")
-                .accessibilityAdjustableAction { direction in
-                    selection = max(0, min(1, (selection ?? 0) + (direction == .increment ? 0.05 : -0.05)))
-                }
+                profile(values, low: low, high: high)
             }
         } else if !hiking {
             Text("Elevation profile unavailable for this map.").font(.subheadline).foregroundStyle(AtlasStyle.muted)
+        }
+    }
+
+    private func profile(_ values: [Double], low: Double, high: Double) -> some View {
+        VStack(spacing: 8) {
+            HStack {
+                Text("Elevation").font(.subheadline.weight(.semibold))
+                Spacer()
+                Text(readout).font(.footnote).foregroundStyle(AtlasStyle.muted)
+            }
+            HStack(alignment: .top, spacing: 8) {
+                VStack(spacing: 4) {
+                    interactiveGraph(values, low: low, high: high)
+                    distanceLabels
+                }
+                VStack(alignment: .leading) {
+                    Text(metres(high))
+                    Spacer()
+                    Text(metres(low))
+                }.frame(height: 74)
+            }
+            .font(.caption2)
+            .foregroundStyle(AtlasStyle.muted)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Elevation profile")
+        .accessibilityValue(readout + ", " + metres(low) + " to " + metres(high))
+        .accessibilityIdentifier("atlas.route.profile")
+        .accessibilityAdjustableAction { direction in
+            let step: Double = direction == .increment ? 0.05 : -0.05
+            let next = (selection ?? 0) + step
+            selection = max(0, min(1, next))
+        }
+    }
+
+    private func interactiveGraph(_ values: [Double], low: Double, high: Double) -> some View {
+        GeometryReader { proxy in
+            let width = max(proxy.size.width, 1)
+            graph(values, low: low, high: high)
+                .contentShape(Rectangle())
+                .gesture(DragGesture(minimumDistance: 0).onChanged { event in
+                    let fraction = Double(event.location.x / width)
+                    selection = min(1, max(0, fraction))
+                })
+        }
+        .frame(height: 74)
+    }
+
+    private var distanceLabels: some View {
+        HStack(spacing: 0) {
+            ForEach(0..<4) { tick in
+                let distance = route.distanceKm * Double(tick) / 4.0
+                Text(distance.formatted(.number.precision(.fractionLength(0...1))))
+                Spacer(minLength: 0)
+            }
+            Text(route.distanceKm.formatted(.number.precision(.fractionLength(1))) + " km")
         }
     }
 

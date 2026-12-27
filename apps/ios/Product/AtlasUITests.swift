@@ -1,3 +1,4 @@
+import CoreLocation
 import XCTest
 
 final class AtlasUITests: XCTestCase {
@@ -108,6 +109,10 @@ final class AtlasUITests: XCTestCase {
         capture("atlas-route-edit")
         try closeSheet(app)
         XCTAssertTrue(startHike.exists, "Closing edits keeps the previous route")
+        let hut = CLLocation(coordinate: CLLocationCoordinate2D(latitude: 42.1887569, longitude: 23.3742538),
+                             altitude: 1976, horizontalAccuracy: 5, verticalAccuracy: 5, timestamp: Date())
+        XCUIDevice.shared.location = XCUILocation(location: hut)
+        defer { XCUIDevice.shared.location = nil }
         startHike.tap()
         let system = XCUIApplication(bundleIdentifier: "com.apple.springboard")
         let allowLocation = system.alerts.buttons["Allow While Using App"]
@@ -164,6 +169,10 @@ final class AtlasUITests: XCTestCase {
         let storage = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Offline maps")).firstMatch
         XCTAssertTrue(storage.waitForExistence(timeout: 8))
         capture("atlas-settings")
+        app.buttons["Map layers"].tap()
+        XCTAssertTrue(app.switches["Peak labels"].waitForExistence(timeout: 8))
+        capture("cairn-settings-layers")
+        app.buttons["Back"].tap()
         let appearance = app.buttons["Choose appearance mode"]
         XCTAssertTrue(appearance.waitForExistence(timeout: 8))
         appearance.tap()

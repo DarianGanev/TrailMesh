@@ -64,9 +64,9 @@ struct AtlasSettings: View {
 
     var body: some View {
         settingsPage
-            .padding(.horizontal, 12)
-            .padding(.bottom, 6)
-            .presentationBackground(.clear)
+            .presentationCornerRadius(30)
+            .presentationBackground(page == nil ? AtlasStyle.subtle : AtlasStyle.surface)
+            .presentationBackgroundInteraction(.enabled)
             .presentationDragIndicator(.hidden)
             .presentationDetents(page == .layers ? [.height(302), .large] : [.height(652), .large])
     }
@@ -178,6 +178,7 @@ struct AtlasSettings: View {
                 .foregroundStyle(AtlasStyle.muted)
                 .accessibilityHidden(true)
         }
+        .frame(minHeight: 64)
         .contentShape(Rectangle())
     }
 
@@ -201,7 +202,7 @@ struct CairnLayers: View {
     @AppStorage("showReports") private var reports = true
 
     var body: some View {
-        AtlasSheet("Map layers", back: back) {
+        AtlasSheet("Map layers", back: back, largeTitle: true) {
             HStack(spacing: 0) {
                 style("Terrain", shaded: true)
                 style("Light", shaded: false)

@@ -167,9 +167,9 @@ struct ExploreView: View {
             }
             .sheet(isPresented: $showingLayers) {
                 CairnLayers()
-                    .padding(.horizontal, 12)
-                    .padding(.bottom, 6)
-                    .presentationBackground(.clear)
+                    .presentationCornerRadius(30)
+                    .presentationBackground(AtlasStyle.surface)
+                    .presentationBackgroundInteraction(.enabled)
                     .presentationDragIndicator(.hidden)
                     .presentationDetents([.height(302), .large])
             }
@@ -365,6 +365,7 @@ struct ExploreView: View {
 
     private func mapPage(_ resources: ExploreMapResources) -> some View {
         let mapLoaded = loadedStyleURL == resources.styleURL
+        let showingPreferences = showingLayers || showingSettings
         return ZStack {
             GeometryReader { proxy in
                 InteractiveRilaMap(
@@ -415,7 +416,15 @@ struct ExploreView: View {
             }
         }
         .overlay(alignment: .top) {
-            if showingPlaceDetails, let place = selectedPlace {
+            if showingPreferences {
+                Color.clear
+                    .contentShape(Rectangle())
+                    .ignoresSafeArea()
+                    .onTapGesture {
+                        showingSettings = false
+                        showingLayers = false
+                    }
+            } else if showingPlaceDetails, let place = selectedPlace {
                 placeNavigation(place)
             } else if route.result != nil && !route.navigating && !pickingMapPoint {
                 previewNavigation
@@ -440,7 +449,7 @@ struct ExploreView: View {
             }
         }
         .overlay(alignment: .topTrailing) {
-            if !pickingMapPoint && !showingPlaceDetails && route.result == nil {
+            if !showingPreferences && !pickingMapPoint && !showingPlaceDetails && route.result == nil {
                 mapTool("Settings", icon: "slider.horizontal.3") { showingSettings = true }
                     .exploreGlass(in: Circle())
                     .padding(.trailing, 16)
@@ -457,7 +466,7 @@ struct ExploreView: View {
                 if !pickingMapPoint && route.result != nil {
                     mapTools(mapLoaded: mapLoaded)
                         .frame(maxWidth: .infinity, alignment: .trailing)
-                        .padding(.bottom, route.result != nil || locationNotice != nil || reportNotice != nil ? 0 : 16)
+                        .padding(.bottom, route.navigating && !showingHikePanel ? 0 : 18)
                 }
                 if !mapLoaded {
                     ProgressView("Opening map…")
@@ -500,6 +509,7 @@ struct ExploreView: View {
                             .disabled(!mapLoaded)
                     } else if route.navigating {
                         mapTabs
+                            .padding(.top, -6)
                             .frame(maxWidth: .infinity, alignment: .trailing)
                             .disabled(!mapLoaded)
                     }
@@ -507,10 +517,12 @@ struct ExploreView: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 12)
-            .padding(.bottom, 4)
-            .opacity(showingPlaceDetails ? 0 : 1)
-            .allowsHitTesting(!showingPlaceDetails)
+            .padding(.bottom, route.result == nil ? 4 : 12)
+            .opacity(showingPlaceDetails || showingPreferences ? 0 : 1)
+            .allowsHitTesting(!showingPlaceDetails && !showingPreferences)
+            .accessibilityHidden(showingPlaceDetails || showingPreferences)
         }
+        .ignoresSafeArea(.container, edges: route.result == nil ? [] : .bottom)
         .task(id: MarkerRefresh(styleURL: resources.styleURL, revision: markerRevision,
                                 foreground: scenePhase != .background)) {
             guard scenePhase != .background else { return }
@@ -831,8 +843,8 @@ struct ExploreView: View {
             }
             .frame(maxWidth: .infinity, minHeight: 52)
             .contentShape(Rectangle())
-            .foregroundStyle(selected ? Color.blue : AtlasStyle.ink)
-            .background(selected ? Color.blue.opacity(0.08) : .clear, in: Capsule())
+            .foregroundStyle(selected ? AtlasStyle.accent : AtlasStyle.ink)
+            .background(selected ? AtlasStyle.subtle : .clear, in: Capsule())
         }
         .buttonStyle(.plain)
         .accessibilityLabel(Text(title))
@@ -964,7 +976,7 @@ struct ExploreView: View {
             HStack {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(routeEnd?.displayName ?? route.destination)
-                        .font(.system(size: 26, weight: .bold)).tracking(-0.7)
+                        .font(.system(size: route.navigating ? 22 : 26, weight: .bold)).tracking(-0.7)
                         .accessibilityAddTraits(.isHeader)
                     Text(route.navigating ? "Active hike · " + hikeInstruction : "From " + (routeStart?.displayName ?? "Current location"))
                         .font(.subheadline).foregroundStyle(AtlasStyle.muted)
@@ -977,7 +989,7 @@ struct ExploreView: View {
                         .accessibilityHidden(true)
                 }
             }
-            routeMetrics(result).padding(.vertical, 16)
+            routeMetrics(result).padding(.vertical, route.navigating ? 13 : 16)
             CairnProfile(route: result, hiking: route.navigating, remaining: route.remainingKm)
                 .id(route.geometryID)
                 .padding(.bottom, route.navigating ? 12 : 10)
@@ -1011,7 +1023,9 @@ struct ExploreView: View {
                     followsHikePosition.toggle()
                     centerOnHikePosition()
                 }.buttonStyle(AtlasActionStyle())
-                Button("End hike", role: .destructive) { confirmingEndHike = true }
+                Button(role: .destructive) { confirmingEndHike = true } label: {
+                    Text("End hike").frame(minWidth: 90)
+                }
                     .buttonStyle(CairnSecondaryAction(danger: true))
             }
         } else {
@@ -1055,9 +1069,21 @@ struct ExploreView: View {
         AtlasStyle.rule.frame(width: 1, height: 50)
     }
 
+    private func metricText(_ value: String) -> AttributedString {
+        var result = AttributedString(value)
+        if !route.navigating {
+            for unit in ["km", "min", "h", "m"] {
+                if let range = result.range(of: unit) {
+                    result[range].font = Font.body.weight(.semibold)
+                }
+            }
+        }
+        return result
+    }
+
     private func metric(_ title: String, _ value: String) -> some View {
         VStack(alignment: .leading, spacing: 3) {
-            Text(value).font(.title2.bold()).lineLimit(1).minimumScaleFactor(0.62)
+            Text(metricText(value)).font(.title.bold()).lineLimit(1).minimumScaleFactor(0.62)
             Text(title).font(.footnote).foregroundStyle(AtlasStyle.muted)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -1460,6 +1486,8 @@ private struct InteractiveRilaMap: UIViewRepresentable {
         private var placeLayers: [(MLNSymbolStyleLayer, NSPredicate?)] = []
         private var renderedRouteID: UUID?
         private var line: MLNPolyline?
+        private var routeStart: MLNPointAnnotation?
+        private var routeFinish: MLNPointAnnotation?
         private var locationPoint: MapPoint?
         private var locationMarker: MLNPointAnnotation?
         private var reportMarkers: [String: MLNPointAnnotation] = [:]
@@ -1484,10 +1512,25 @@ private struct InteractiveRilaMap: UIViewRepresentable {
             renderedRouteID = id
             if let line { map.removeAnnotation(line) }
             line = nil
+            if let routeStart { map.removeAnnotation(routeStart) }
+            if let routeFinish { map.removeAnnotation(routeFinish) }
+            routeStart = nil
+            routeFinish = nil
             guard var coordinates = route?.points.map(\.coordinate), coordinates.count >= 2 else { return }
             let overlay = MLNPolyline(coordinates: &coordinates, count: UInt(coordinates.count))
             line = overlay
             map.addAnnotation(overlay)
+
+            let start = MLNPointAnnotation()
+            start.coordinate = coordinates[0]
+            start.title = "Start"
+            routeStart = start
+            let finish = MLNPointAnnotation()
+            finish.coordinate = coordinates[coordinates.count - 1]
+            finish.title = "Destination"
+            routeFinish = finish
+            map.addAnnotation(start)
+            map.addAnnotation(finish)
         }
 
         func updatePosition(_ point: MapPoint?, on map: MLNMapView) {
@@ -1633,6 +1676,20 @@ private struct InteractiveRilaMap: UIViewRepresentable {
 
         func mapView(_ mapView: MLNMapView, imageFor annotation: any MLNAnnotation) -> MLNAnnotationImage? {
             guard let point = annotation as? MLNPointAnnotation else { return nil }
+            if point === routeStart || point === routeFinish {
+                let start = point === routeStart
+                let identifier = start ? "route-start" : "route-finish"
+                if let marker = mapView.dequeueReusableAnnotationImage(withIdentifier: identifier) { return marker }
+                let image = UIGraphicsImageRenderer(size: CGSize(width: 18, height: 18)).image { context in
+                    let blue = UIColor(red: 22 / 255, green: 78 / 255, blue: 199 / 255, alpha: 1)
+                    let bounds = CGRect(x: 0, y: 0, width: 18, height: 18)
+                    context.cgContext.setFillColor((start ? blue : UIColor.white).cgColor)
+                    context.cgContext.fillEllipse(in: bounds)
+                    context.cgContext.setFillColor((start ? UIColor.white : blue).cgColor)
+                    context.cgContext.fillEllipse(in: bounds.insetBy(dx: 4, dy: 4))
+                }
+                return MLNAnnotationImage(image: image, reuseIdentifier: identifier)
+            }
             let isLocation = point === locationMarker
             guard isLocation || visibleReports[ObjectIdentifier(point)] != nil else { return nil }
             let reuseID = isLocation ? "user-position" : "trail-report"

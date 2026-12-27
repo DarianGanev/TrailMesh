@@ -6,6 +6,7 @@ struct AtlasSheet<Content: View, Footer: View>: View {
     var back: (() -> Void)? = nil
     var canClose = true
     var grouped = false
+    var largeTitle = false
     @ViewBuilder let content: () -> Content
     @ViewBuilder let footer: () -> Footer
     @Environment(\.dismiss) private var dismiss
@@ -17,7 +18,7 @@ struct AtlasSheet<Content: View, Footer: View>: View {
                     headerButton("Back", icon: "chevron.left", action: back)
                 }
                 Text(title)
-                    .font(.title2.bold())
+                    .font(largeTitle ? .title.bold() : .title2.bold())
                     .accessibilityAddTraits(.isHeader)
                     .accessibilityIdentifier("atlas.sheet.title")
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -52,8 +53,10 @@ struct AtlasSheet<Content: View, Footer: View>: View {
 }
 
 extension AtlasSheet where Footer == EmptyView {
-    init(_ title: String, back: (() -> Void)? = nil, grouped: Bool = false, @ViewBuilder content: @escaping () -> Content) {
-        self.init(title: title, back: back, grouped: grouped, content: content, footer: { EmptyView() })
+    init(_ title: String, back: (() -> Void)? = nil, grouped: Bool = false, largeTitle: Bool = false,
+         @ViewBuilder content: @escaping () -> Content) {
+        self.init(title: title, back: back, grouped: grouped, largeTitle: largeTitle || grouped,
+                  content: content, footer: { EmptyView() })
     }
 }
 
