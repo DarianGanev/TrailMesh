@@ -30,6 +30,16 @@ struct AtlasSheet<Content: View, Footer: View>: View {
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
+        if Footer.self == EmptyView.self {
+            sheet(bottomInset: 0)
+        } else {
+            GeometryReader { proxy in
+                sheet(bottomInset: proxy.safeAreaInsets.bottom)
+            }
+        }
+    }
+
+    private func sheet(bottomInset: CGFloat) -> some View {
         VStack(spacing: 0) {
             HStack(spacing: 8) {
                 if let back {
@@ -55,7 +65,10 @@ struct AtlasSheet<Content: View, Footer: View>: View {
                     .measureSheetSection()
             }
             .scrollDismissesKeyboard(.interactively)
-            footer().measureSheetSection()
+            // Count the home indicator inset toward the margin, but never offset the keyboard.
+            footer()
+                .padding(.bottom, bottomInset > 50 ? 0 : -min(20, max(0, bottomInset - 12)))
+                .measureSheetSection()
         }
         .foregroundStyle(AtlasStyle.ink)
         .background(grouped ? AtlasStyle.subtle : AtlasStyle.surface, in: RoundedRectangle(cornerRadius: 30))
@@ -150,6 +163,7 @@ struct AtlasRow: View {
 private struct AtlasPresentation: ViewModifier {
     let fraction: CGFloat
     let fit: Bool
+    let interactiveMap: Bool
     @State private var measuredHeight: CGFloat = 0
     @Environment(\.dynamicTypeSize) private var typeSize
 
@@ -161,6 +175,7 @@ private struct AtlasPresentation: ViewModifier {
                 if fit { measuredHeight = height.rounded(.up) }
             }
             .presentationDetents(typeSize.isAccessibilitySize ? [.large] : [initial, .large])
+            .presentationBackgroundInteraction(interactiveMap ? .enabled(upThrough: initial) : .automatic)
             .presentationDragIndicator(.hidden)
             .presentationCornerRadius(30)
             .presentationBackground(AtlasStyle.surface)
@@ -168,8 +183,8 @@ private struct AtlasPresentation: ViewModifier {
 }
 
 extension View {
-    func atlasPresentation(_ fraction: CGFloat, fit: Bool = true) -> some View {
-        modifier(AtlasPresentation(fraction: fraction, fit: fit))
+    func atlasPresentation(_ fraction: CGFloat, fit: Bool = true, interactiveMap: Bool = false) -> some View {
+        modifier(AtlasPresentation(fraction: fraction, fit: fit, interactiveMap: interactiveMap))
     }
 }
 

@@ -61,7 +61,9 @@ final class AtlasUITests: XCTestCase {
         XCTAssertTrue(gradeThree.isHittable)
         let findRoute = app.buttons["Preview route"]
         XCTAssertTrue(findRoute.exists)
-        XCTAssertGreaterThan(findRoute.frame.midY, app.frame.maxY - 100, "The route action stays in the sheet footer")
+        let bottomGap = app.frame.maxY - findRoute.frame.maxY
+        XCTAssertGreaterThanOrEqual(bottomGap, 8)
+        XCTAssertLessThanOrEqual(bottomGap, 38, "Avoid doubling the home indicator inset")
         XCTAssertLessThan(plannerTitle.frame.midX, app.buttons["Close"].frame.midX)
         XCTAssertGreaterThan(plannerTitle.frame.minY, app.frame.minY + app.frame.height * 0.3,
                              "The compact planner leaves room for the map")

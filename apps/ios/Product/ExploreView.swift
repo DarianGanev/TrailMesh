@@ -596,8 +596,7 @@ struct ExploreView: View {
                     },
                     showReportOnMap: showReportOnMap
                 )
-                .atlasPresentation(0.65)
-                .presentationBackgroundInteraction(.enabled)
+                .atlasPresentation(0.65, interactiveMap: true)
             }
         }
         .allowsHitTesting(!showingRoutes)
@@ -613,11 +612,7 @@ struct ExploreView: View {
                     cameraRequest = ExploreCameraRequest(command: .route(result.points))
                 }
             }
-            .presentationDetents([.height(454), .large])
-            .presentationDragIndicator(.hidden)
-            .presentationCornerRadius(30)
-            .presentationBackground(AtlasStyle.surface)
-            .presentationBackgroundInteraction(.enabled(upThrough: .height(454)))
+            .atlasPresentation(0.48, interactiveMap: true)
         }
         .sheet(isPresented: $showingSaved, onDismiss: {
             if savedGrade != nil { showingRoutes = true }
