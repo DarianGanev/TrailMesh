@@ -58,7 +58,7 @@ struct AtlasSettings: View {
     var openDiagnostics: (() -> Void)? = nil
     @State private var page: Page?
     @Environment(\.colorScheme) private var scheme
-    private static let thumbnail = NSDataAsset(name: "CairnTerrain").flatMap { UIImage(data: $0.data) }
+    fileprivate static let thumbnail = NSDataAsset(name: "CairnTerrain").flatMap { UIImage(data: $0.data) }
 
     private enum Page { case maps, layers, permissions, appearance, sharing, credits }
 
@@ -68,7 +68,16 @@ struct AtlasSettings: View {
             .presentationBackground(page == nil ? AtlasStyle.subtle : AtlasStyle.surface)
             .presentationBackgroundInteraction(.enabled)
             .presentationDragIndicator(.hidden)
-            .presentationDetents(page == .layers ? [.height(276), .large] : [.height(620), .large])
+            .presentationDetents([.height(sheetHeight), .large])
+    }
+
+    private var sheetHeight: CGFloat {
+        switch page {
+        case .layers: 276
+        case .maps: 340
+        case .appearance: 366
+        default: 620
+        }
     }
 
     @ViewBuilder private var settingsPage: some View {
@@ -279,9 +288,14 @@ struct AtlasOfflineMaps: View {
                         LabeledContent("Map storage", value: ByteCountFormatter.string(
                             fromByteCount: resources.region.manifest.files.reduce(0) { $0 + $1.bytes }, countStyle: .file
                         ))
-                        Button("Show on map", action: showOnMap).frame(minHeight: 44)
-                        Button("Remove downloaded map", role: .destructive) { removing = true }
-                            .buttonStyle(AtlasActionStyle(destructive: true))
+                        Button(action: showOnMap) {
+                            Label("Show on map", systemImage: "map").frame(maxWidth: .infinity)
+                        }
+                        .buttonStyle(CairnSecondaryAction())
+                        Button(role: .destructive) { removing = true } label: {
+                            Text("Remove downloaded map").frame(maxWidth: .infinity)
+                        }
+                        .buttonStyle(CairnSecondaryAction(danger: true))
                     case .checking:
                         ProgressView("Checking saved maps…")
                     case .removing:
@@ -311,9 +325,19 @@ struct AtlasOfflineMaps: View {
                         .font(.subheadline.weight(.semibold)).foregroundStyle(AtlasStyle.muted)
                         .accessibilityAddTraits(.isHeader)
                     Button { detail = true } label: {
-                        AtlasRow(title: "Rila National Park",
-                                 subtitle: model.hasDownloadedMap ? "Available offline" : "Trails, huts, and summits",
-                                 icon: "square.3.layers.3d")
+                        HStack(spacing: 12) {
+                            if let image = AtlasSettings.thumbnail {
+                                Image(uiImage: image).resizable().scaledToFill()
+                                    .frame(width: 72, height: 72)
+                                    .clipShape(RoundedRectangle(cornerRadius: 16))
+                                    .accessibilityHidden(true)
+                            }
+                            AtlasRow(title: "Rila National Park",
+                                     subtitle: model.hasDownloadedMap ? "Available offline" : "Trails, huts, and summits")
+                            Image(systemName: "chevron.right").font(.caption)
+                                .foregroundStyle(AtlasStyle.muted).accessibilityHidden(true)
+                        }
+                        .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                     AtlasDivider()

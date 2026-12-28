@@ -57,6 +57,8 @@ final class AtlasUITests: XCTestCase {
         XCTAssertTrue(plannerTitle.waitForExistence(timeout: 8))
         XCTAssertEqual(plannerTitle.label, "Plan a hike")
         XCTAssertTrue(app.staticTexts["Maximum trail grade"].exists)
+        let gradeThree = app.buttons["Grade 3"]
+        XCTAssertTrue(gradeThree.isHittable)
         let findRoute = app.buttons["Preview route"]
         XCTAssertTrue(findRoute.exists)
         XCTAssertGreaterThan(findRoute.frame.midY, app.frame.maxY - 100, "The route action stays in the sheet footer")
@@ -69,8 +71,6 @@ final class AtlasUITests: XCTestCase {
         try findPlace("Malyovitsa Hut", selecting: "Хижа Мальовица", in: app)
         app.buttons["Destination"].tap()
         try findPlace("Malyovitsa", selecting: "Мальовица", in: app)
-        let gradeThree = app.buttons["Grade 3"]
-        if !gradeThree.isHittable { app.scrollViews.firstMatch.swipeUp() }
         XCTAssertTrue(gradeThree.waitForExistence(timeout: 8))
         gradeThree.tap()
         XCTAssertTrue(findRoute.isEnabled)
@@ -100,6 +100,7 @@ final class AtlasUITests: XCTestCase {
         capture("atlas-route-details")
         app.buttons["Edit route"].tap()
         XCTAssertTrue(app.buttons["Show preview"].waitForExistence(timeout: 8))
+        XCTAssertTrue(app.buttons["Reverse direction"].isHittable)
         XCTAssertEqual(app.buttons["Start"].value as? String, "Хижа Мальовица")
         XCTAssertEqual(app.buttons["Destination"].value as? String, "Мальовица")
         capture("cairn-edit-before-reverse")
@@ -135,6 +136,8 @@ final class AtlasUITests: XCTestCase {
         hideHike.tap()
         let reopenHike = app.buttons["Active hike"]
         XCTAssertTrue(reopenHike.waitForExistence(timeout: 8))
+        XCTAssertTrue(search.isHittable)
+        XCTAssertEqual(search.frame.midY, reopenHike.frame.midY, accuracy: 8)
         XCTAssertTrue(reports.isHittable)
         XCTAssertTrue(app.buttons["Nearby"].isHittable)
         XCTAssertTrue(settings.isHittable)

@@ -253,13 +253,16 @@ struct ExploreRoutePlanner: View {
     }
 
     var body: some View {
-        AtlasSheet(title: editing ? "Edit route" : "Plan a hike", largeTitle: true) {
+        AtlasSheet(title: editing ? "Edit route" : "Plan a hike", back: backToPreview, largeTitle: true) {
             endpoints
-            locationPrompt
             Text("Maximum trail grade").font(.headline)
             gradePicker
             Text(gradeDescription)
                 .font(.subheadline).foregroundStyle(AtlasStyle.muted)
+            if start == nil, let issue = location.issue, location.recentFix == nil {
+                Text(issue == .denied ? "Location access is off. Choose a starting place or enable access in Settings." : "Location isn’t precise enough. Try again or choose a place.")
+                    .font(.subheadline).foregroundStyle(AtlasStyle.muted)
+            }
             if sameEndpoint {
                 Text("Choose a different start and destination.").foregroundStyle(AtlasStyle.muted)
             } else if let calculationError {
@@ -269,12 +272,17 @@ struct ExploreRoutePlanner: View {
             AtlasFooter {
                 if calculating {
                     ProgressView("Finding a trail…").frame(maxWidth: .infinity, minHeight: 48)
+                } else if destination != nil, start == nil, location.recentFix == nil {
+                    Button { location.requestFix(for: .planner) } label: {
+                        Label("Get current location", systemImage: "location")
+                    }
+                    .buttonStyle(AtlasActionStyle())
                 } else {
                     Button(action: calculate) {
                         Label(editing ? "Show preview" : "Preview route", systemImage: "point.topleft.down.to.point.bottomright.curvepath")
                     }
                     .buttonStyle(AtlasActionStyle())
-                    .disabled(sameEndpoint || destination == nil || (start == nil && location.recentFix == nil))
+                    .disabled(sameEndpoint || destination == nil)
                 }
             }
         }
@@ -289,6 +297,11 @@ struct ExploreRoutePlanner: View {
     }
 
     private var calculating: Bool { request != nil }
+
+    private var backToPreview: (() -> Void)? {
+        guard editing else { return nil }
+        return { dismiss() }
+    }
 
     private var endpoints: some View {
         HStack(spacing: 8) {
@@ -327,17 +340,6 @@ struct ExploreRoutePlanner: View {
         .padding(.horizontal, 16)
         .background(AtlasStyle.subtle, in: RoundedRectangle(cornerRadius: 20))
         .disabled(calculating)
-    }
-
-    @ViewBuilder private var locationPrompt: some View {
-        if start == nil, location.recentFix == nil {
-            Button("Get current location") { location.requestFix(for: .planner) }
-                .frame(minHeight: 44).disabled(calculating)
-            if let issue = location.issue {
-                Text(issue == .denied ? "Location access is off. Choose a starting place or enable access in Settings." : "Location isn’t precise enough. Try again or choose a place.")
-                    .font(.subheadline).foregroundStyle(AtlasStyle.muted)
-            }
-        }
     }
 
     private var gradePicker: some View {

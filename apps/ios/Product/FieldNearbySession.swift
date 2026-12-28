@@ -158,7 +158,7 @@ struct FieldNearbyView: View {
     @Environment(\.openURL) private var openURL
 
     var body: some View {
-        AtlasSheet(title: "Nearby") {
+        AtlasSheet(title: "Nearby", largeTitle: true) {
             if nearby.intended {
                 AtlasRow(title: status,
                          subtitle: nearby.scope == .route ? "Along your planned route" : "Within 5 km of your selected point",
@@ -185,24 +185,28 @@ struct FieldNearbyView: View {
                 Text("Exchange public reports with hikers nearby. Your route and live location stay private.").font(.subheadline).foregroundStyle(AtlasStyle.muted)
                 VStack(spacing: 0) {
                     Button { nearby.selectRoute() } label: {
-                        AtlasRow(title: "Your planned route", subtitle: route == nil ? "Plan a route first" : nil,
-                                 icon: nearby.scope == .route && route != nil ? "checkmark.circle.fill" : "circle")
+                        scopeRow("Your planned route", detail: route == nil ? "Plan a route first" : "Along this hike",
+                                 icon: "point.topleft.down.to.point.bottomright.curvepath",
+                                 selected: nearby.scope == .route && route != nil)
                     }
                     .buttonStyle(.plain)
                     .disabled(route == nil)
                     .accessibilityAddTraits(nearby.scope == .route && route != nil ? .isSelected : [])
                     AtlasDivider()
                     Button(action: pickArea) {
-                        AtlasRow(title: "An area on the map", subtitle: nearby.area == nil ? "5 km radius" : "Area selected",
-                                 icon: nearby.scope == .area ? "checkmark.circle.fill" : "circle")
+                        scopeRow("An area on the map", detail: nearby.area == nil ? "5 km radius" : "Area selected",
+                                 icon: "mappin.circle", selected: nearby.scope == .area)
                     }
                     .buttonStyle(.plain)
                     .accessibilityAddTraits(nearby.scope == .area ? .isSelected : [])
                     AtlasDivider()
                 }
-                Toggle("Share public reports this session", isOn: $consent).tint(AtlasStyle.accent)
-                Text("Other hikers can receive the report’s location, time and note. Your route and live location stay on this phone. Sharing pauses when TrailMesh leaves the foreground.")
-                    .font(.subheadline).foregroundStyle(AtlasStyle.muted)
+                Toggle(isOn: $consent) {
+                    AtlasRow(title: "Share public reports", subtitle: "For this session only", icon: "antenna.radiowaves.left.and.right")
+                }
+                .tint(AtlasStyle.accent)
+                Text("Nearby hikers can receive each report’s location, time and note. Sharing pauses when you leave the app.")
+                    .font(.footnote).foregroundStyle(AtlasStyle.muted)
             }
         } footer: {
             AtlasFooter {
@@ -210,12 +214,25 @@ struct FieldNearbyView: View {
                     Button("Stop sharing", role: .destructive) { nearby.stop(); consent = false }
                         .buttonStyle(AtlasActionStyle(destructive: true))
                 } else {
-                    Button("Start sharing") { nearby.start(route: route, consent: consent) }
-                        .buttonStyle(AtlasActionStyle())
-                        .disabled(!consent || !nearby.canStart(route: route))
+                    Button { nearby.start(route: route, consent: consent) } label: {
+                        Label("Start sharing", systemImage: "antenna.radiowaves.left.and.right")
+                    }
+                    .buttonStyle(AtlasActionStyle())
+                    .disabled(!consent || !nearby.canStart(route: route))
                 }
             }
         }
+    }
+
+    private func scopeRow(_ title: String, detail: String, icon: String, selected: Bool) -> some View {
+        HStack {
+            AtlasRow(title: title, subtitle: detail, icon: icon)
+            Image(systemName: selected ? "checkmark.circle.fill" : "circle")
+                .foregroundStyle(selected ? AtlasStyle.accent : AtlasStyle.muted)
+                .accessibilityHidden(true)
+        }
+        .frame(minHeight: 64)
+        .contentShape(Rectangle())
     }
 
     private var status: String {

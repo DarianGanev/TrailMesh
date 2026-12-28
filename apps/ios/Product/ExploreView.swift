@@ -365,7 +365,7 @@ struct ExploreView: View {
 
     private func mapPage(_ resources: ExploreMapResources) -> some View {
         let mapLoaded = loadedStyleURL == resources.styleURL
-        let showingPreferences = showingLayers || showingSettings
+        let showingPreferences = showingLayers || showingSettings || showingRoutes
         return ZStack {
             GeometryReader { proxy in
                 InteractiveRilaMap(
@@ -458,15 +458,10 @@ struct ExploreView: View {
         }
         .overlay(alignment: .bottom) {
             VStack(alignment: .leading, spacing: 10) {
-                if route.navigating && !showingHikePanel && !pickingMapPoint {
-                    Text(hikeInstruction).font(.headline)
-                        .padding(12)
-                        .background(AtlasStyle.surface, in: RoundedRectangle(cornerRadius: 16))
-                }
-                if !showingPreferences && !pickingMapPoint && route.result != nil {
+                if !showingPreferences && !pickingMapPoint && route.result != nil && (!route.navigating || showingHikePanel) {
                     mapTools(mapLoaded: mapLoaded)
                         .frame(maxWidth: .infinity, alignment: .trailing)
-                        .padding(.bottom, route.navigating && !showingHikePanel ? 0 : 18)
+                        .padding(.bottom, 18)
                 }
                 if !mapLoaded {
                     ProgressView("Opening map…")
@@ -476,7 +471,13 @@ struct ExploreView: View {
                 if pickingMapPoint {
                     mapPickerControls
                 } else if let result = route.result {
-                    routeControls(result)
+                    if route.navigating && !showingHikePanel {
+                        mapHomeActions(mapLoaded: mapLoaded)
+                            .padding(.horizontal, 4)
+                            .padding(.bottom, 22)
+                    } else {
+                        routeControls(result)
+                    }
                 }
                 if let locationNotice, !pickingMapPoint {
                     HStack {
@@ -551,7 +552,7 @@ struct ExploreView: View {
                 pickerNotice = nil
                 pickingNearbyArea = true
             }
-            .atlasPresentation(0.68)
+            .atlasPresentation(0.59)
         }
         .onChange(of: showingHikePanel) { _, _ in
             if route.navigating { centerOnHikePosition() }
@@ -599,6 +600,8 @@ struct ExploreView: View {
                 .presentationDragIndicator(.hidden)
             }
         }
+        .allowsHitTesting(!showingRoutes)
+        .accessibilityHidden(showingRoutes)
         .sheet(isPresented: $showingRoutes, onDismiss: { savedGrade = nil }) {
             ExploreRoutePlanner(
                 resources: resources, initialStart: plannerStart, initialDestination: plannerDestination, initialGrade: savedGrade,
@@ -610,7 +613,11 @@ struct ExploreView: View {
                     cameraRequest = ExploreCameraRequest(command: .route(result.points))
                 }
             }
-            .atlasPresentation(0.53)
+            .presentationDetents([.height(454), .large])
+            .presentationDragIndicator(.hidden)
+            .presentationCornerRadius(30)
+            .presentationBackground(AtlasStyle.surface)
+            .presentationBackgroundInteraction(.enabled(upThrough: .height(454)))
         }
         .sheet(isPresented: $showingSaved, onDismiss: {
             if savedGrade != nil { showingRoutes = true }
@@ -692,7 +699,9 @@ struct ExploreView: View {
     private func savedSheet(_ resources: ExploreMapResources) -> some View {
         let ids = bookmarks
         let saved = resources.places.places.filter { ids.contains($0.id) }
-        let suggested = resources.places.places.filter { !ids.contains($0.id) && ["way/91744897", "node/274078291"].contains($0.id) }
+        let suggested = [ExplorePlaceDetails.hutID, ExplorePlaceDetails.summitID].compactMap { id in
+            resources.places.places.first { $0.id == id && !ids.contains(id) }
+        }
         let parts = savedRoute.components(separatedBy: "|")
         return AtlasSheet(title: "Saved") {
             if parts.count == 3, let grade = Int(parts[2]), (1...6).contains(grade),
@@ -738,13 +747,15 @@ struct ExploreView: View {
             }
         } footer: {
             AtlasFooter {
-                Button("Find a place") {
+                Button {
                     searchAfterSaved = true
                     showingSaved = false
+                } label: {
+                    Label("Find a place", systemImage: "magnifyingglass")
                 }.buttonStyle(AtlasActionStyle())
             }
         }
-        .atlasPresentation(0.54)
+        .atlasPresentation(0.49)
     }
 
     private func openPlannerAfterPlaceDetails() {
@@ -754,14 +765,23 @@ struct ExploreView: View {
     }
 
     private var hikeNavigation: some View {
-        HStack {
+        HStack(alignment: .top) {
             if showingHikePanel {
                 mapTool("Hide active hike panel", icon: "chevron.left") { showingHikePanel = false }
                     .exploreGlass(in: Circle())
+                Spacer()
+                mapTool("Find a place", icon: "magnifyingglass") { showingSearch = true }
+                    .exploreGlass(in: Circle())
+            } else {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(routeEnd?.displayName ?? route.destination)
+                        .font(.subheadline.weight(.medium)).foregroundStyle(AtlasStyle.muted)
+                    Text(hikeInstruction).font(.title3.bold())
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(14)
+                .background(AtlasStyle.surface, in: RoundedRectangle(cornerRadius: 20))
             }
-            Spacer()
-            mapTool("Find a place", icon: "magnifyingglass") { showingSearch = true }
-                .exploreGlass(in: Circle())
             mapTool("Settings", icon: "slider.horizontal.3") { showingSettings = true }
                 .exploreGlass(in: Circle())
         }
@@ -784,7 +804,18 @@ struct ExploreView: View {
         .accessibilityAddTraits(.isHeader)
     }
 
-    private var planButton: some View {
+    @ViewBuilder private var planButton: some View {
+        if route.navigating {
+            Button { showingHikePanel = true } label: {
+                Label("Active hike", systemImage: "point.topleft.down.to.point.bottomright.curvepath")
+            }
+            .buttonStyle(AtlasActionStyle(expanded: false))
+        } else {
+            newPlanButton
+        }
+    }
+
+    private var newPlanButton: some View {
         Button {
             plannerStart = nil
             plannerDestination = selectedPlace.flatMap { mapViewport.contains($0) ? $0 : nil }
@@ -960,29 +991,19 @@ struct ExploreView: View {
         }
     }
 
-    @ViewBuilder
     private func routeControls(_ result: HikingRoute) -> some View {
-        if route.navigating && !showingHikePanel {
-            Button {
-                showingHikePanel = true
-            } label: {
-                Label("Active hike", systemImage: "point.topleft.down.to.point.bottomright.curvepath")
+        VStack(spacing: 0) {
+            ViewThatFits(in: .vertical) {
+                routeSummary(result).fixedSize(horizontal: false, vertical: true)
+                ScrollView { routeSummary(result) }
             }
-            .buttonStyle(AtlasActionStyle(expanded: false))
-        } else {
-            VStack(spacing: 0) {
-                ViewThatFits(in: .vertical) {
-                    routeSummary(result).fixedSize(horizontal: false, vertical: true)
-                    ScrollView { routeSummary(result) }
-                }
-                routeButtons
-            }
-            .padding(.horizontal, 20)
-            .padding(.vertical, 20)
-            .foregroundStyle(AtlasStyle.ink)
-            .background(AtlasStyle.surface, in: RoundedRectangle(cornerRadius: 30))
-            .shadow(color: .black.opacity(0.08), radius: 12, y: 3)
+            routeButtons
         }
+        .padding(.horizontal, 20)
+        .padding(.vertical, 20)
+        .foregroundStyle(AtlasStyle.ink)
+        .background(AtlasStyle.surface, in: RoundedRectangle(cornerRadius: 30))
+        .shadow(color: .black.opacity(0.08), radius: 12, y: 3)
     }
 
     private func routeSummary(_ result: HikingRoute) -> some View {
