@@ -596,17 +596,6 @@ struct ExploreReportComposer: View {
             .padding(.horizontal, 12)
             .background(AtlasStyle.subtle, in: RoundedRectangle(cornerRadius: 14))
             .tint(AtlasStyle.ink)
-            VStack(alignment: .leading, spacing: 4) {
-                Text("What did you observe?").font(.subheadline.weight(.semibold))
-                TextField("Describe what you saw", text: $form.note, axis: .vertical)
-                    .lineLimit(2...5)
-                    .padding(10)
-                    .background(AtlasStyle.subtle, in: RoundedRectangle(cornerRadius: 12))
-            }
-            if form.note.unicodeScalars.count > 500 || form.note.utf8.count > 2048 {
-                Text("Shorten the note to 500 characters or fewer. Some characters use more space.")
-                    .font(.subheadline).foregroundStyle(AtlasStyle.muted)
-            }
             Text("Report location").font(.subheadline.weight(.semibold)).accessibilityAddTraits(.isHeader)
             VStack(spacing: 0) {
                 Button(action: pickPin) {
@@ -618,10 +607,22 @@ struct ExploreReportComposer: View {
                     AtlasRow(title: "Use current location", subtitle: positionDetail(isGPS: true), icon: "location")
                 }
                 .buttonStyle(.plain)
-                AtlasDivider()
             }
+            .padding(.horizontal, 12)
+            .background(AtlasStyle.subtle, in: RoundedRectangle(cornerRadius: 14))
             if waitingForLocation { ProgressView("Getting your location…") }
             if let error { Text(error).foregroundStyle(AtlasStyle.muted) }
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Note").font(.subheadline.weight(.semibold))
+                TextField("Describe what you saw", text: $form.note, axis: .vertical)
+                    .lineLimit(2...5)
+                    .padding(10)
+                    .background(AtlasStyle.subtle, in: RoundedRectangle(cornerRadius: 12))
+            }
+            if form.note.unicodeScalars.count > 500 || form.note.utf8.count > 2048 {
+                Text("Shorten the note to 500 characters or fewer. Some characters use more space.")
+                    .font(.subheadline).foregroundStyle(AtlasStyle.muted)
+            }
             Toggle("I understand this is a public report", isOn: $form.publicConsent)
             Text("Other hikers may receive this report and its location. It expires after 24 hours.")
                 .font(.subheadline).foregroundStyle(AtlasStyle.muted)

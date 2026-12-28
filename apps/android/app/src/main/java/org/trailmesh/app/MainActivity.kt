@@ -870,7 +870,12 @@ class MainActivity : Activity() {
                     }
                 }
                 fun entry(place: MountainPlace) {
-                    sheet.setting(place.displayName, icon = if (place.kind == "hut") R.drawable.cairn_house else R.drawable.cairn_mountain) {
+                    val (icon, elevation) = when (place.id) {
+                        "way/91744897" -> R.drawable.hut_malyovitsa_winter to "1,976 m"
+                        "node/274078291" -> R.drawable.malyovitsa_peak to "2,729 m"
+                        else -> (if (place.kind == "hut") R.drawable.cairn_house else R.drawable.cairn_mountain) to null
+                    }
+                    sheet.setting(place.displayName, icon = icon, subtitle = elevation) {
                         sheet.dialog.dismiss()
                         fieldPlaces.show(place)
                     }
@@ -1120,7 +1125,7 @@ class MainActivity : Activity() {
             ExploreRegionState.Available -> "Trails, huts, and summits"
             else -> detail
         }
-        sheet.choice(name, subtitle, R.drawable.ic_atlas_maps, emphasizeLabel = true) {
+        sheet.setting(name, subtitle = subtitle, icon = R.drawable.cairn_map) {
             sheet.dialog.dismiss()
             when (state) {
                 is ExploreRegionState.Ready -> showInstalledMap(state, reopen)

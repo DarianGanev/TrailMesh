@@ -279,7 +279,7 @@ internal class FieldReports(
         cursor: ReportPageCursor? = null,
     ) {
         val sheet = atlas.sheet(title, back = back, translucent = false)
-        val rows = column()
+        val rows = column().apply { addView(text("Loading reports…")) }
         var loading: Job? = null
         sheet.content(rows)
 
@@ -317,6 +317,7 @@ internal class FieldReports(
                                 showScoped(title, bounds, includes, back, next)
                             })
                         }
+                        sheet.refreshSize()
                         val expiry = reports.minOfOrNull { it.effectiveExpiresAt } ?: break
                         delay((expiry - now).coerceAtLeast(1L))
                     } while (sheet.dialog.isShowing)
@@ -327,6 +328,7 @@ internal class FieldReports(
                     rows.removeAllViews()
                     rows.addView(text(readError(error)))
                     rows.addView(atlas.secondaryButton("Try again", action = ::load))
+                    sheet.refreshSize()
                 }
             }
         }
@@ -497,8 +499,6 @@ internal class FieldReports(
         sheet.content(pickerField(categories))
         sheet.section("Condition")
         sheet.content(pickerField(conditions))
-        sheet.section("Note")
-        sheet.content(notes)
         sheet.section("Report location")
         sheet.content(column().apply {
             background = atlas.surface(TINT, 16)
@@ -537,6 +537,8 @@ internal class FieldReports(
             })
         })
         sheet.content(status)
+        sheet.section("Note")
+        sheet.content(notes)
         sheet.content(publicConsent)
         sheet.note("Other hikers may receive this report and its location. It expires after 24 hours.")
         publicConsent.setOnCheckedChangeListener { _, _ -> updateControls() }

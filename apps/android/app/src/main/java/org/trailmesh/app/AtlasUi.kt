@@ -384,7 +384,7 @@ internal class AtlasUi(
         private val footer = column().apply { visibility = View.GONE }
         private val tallDisplay = activity.resources.configuration.screenHeightDp >= 780
         private val close = headerButton("Close", R.drawable.ic_map_close, dialog::dismiss)
-        private val headingTitle = text(title, 26f, bold = true).apply {
+        private val headingTitle = text(title, if (back == null) 26f else 22f, bold = true).apply {
             letterSpacing = -0.025f
             markHeading(this)
         }
@@ -515,29 +515,35 @@ internal class AtlasUi(
 
         fun setting(title: String, detail: String? = null, icon: Int, subtitle: String? = null, click: (() -> Unit)? = null) {
             val row = detailRow(title, subtitle, icon, detail, click)
+            val photo = when (icon) {
+                R.drawable.cairn_map -> R.drawable.cairn_terrain
+                R.drawable.hut_malyovitsa_winter, R.drawable.malyovitsa_peak -> icon
+                else -> null
+            }
+            if (photo != null) {
+                val thumbnail = row.getChildAt(0) as android.widget.ImageView
+                val options = android.graphics.BitmapFactory.Options().apply { inSampleSize = if (photo == R.drawable.cairn_terrain) 16 else 4 }
+                thumbnail.setImageBitmap(android.graphics.BitmapFactory.decodeResource(activity.resources, photo, options))
+                thumbnail.scaleType = android.widget.ImageView.ScaleType.CENTER_CROP
+                thumbnail.clearColorFilter()
+                thumbnail.background = surface(palette.tinted, 10)
+                thumbnail.clipToOutline = true
+                thumbnail.layoutParams = LinearLayout.LayoutParams(dp(44), dp(44)).apply { marginEnd = dp(12) }
+            }
+            if (click != null && (settingsCard != null || photo != null)) row.addView(android.widget.ImageView(activity).apply {
+                setImageResource(R.drawable.ic_atlas_back)
+                rotation = 180f
+                setColorFilter(muted)
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            }, LinearLayout.LayoutParams(dp(18), dp(18)).apply { marginStart = dp(8) })
             val card = settingsCard
             if (card == null) {
                 page.addView(row)
                 divider()
                 return
             }
-            if (icon == R.drawable.cairn_map) {
-                val thumbnail = row.getChildAt(0) as android.widget.ImageView
-                val options = android.graphics.BitmapFactory.Options().apply { inSampleSize = 16 }
-                thumbnail.setImageBitmap(android.graphics.BitmapFactory.decodeResource(activity.resources, R.drawable.cairn_terrain, options))
-                thumbnail.clearColorFilter()
-                thumbnail.background = surface(palette.tinted, 10)
-                thumbnail.clipToOutline = true
-                thumbnail.layoutParams = LinearLayout.LayoutParams(dp(44), dp(44)).apply { marginEnd = dp(12) }
-            }
             row.minimumHeight = dp(if (subtitle == null) 64 else 72)
             if (card.childCount > 0) card.addView(View(activity).apply { setBackgroundColor(line) }, MATCH_PARENT, dp(1))
-            if (click != null) row.addView(android.widget.ImageView(activity).apply {
-                setImageResource(R.drawable.ic_atlas_back)
-                rotation = 180f
-                setColorFilter(muted)
-                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-            }, LinearLayout.LayoutParams(dp(18), dp(18)).apply { marginStart = dp(8) })
             card.addView(row, MATCH_PARENT, WRAP_CONTENT)
         }
 
