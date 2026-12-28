@@ -1,5 +1,23 @@
 import SwiftUI
 
+struct AtlasSheetHeight: PreferenceKey {
+    static let defaultValue: CGFloat = 0
+
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
+        value += nextValue()
+    }
+}
+
+extension View {
+    func measureSheetSection() -> some View {
+        background {
+            GeometryReader { proxy in
+                Color.clear.preference(key: AtlasSheetHeight.self, value: proxy.size.height)
+            }
+        }
+    }
+}
+
 /// Content and actions follow the Atlas layout inside a native, swipeable sheet.
 struct AtlasSheet<Content: View, Footer: View>: View {
     let title: String
@@ -28,14 +46,16 @@ struct AtlasSheet<Content: View, Footer: View>: View {
             }
             .padding(.horizontal, 20)
             .padding(.top, 16)
+            .measureSheetSection()
             ScrollView {
                 VStack(alignment: .leading, spacing: 12, content: content)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, 20)
                     .padding(.vertical, 10)
+                    .measureSheetSection()
             }
             .scrollDismissesKeyboard(.interactively)
-            footer()
+            footer().measureSheetSection()
         }
         .foregroundStyle(AtlasStyle.ink)
         .background(grouped ? AtlasStyle.subtle : AtlasStyle.surface, in: RoundedRectangle(cornerRadius: 30))
@@ -129,12 +149,18 @@ struct AtlasRow: View {
 
 private struct AtlasPresentation: ViewModifier {
     let fraction: CGFloat
-    let translucent: Bool
+    let fit: Bool
+    @State private var measuredHeight: CGFloat = 0
     @Environment(\.dynamicTypeSize) private var typeSize
 
     func body(content: Content) -> some View {
+        let initial: PresentationDetent = fit && measuredHeight > 0
+            ? .height(min(measuredHeight, 660)) : .fraction(fraction)
         content
-            .presentationDetents(typeSize.isAccessibilitySize ? [.large] : [.fraction(fraction), .large])
+            .onPreferenceChange(AtlasSheetHeight.self) { height in
+                if fit { measuredHeight = height.rounded(.up) }
+            }
+            .presentationDetents(typeSize.isAccessibilitySize ? [.large] : [initial, .large])
             .presentationDragIndicator(.hidden)
             .presentationCornerRadius(30)
             .presentationBackground(AtlasStyle.surface)
@@ -142,8 +168,8 @@ private struct AtlasPresentation: ViewModifier {
 }
 
 extension View {
-    func atlasPresentation(_ fraction: CGFloat, translucent: Bool = true) -> some View {
-        modifier(AtlasPresentation(fraction: fraction, translucent: translucent))
+    func atlasPresentation(_ fraction: CGFloat, fit: Bool = true) -> some View {
+        modifier(AtlasPresentation(fraction: fraction, fit: fit))
     }
 }
 

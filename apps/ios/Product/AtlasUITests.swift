@@ -252,7 +252,10 @@ final class AtlasUITests: XCTestCase {
         app.buttons["Reports"].tap()
         let compose = app.buttons["Leave a report"]
         XCTAssertTrue(compose.waitForExistence(timeout: 8))
-        app.segmentedControls.buttons["Expired"].tap()
+        let expired = app.buttons["Expired"]
+        expired.tap()
+        XCTAssertTrue(expired.isSelected)
+        XCTAssertTrue(compose.isHittable)
         capture("cairn-expired")
         compose.tap()
         let pin = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Choose a point on the map")).firstMatch
@@ -262,6 +265,14 @@ final class AtlasUITests: XCTestCase {
         pin.tap()
         XCTAssertTrue(app.buttons["Use map center"].waitForExistence(timeout: 8))
         capture("cairn-report-pin")
+        app.buttons["Back to report"].tap()
+        XCTAssertTrue(pin.waitForExistence(timeout: 8))
+        if !pin.isHittable { app.scrollViews.firstMatch.swipeUp() }
+        pin.tap()
+        XCTAssertTrue(app.buttons["Use map center"].waitForExistence(timeout: 8))
+        app.buttons["Close"].tap()
+        XCTAssertTrue(app.buttons["Reports"].waitForExistence(timeout: 8))
+        XCTAssertFalse(pin.exists)
     }
 
     @MainActor

@@ -348,12 +348,17 @@ struct ExploreReportsList: View {
             } footer: {
                 if let compose {
                     AtlasFooter {
-                        Button("Leave a report", action: compose).buttonStyle(AtlasActionStyle())
+                        Button(action: compose) {
+                            Label("Leave a report", systemImage: "square.and.pencil")
+                        }.buttonStyle(AtlasActionStyle())
                     }
                 }
             }
             .refreshable { await entries.page(in: manifest) }
             .opacity(selectedReport == nil ? 1 : 0)
+            .transformPreference(AtlasSheetHeight.self) { [hidden = selectedReport != nil] height in
+                if hidden { height = 0 }
+            }
             .allowsHitTesting(selectedReport == nil)
             .accessibilityHidden(selectedReport != nil)
 
@@ -368,12 +373,20 @@ struct ExploreReportsList: View {
 
     private func reportList(at date: Date) -> some View {
         VStack(alignment: .leading, spacing: 12) {
-            Picker("Reports", selection: $expired) {
-                Text("Recent").tag(false)
-                Text("Expired").tag(true)
+            HStack(spacing: 0) {
+                ForEach([false, true], id: \.self) { past in
+                    Button { expired = past } label: {
+                        Text(past ? "Expired" : "Recent")
+                            .font(.subheadline.weight(expired == past ? .semibold : .regular))
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                            .background(expired == past ? AtlasStyle.surface : Color.clear, in: Capsule())
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(expired == past ? .isSelected : [])
+                }
             }
-            .pickerStyle(.segmented)
-            .padding(6).background(AtlasStyle.subtle, in: Capsule())
+            .padding(4).background(AtlasStyle.subtle, in: Capsule())
             let matching = entries.entries.filter { ExploreReports.current($0, at: date) != expired }
             if let error = entries.error {
                 Text(error).foregroundStyle(AtlasStyle.muted)

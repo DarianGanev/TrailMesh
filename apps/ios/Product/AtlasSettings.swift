@@ -60,6 +60,7 @@ struct AtlasSettings: View {
     @Environment(\.colorScheme) private var scheme
     fileprivate static let thumbnail = NSDataAsset(name: "CairnTerrain").flatMap { UIImage(data: $0.data) }
 
+    @State private var pageHeight: CGFloat = 0
     private enum Page { case maps, layers, permissions, appearance, sharing, credits }
 
     var body: some View {
@@ -68,16 +69,10 @@ struct AtlasSettings: View {
             .presentationBackground(page == nil ? AtlasStyle.subtle : AtlasStyle.surface)
             .presentationBackgroundInteraction(.enabled)
             .presentationDragIndicator(.hidden)
-            .presentationDetents([.height(sheetHeight), .large])
-    }
-
-    private var sheetHeight: CGFloat {
-        switch page {
-        case .layers: 276
-        case .maps: 340
-        case .appearance: 366
-        default: 620
-        }
+            .onPreferenceChange(AtlasSheetHeight.self) { height in
+                pageHeight = height.rounded(.up)
+            }
+            .presentationDetents([.height(pageHeight > 0 ? min(pageHeight, 620) : 340), .large])
     }
 
     @ViewBuilder private var settingsPage: some View {
@@ -90,13 +85,15 @@ struct AtlasSettings: View {
             AtlasPermissions(location: location, back: showSettings)
         case .appearance:
             AtlasSheet("Appearance", back: showSettings) {
-                ForEach(AtlasAppearance.allCases) { option in
-                    Button { appearance = option } label: {
-                        AtlasRow(title: option.name, icon: appearance == option ? "checkmark.circle.fill" : "circle")
+                VStack(spacing: 0) {
+                    ForEach(AtlasAppearance.allCases) { option in
+                        Button { appearance = option } label: {
+                            AtlasRow(title: option.name, icon: appearance == option ? "checkmark.circle.fill" : "circle")
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityAddTraits(appearance == option ? .isSelected : [])
+                        AtlasDivider()
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityAddTraits(appearance == option ? .isSelected : [])
-                    AtlasDivider()
                 }
             }
         case .sharing:

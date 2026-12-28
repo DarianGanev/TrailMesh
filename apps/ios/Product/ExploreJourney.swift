@@ -93,17 +93,20 @@ struct ExplorePlaceDetails: View {
                                 .font(.subheadline).underline().tint(AtlasStyle.accent).frame(minHeight: 44)
                         }
                     }
+                    .measureSheetSection()
                 }
                 if canPlan {
                     Button(action: plan) {
                         Label("Plan a hike", systemImage: "point.topleft.down.to.point.bottomright.curvepath")
                     }.buttonStyle(AtlasActionStyle()).padding(.top, 8)
+                    .measureSheetSection()
                 }
             }
             .foregroundStyle(AtlasStyle.ink)
             .padding(.horizontal, 20)
             .padding(.top, 20)
             .padding(.bottom, 8)
+            .transformPreference(AtlasSheetHeight.self) { $0 += 28 }
         case .information:
             AtlasSheet("Hut information", back: { page = .place }) {
                 Text("The hut sits in the Malyovitsa River valley in northwestern Rila. It opened as a mountain shelter in 1934 and is a stop on the E4 trail.")
@@ -277,6 +280,9 @@ struct ExploreScopedReports: View {
                 }
             }
             .opacity(selected == nil ? 1 : 0)
+            .transformPreference(AtlasSheetHeight.self) { [hidden = selected != nil] height in
+                if hidden { height = 0 }
+            }
             .allowsHitTesting(selected == nil)
             .accessibilityHidden(selected != nil)
 

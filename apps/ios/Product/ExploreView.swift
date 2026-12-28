@@ -156,9 +156,11 @@ struct ExploreView: View {
                     AtlasFooter {
                         HStack(spacing: 12) {
                             Button("Keep hiking") { confirmingEndHike = false }.buttonStyle(AtlasActionStyle())
-                            Button("End hike", role: .destructive) {
+                            Button(role: .destructive) {
                                 confirmingEndHike = false
                                 stopHike()
+                            } label: {
+                                Text("End hike").frame(maxWidth: .infinity)
                             }.buttonStyle(CairnSecondaryAction(danger: true))
                         }
                     }
@@ -306,10 +308,10 @@ struct ExploreView: View {
                 } refreshMarkers: {
                     markerRevision = UUID()
                 }
-                .atlasPresentation(0.74)
+                .atlasPresentation(0.74, fit: false)
             }
         case .details(let report):
-            ExploreReportDetails(report: report).atlasPresentation(0.53, translucent: false)
+            ExploreReportDetails(report: report).atlasPresentation(0.53)
         case .routeReports:
             if let manifest = activeManifest, let result = route.result {
                 ExploreScopedReports(
@@ -318,7 +320,7 @@ struct ExploreView: View {
                     receiptRevision: nearby.receiptRevision,
                     onMap: showReportOnMap
                 )
-                .atlasPresentation(0.53, translucent: false)
+                .atlasPresentation(0.53)
             }
         }
     }
@@ -365,7 +367,7 @@ struct ExploreView: View {
 
     private func mapPage(_ resources: ExploreMapResources) -> some View {
         let mapLoaded = loadedStyleURL == resources.styleURL
-        let showingPreferences = showingLayers || showingSettings || showingRoutes
+        let showingPreferences = showingLayers || showingSettings || showingRoutes || confirmingEndHike
         return ZStack {
             GeometryReader { proxy in
                 InteractiveRilaMap(
@@ -402,18 +404,19 @@ struct ExploreView: View {
                     onFailure: { model.mapDidFail(resources) }
                 )
                 .id(resources.styleURL)
+                .overlay {
+                    if pickingMapPoint && mapLoaded {
+                        Image(systemName: "mappin.circle")
+                            .font(.title.weight(.semibold))
+                            .foregroundStyle(AtlasStyle.accent)
+                            .frame(width: 44, height: 44)
+                            .background(AtlasStyle.surface, in: Circle())
+                            .allowsHitTesting(false)
+                            .accessibilityHidden(true)
+                    }
+                }
             }
             .ignoresSafeArea()
-            if pickingMapPoint && mapLoaded {
-                Image(systemName: "mappin.circle.fill")
-                    .font(.title.weight(.semibold))
-                    .foregroundStyle(AtlasStyle.accent)
-                    .frame(width: 44, height: 44)
-                    .background(.regularMaterial, in: Circle())
-                    .allowsHitTesting(false)
-                    .accessibilityHidden(true)
-                    .ignoresSafeArea()
-            }
         }
         .overlay(alignment: .top) {
             if showingPreferences {
@@ -593,11 +596,8 @@ struct ExploreView: View {
                     },
                     showReportOnMap: showReportOnMap
                 )
-                .presentationDetents([.height(place.kind == "hut" ? 657 : 576), .large])
-                .presentationCornerRadius(30)
-                .presentationBackground(AtlasStyle.surface)
+                .atlasPresentation(0.65)
                 .presentationBackgroundInteraction(.enabled)
-                .presentationDragIndicator(.hidden)
             }
         }
         .allowsHitTesting(!showingRoutes)
@@ -637,7 +637,7 @@ struct ExploreView: View {
                 cameraRequest = ExploreCameraRequest(command: .place(place))
                 showingSearch = false
             }
-            .atlasPresentation(0.86)
+            .atlasPresentation(0.86, fit: false)
         }
     }
 
@@ -982,12 +982,34 @@ struct ExploreView: View {
                         .background(AtlasStyle.subtle, in: Circle())
                 }
                 .accessibilityLabel(pickingNearbyArea ? "Back to Nearby" : "Back to report")
-                Text(pickingNearbyArea ? "Set sharing area" : "Set report location").font(.title2.bold())
+                Text(pickingNearbyArea ? "Set sharing area" : "Set report location")
+                    .font(.title2.bold()).frame(maxWidth: .infinity, alignment: .leading)
+                Button {
+                    pickCenterRequest = nil
+                    pickerNotice = nil
+                    pickingNearbyArea = false
+                    pickingReportLocation = false
+                } label: {
+                    Image(systemName: "xmark").frame(width: 44, height: 44)
+                        .background(AtlasStyle.subtle, in: Circle())
+                }
+                .accessibilityLabel("Close")
             }
-            Text(pickerNotice ?? (pickingNearbyArea ? "Move the pin to the center of your 5 km area."
-                                                    : "Move the map until the pin marks what you saw."))
-                .foregroundStyle(AtlasStyle.muted).padding(.vertical, 8)
-            Button("Use map center") { pickCenterRequest = UUID() }.buttonStyle(AtlasActionStyle())
+            HStack(spacing: 14) {
+                if pickingNearbyArea {
+                    Circle().fill(AtlasStyle.accent.opacity(0.1))
+                        .overlay(Circle().stroke(AtlasStyle.accent, lineWidth: 1.5))
+                        .overlay(Circle().fill(AtlasStyle.accent).frame(width: 8, height: 8))
+                        .frame(width: 82, height: 82).accessibilityHidden(true)
+                }
+                Text(pickerNotice ?? (pickingNearbyArea ? "Move the map to set the center of your 5 km sharing area."
+                                                        : "Move the map until the pin marks what you saw."))
+                    .font(.subheadline).foregroundStyle(AtlasStyle.muted)
+            }
+            .padding(.vertical, 8)
+            Button { pickCenterRequest = UUID() } label: {
+                Label("Use map center", systemImage: "checkmark")
+            }.buttonStyle(AtlasActionStyle())
         }
     }
 

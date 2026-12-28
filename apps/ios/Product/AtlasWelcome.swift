@@ -155,6 +155,23 @@ struct AtlasWelcome: View {
     }
 }
 
+private struct TourMountain: View {
+    let size: CGFloat
+
+    var body: some View {
+        Path { path in
+            path.addLines([CGPoint(x: 10, y: 3.75), CGPoint(x: 15, y: 13.75),
+                           CGPoint(x: 21.25, y: 7.5), CGPoint(x: 27.5, y: 26.25),
+                           CGPoint(x: 2.5, y: 26.25)])
+            path.closeSubpath()
+        }
+        .stroke(style: StrokeStyle(lineWidth: 2.375, lineCap: .round, lineJoin: .round))
+        .frame(width: 30, height: 30)
+        .scaleEffect(size / 30)
+        .frame(width: size, height: size)
+    }
+}
+
 private struct CairnWelcome: View {
     let title: String
     let message: String
@@ -193,6 +210,7 @@ private struct CairnWelcome: View {
                 }
             }
         }
+        .ignoresSafeArea(.container, edges: .bottom)
         .foregroundStyle(scheme == .dark ? .white : Color(red: 12/255, green: 36/255, blue: 59/255))
         .background(scheme == .dark ? Color(red: 16/255, green: 29/255, blue: 42/255) : .white)
     }
@@ -220,15 +238,8 @@ private struct CairnWelcome: View {
             }
             .overlay(alignment: .top) {
                 HStack(spacing: 8) {
-                    Path { path in
-                        path.addLines([CGPoint(x: 10, y: 3.75), CGPoint(x: 15, y: 13.75),
-                                       CGPoint(x: 21.25, y: 7.5), CGPoint(x: 27.5, y: 26.25),
-                                       CGPoint(x: 2.5, y: 26.25)])
-                        path.closeSubpath()
-                    }
-                    .stroke(style: StrokeStyle(lineWidth: 2.375, lineCap: .round, lineJoin: .round))
-                    .frame(width: 30, height: 30)
-                    .accessibilityHidden(true)
+                    TourMountain(size: 30)
+                        .accessibilityHidden(true)
                     Text("Cairn").font(.system(size: 24, weight: .heavy)).tracking(-0.7)
                     Spacer(minLength: 0)
                     Button("Skip tour", action: skip)
@@ -239,7 +250,6 @@ private struct CairnWelcome: View {
                 .foregroundStyle(skyInk)
                 .padding(.leading, 26)
                 .padding(.trailing, 28)
-                .padding(.top, 8)
                 .padding(.bottom, 36)
                 .background(LinearGradient(colors: [.white.opacity(0.6), .clear], startPoint: .top, endPoint: .bottom))
             }
@@ -344,7 +354,7 @@ private struct CairnWelcome: View {
         }
         .padding(.horizontal, compact ? 18 : 24)
         .padding(.top, compact ? 16 : 24)
-        .padding(.bottom, back == nil || sharing ? (compact ? 4 : 8) : (compact ? 16 : 20))
+        .padding(.bottom, back == nil || sharing ? 18 : 22)
         .background(scheme == .dark ? Color(red: 16/255, green: 29/255, blue: 42/255) : .white,
                     in: RoundedRectangle(cornerRadius: back == nil ? 0 : 28))
         .padding(.top, back == nil ? 0 : -26)
@@ -433,7 +443,6 @@ private struct SummitMap: View {
             .accessibilityLabel("Sample hike, step \(step) of 4")
         }
         .padding(.horizontal, 20)
-        .padding(.top, 8)
         .padding(.bottom, 36)
         .background(LinearGradient(colors: [.white.opacity(0.6), .clear], startPoint: .top, endPoint: .bottom))
     }
@@ -462,7 +471,7 @@ private struct SummitMap: View {
             SampleTrail(points: Self.points, x: x, y: y, zoom: z)
         }
         if route && !report {
-            Image(systemName: "mountain.2")
+            TourMountain(size: 20)
                 .frame(width: 34, height: 34)
                 .background(.white, in: Circle())
                 .shadow(color: .black.opacity(0.2), radius: 4, y: 2)
@@ -486,7 +495,13 @@ private struct SummitMap: View {
         } else {
             let tint = route ? Color(red: 163/255, green: 69/255, blue: 11/255) : blue
             Button(action: choose) {
-                Image(systemName: route ? "exclamationmark.triangle" : "mountain.2")
+                Group {
+                    if route {
+                        Image(systemName: "exclamationmark.triangle")
+                    } else {
+                        TourMountain(size: 22)
+                    }
+                }
                     .foregroundStyle(.white)
                     .frame(width: 46, height: 46)
                     .background(tint, in: Circle())
@@ -498,7 +513,7 @@ private struct SummitMap: View {
                     }
             }
             .buttonStyle(.plain)
-            .disabled(report)
+            .allowsHitTesting(!report)
             .accessibilityHidden(report)
             .accessibilityLabel(route ? "Hazard" : "Malyovitsa Peak")
             .position(x: x + target.x * z, y: y + target.y * z)
