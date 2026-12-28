@@ -240,7 +240,7 @@ private struct CairnWelcome: View {
                 HStack(spacing: 8) {
                     TourMountain(size: 30)
                         .accessibilityHidden(true)
-                    Text("Cairn").font(.system(size: 24, weight: .heavy)).tracking(-0.7)
+                    Text("TrailMesh").font(.system(size: 24, weight: .heavy)).tracking(-0.7)
                     Spacer(minLength: 0)
                     Button("Skip tour", action: skip)
                         .buttonStyle(.plain)

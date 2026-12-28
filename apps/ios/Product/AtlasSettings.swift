@@ -140,7 +140,7 @@ struct AtlasSettings: View {
                         )).labelsHidden().tint(AtlasStyle.accent)
                     }
                 }
-                group("About Cairn") {
+                group("About TrailMesh") {
                     Button(action: openWalkthrough) {
                         settingsRow("Welcome tour", icon: "mountain.2")
                     }

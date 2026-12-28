@@ -215,7 +215,7 @@ internal class AtlasUi(
             sheet.dialog.dismiss()
             showAppearance()
         }
-        sheet.settingsGroup("About Cairn")
+        sheet.settingsGroup("About TrailMesh")
         sheet.setting("Welcome tour", icon = R.drawable.cairn_mountain) { sheet.dialog.dismiss(); showWelcome() }
         sheet.setting("Map and photo credits", icon = android.R.drawable.ic_menu_info_details,
             subtitle = "OpenStreetMap contributors and other sources") {

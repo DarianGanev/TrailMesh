@@ -97,7 +97,7 @@ internal class CairnWelcome(
             header.addView(progress, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply {
                 if (sharing) marginStart = dp(10)
             })
-        } else header.addView(label("Cairn", 24f, 800, skyInk).apply {
+        } else header.addView(label("TrailMesh", 24f, 800, skyInk).apply {
             letterSpacing = -0.029f
             symbol(R.drawable.cairn_mountain, 30, skyInk)
         }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
