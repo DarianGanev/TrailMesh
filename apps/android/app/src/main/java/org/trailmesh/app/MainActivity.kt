@@ -161,9 +161,10 @@ class MainActivity : Activity() {
     private var cancelMapPicking: (() -> Unit)? = null
     private var pickerHeading: TextView? = null
     private var pickerHint: TextView? = null
+    private var areaDiagram: View? = null
     private var pickerBack: View? = null
     private var pickerTarget: View? = null
-    private var mapActionDock: View? = null
+    private val hiddenForPicker = mutableListOf<View>()
     private var showPanel: ((CairnRoutePanel?) -> Unit)? = null
     private var guidancePanel: View? = null
     private var guidanceDestination: TextView? = null
@@ -389,9 +390,10 @@ class MainActivity : Activity() {
         cancelMapPicking = null
         pickerHeading = null
         pickerHint = null
+        areaDiagram = null
         pickerBack = null
         pickerTarget = null
-        mapActionDock = null
+        hiddenForPicker.clear()
         showPanel = null
         guidancePanel = null
         guidanceDestination = null
@@ -458,10 +460,11 @@ class MainActivity : Activity() {
             systemInsets.left, if (mapIsVisible) 0 else maxOf(systemInsets.top, if (tallDisplay) dp(48) else 0),
             systemInsets.right, if (mapIsVisible) 0 else systemInsets.bottom,
         )
-        mapControls?.setPadding(
-            0, maxOf(systemInsets.top, dp(44)),
-            0, (systemInsets.bottom - dp(12)).coerceAtLeast(0),
-        )
+        val topInset = maxOf(systemInsets.top, dp(44))
+        val bottomInset = (systemInsets.bottom - dp(12)).coerceAtLeast(0)
+        mapControls?.setPadding(0, topInset, 0, bottomInset)
+        // The camera target is at the center of the unpadded map.
+        pickerTarget?.translationY = (bottomInset - topInset) / 2f
     }
 
     private fun showFailure(state: ExploreRegionState.Failed) {
@@ -725,10 +728,23 @@ class MainActivity : Activity() {
             addView(LinearLayout(this@MainActivity).apply {
                 gravity = Gravity.CENTER_VERTICAL
                 addView(back, LinearLayout.LayoutParams(dp(44), dp(44)).apply { marginEnd = dp(10) })
-                addView(label("", 22f, bold = true).also { pickerHeading = it })
+                addView(label("", 22f, bold = true).also { pickerHeading = it }, LinearLayout.LayoutParams(0, -2, 1f))
+                val close = mapIcon(R.drawable.ic_map_close, "Close") { finishMapPointSelection() }
+                addView(close, LinearLayout.LayoutParams(dp(44), dp(44)))
             })
-            addView(label("", 15f, MUTED).also { pickerHint = it }, itemParams(top = 4))
-            val confirm = atlas.button("Use map center", primary = true) {
+            addView(LinearLayout(this@MainActivity).apply {
+                gravity = Gravity.CENTER_VERTICAL
+                areaDiagram = FrameLayout(context).apply {
+                    background = atlas.surface(Color.argb(26, 20, 79, 198), 41).apply {
+                        setStroke(dp(2), ACCENT)
+                    }
+                    val dot = View(context).apply { background = atlas.surface(ACCENT, 4) }
+                    addView(dot, FrameLayout.LayoutParams(dp(8), dp(8), Gravity.CENTER))
+                }
+                addView(areaDiagram, LinearLayout.LayoutParams(dp(82), dp(82)).apply { marginEnd = dp(14) })
+                addView(label("", 15f, MUTED).also { pickerHint = it })
+            }, itemParams(top = 10))
+            val confirm = atlas.button("✓  Use map center", primary = true) {
                 val point = nativeMap?.cameraPosition?.target?.mapPoint()
                 if (point != null && isInsideDownloadedMap(point)) {
                     val select = chooseReportPoint
@@ -736,6 +752,7 @@ class MainActivity : Activity() {
                     select?.invoke(ReportPoint(point, 0))
                 }
             }
+            confirm.contentDescription = "Use map center"
             pickerBack = back
             addView(confirm, itemParams(top = 16))
         }
@@ -966,7 +983,6 @@ class MainActivity : Activity() {
             fitRule.visibility = fit.visibility
             actions.visibility = if (panel != null && resources.configuration.screenHeightDp < 640) View.GONE else View.VISIBLE
         }
-        mapActionDock = bottom
         overlay.addView(bottom, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM).apply {
             marginStart = dp(12)
             marginEnd = dp(12)
@@ -1051,8 +1067,9 @@ class MainActivity : Activity() {
             },
             cancelled = { root.post(::showNearby) },
         )
+        areaDiagram?.visibility = View.VISIBLE
         pickerHeading?.text = "Set sharing area"
-        pickerHint?.text = "Tap the center of the 5 km area or move it under the pin."
+        pickerHint?.text = "Move the map to set the center of your 5 km sharing area."
         pickerBack?.contentDescription = "Back to Nearby"
     }
 
@@ -1085,8 +1102,7 @@ class MainActivity : Activity() {
 
     private fun showOfflineMaps(back: (() -> Unit)? = null) {
         val state = region.state.value
-        val fraction = if (back == null) 0.42f else 0.70f
-        val sheet = atlas.sheet("Offline maps", fraction, back)
+        val sheet = atlas.sheet("Offline maps", back = back)
         val reopen = { showOfflineMaps(back) }
         val detail = when (state) {
             is ExploreRegionState.Ready -> "Downloaded"
@@ -1110,15 +1126,15 @@ class MainActivity : Activity() {
                 is ExploreRegionState.Ready -> showInstalledMap(state, reopen)
                 is ExploreRegionState.Installing, ExploreRegionState.Cancelling -> Unit
                 ExploreRegionState.Checking -> Unit
-                else -> showMapDownload(fraction, reopen)
+                else -> showMapDownload(reopen)
             }
         }
         sheet.row("Map data and licences") { sheet.dialog.dismiss(); showMapCredits(reopen) }
         sheet.show()
     }
 
-    private fun showMapDownload(fraction: Float, back: () -> Unit) {
-        val sheet = atlas.sheet("Rila National Park", fraction, back)
+    private fun showMapDownload(back: () -> Unit) {
+        val sheet = atlas.sheet("Rila National Park", back = back)
         sheet.note("Download the trails, huts, and summits in this region to use them offline.")
         sheet.primary("Download Rila") {
             sheet.dialog.dismiss()
@@ -1129,14 +1145,14 @@ class MainActivity : Activity() {
 
     private fun showInstalledMap(state: ExploreRegionState.Ready, back: () -> Unit) {
         val bytes = state.region.manifest.files.sumOf { it.bytes }
-        val size = (bytes + 999_999L) / 1_000_000L
+        val size = "%.1f".format(bytes / 1_000_000.0)
         val sheet = atlas.sheet(state.region.manifest.displayRegionName(), back = back)
         sheet.note("Available offline")
         sheet.note("Includes trails, huts, and summits in the downloaded region.")
         sheet.setting("Map storage", "$size MB", R.drawable.ic_atlas_maps)
-        sheet.row("Show on map") {
+        sheet.content(atlas.secondaryButton("Show on map") {
             sheet.dialog.dismiss()
-            val installed = region.state.value as? ExploreRegionState.Ready ?: return@row
+            val installed = region.state.value as? ExploreRegionState.Ready ?: return@secondaryButton
             selectedPlace = null
             val map = nativeMap
             if (map == null) {
@@ -1145,8 +1161,8 @@ class MainActivity : Activity() {
                 renderMapHeading()
                 map.moveCamera(CameraUpdateFactory.newLatLngBounds(bounds(installed), dp(20)))
             }
-        }
-        sheet.row("Remove downloaded map") {
+        })
+        sheet.content(atlas.secondaryButton("Remove downloaded map", destructive = true) {
             sheet.dialog.dismiss()
             AlertDialog.Builder(this)
                 .setTitle("Remove the downloaded map?")
@@ -1162,14 +1178,14 @@ class MainActivity : Activity() {
                             .setPositiveButton("Close", null).show()
                     }
                 }.show()
-        }
+        })
         sheet.show()
     }
 
     private fun showMapCredits(back: (() -> Unit)? = null) {
         val installed = region.state.value as? ExploreRegionState.Ready
         val attribution = installed?.region?.manifest?.attribution ?: "© OpenStreetMap contributors"
-        val sheet = atlas.sheet("Map and photo credits", 0.56f, back, translucent = false)
+        val sheet = atlas.sheet("Map and photo credits", back = back, translucent = false)
         sheet.note(attribution)
         sheet.note("Open a hut or summit photo for its source and licence.")
         sheet.row("OpenStreetMap licence") {
@@ -1388,12 +1404,21 @@ class MainActivity : Activity() {
         releaseUnusedLocation()
         chooseReportPoint = select
         cancelMapPicking = cancelled
+        areaDiagram?.visibility = View.GONE
         pickerHeading?.text = "Set report location"
-        pickerHint?.text = "Tap the spot or move it under the pin."
+        pickerHint?.text = "Move the map until the pin marks what you saw."
         pickerBack?.contentDescription = "Back to report"
         pickerTarget?.visibility = View.VISIBLE
         fieldActionButtons.forEach { it.isEnabled = false }
-        mapActionDock?.visibility = View.GONE
+        mapControls?.let { controls ->
+            for (index in 0 until controls.childCount) {
+                val child = controls.getChildAt(index)
+                if (child !== pickLocation && child !== pickerTarget && child.visibility == View.VISIBLE) {
+                    hiddenForPicker.add(child)
+                    child.visibility = View.INVISIBLE
+                }
+            }
+        }
         pickLocation?.visibility = View.VISIBLE
     }
 
@@ -1401,7 +1426,8 @@ class MainActivity : Activity() {
         chooseReportPoint = null
         cancelMapPicking = null
         fieldActionButtons.forEach { it.isEnabled = true }
-        mapActionDock?.visibility = View.VISIBLE
+        hiddenForPicker.forEach { if (it.visibility == View.INVISIBLE) it.visibility = View.VISIBLE }
+        hiddenForPicker.clear()
         pickerTarget?.visibility = View.GONE
         pickLocation?.visibility = View.GONE
     }

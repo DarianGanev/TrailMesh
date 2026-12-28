@@ -245,22 +245,34 @@ internal class AtlasUi(
     }
 
     private fun showAppearance() {
-        val modes = sheet("Appearance", 0.70f, ::showSettings)
+        val modes = sheet("Appearance", back = ::showSettings)
         for (option in AtlasAppearance.entries) {
-            modes.setting(option.label, icon = if (option == appearance) android.R.drawable.checkbox_on_background
-                else android.R.drawable.checkbox_off_background) {
-                if (option != appearance) {
-                    activity.atlasPreferences.edit().putString("appearance", option.name).apply()
-                    modes.dialog.dismiss()
-                    activity.recreate()
+            val row = android.widget.RadioButton(activity).apply {
+                text = option.label
+                textSize = 16f
+                setTextColor(ink)
+                buttonTintList = ColorStateList.valueOf(if (dark) ink else action)
+                isChecked = option == appearance
+                minHeight = dp(58)
+                setPaddingRelative(dp(8), 0, 0, 0)
+                setOnClickListener {
+                    if (option != appearance) {
+                        activity.atlasPreferences.edit().putString("appearance", option.name).apply()
+                        modes.dialog.dismiss()
+                        activity.recreate()
+                    }
                 }
             }
+            if (option != AtlasAppearance.entries.first()) {
+                modes.content(View(activity).apply { minimumHeight = dp(1); setBackgroundColor(line) }, top = 0)
+            }
+            modes.content(row, top = 0)
         }
         modes.show()
     }
 
     private fun showPermissions() {
-        val sheet = sheet("Location and Bluetooth", 0.70f, ::showSettings)
+        val sheet = sheet("Location and Bluetooth", back = ::showSettings)
         fun hasPermission(permission: String) = activity.checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED
         val location = hasPermission(android.Manifest.permission.ACCESS_COARSE_LOCATION) ||
             hasPermission(android.Manifest.permission.ACCESS_FINE_LOCATION)
@@ -277,7 +289,7 @@ internal class AtlasUi(
     }
 
     private fun showSharing() {
-        val sheet = sheet("Sharing and privacy", 0.70f, ::showSettings)
+        val sheet = sheet("Sharing and privacy", back = ::showSettings)
         sheet.note("Trail reports are public. Nearby can pass your report and its selected location to other hikers while TrailMesh is open.")
         sheet.setting("Saved reports", icon = R.drawable.ic_atlas_reports,
             subtitle = "View history and remove eligible expired reports") {
@@ -361,6 +373,9 @@ internal class AtlasUi(
         val dialog = Dialog(activity, if (dark) R.style.TrailMeshAtlasSheetDark else R.style.TrailMeshAtlasSheet)
         private val page = column().apply {
             setPadding(dp(20), dp(10), dp(20), dp(10))
+            if (fraction == null) addOnLayoutChangeListener { _, _, top, _, bottom, _, oldTop, _, oldBottom ->
+                if (bottom - top != oldBottom - oldTop) refreshSize()
+            }
         }
         private val scroll = ScrollView(activity).apply {
             addView(page, MATCH_PARENT, WRAP_CONTENT)

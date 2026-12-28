@@ -126,7 +126,7 @@ internal class FieldReports(
         var displayGeneration = 0
         var storageBusy = false
         var clockRecoveryNeeded = false
-        val sheet = atlas.sheet("Trail reports", 0.56f)
+        val sheet = atlas.sheet("Trail reports")
         val dialog = sheet.dialog
         val storage = column().apply { visibility = View.GONE }
         val storageMessage = text("").apply { visibility = View.GONE }
@@ -278,7 +278,7 @@ internal class FieldReports(
         back: () -> Unit,
         cursor: ReportPageCursor? = null,
     ) {
-        val sheet = atlas.sheet(title, 0.53f, back, translucent = false)
+        val sheet = atlas.sheet(title, back = back, translucent = false)
         val rows = column()
         var loading: Job? = null
         sheet.content(rows)
