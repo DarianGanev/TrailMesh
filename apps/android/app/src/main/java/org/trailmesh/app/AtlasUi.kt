@@ -14,6 +14,7 @@ import android.graphics.Typeface
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.InsetDrawable
+import android.graphics.drawable.LayerDrawable
 import android.graphics.drawable.RippleDrawable
 import android.net.Uri
 import android.os.Build
@@ -28,6 +29,7 @@ import android.widget.Button
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
+import android.widget.Switch
 import android.widget.TextView
 
 internal val Context.atlasPreferences
@@ -79,7 +81,6 @@ internal class AtlasUi(
     val line get() = palette.line
     val action get() = palette.action
     private val dialogs = mutableSetOf<Dialog>()
-    private var headerOwner: Dialog? = null
 
     fun close() {
         dialogs.toList().forEach(Dialog::dismiss)
@@ -89,42 +90,44 @@ internal class AtlasUi(
         dialogs += dialog
         dialog.setOnDismissListener {
             dialogs -= dialog
+            if (dialogs.isEmpty()) mapHeaderVisible(false)
             onDismiss()
         }
         dialog.show()
+        mapHeaderVisible(true)
     }
 
-    private fun switch(label: String, checked: Boolean, change: (Boolean) -> Unit) =
-        android.widget.Switch(activity).apply {
-            contentDescription = label
-            isChecked = checked
-            minHeight = dp(48)
-            switchMinWidth = dp(48)
-            val colors = ColorStateList(
-                arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()), intArrayOf(action, muted),
-            )
-            thumbDrawable = surface(Color.WHITE, 15).apply {
-                setSize(dp(24), dp(30))
-                setStroke(dp(3), colors)
-            }
-            trackDrawable = surface(muted, 15).apply { setSize(dp(48), dp(30)) }
-            trackTintList = colors
-            setOnCheckedChangeListener { _, enabled -> change(enabled) }
+    private fun appearanceSwitch(change: (Boolean) -> Unit) = Switch(activity).apply {
+        contentDescription = "Dark appearance"
+        isChecked = dark
+        minHeight = dp(48)
+        switchMinWidth = dp(48)
+        val colors = ColorStateList(
+            arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()), intArrayOf(action, muted),
+        )
+        thumbDrawable = surface(Color.WHITE, 15).apply {
+            setSize(dp(29), dp(29))
+            setStroke(dp(3), colors)
         }
+        trackDrawable = surface(muted, 15).apply { setSize(dp(48), dp(29)) }
+        trackTintList = colors
+        setOnCheckedChangeListener { _, enabled -> change(enabled) }
+    }
 
     fun showLayers(back: (() -> Unit)? = null) {
         val sheet = sheet("Map layers", back = back, translucent = false)
         val prefs = activity.atlasPreferences
         val styles = LinearLayout(activity).apply {
             background = surface(palette.tinted, 26)
-            setPadding(dp(4), dp(4), dp(4), dp(4))
+            setPadding(dp(4), dp(2), dp(4), dp(2))
         }
         fun display(terrain: Boolean) {
             for (index in 0..1) {
                 val control = styles.getChildAt(index) as Button
                 val selected = (index == 0) == terrain
                 control.isSelected = selected
-                control.background = if (selected) surface(paper, 22) else null
+                val pill = InsetDrawable(surface(if (selected) paper else palette.tinted, 22), 0, dp(2), 0, dp(2))
+                control.background = RippleDrawable(ColorStateList.valueOf(0x23718383), pill, null)
                 control.elevation = if (selected) dp(2).toFloat() else 0f
                 control.setTextColor(if (selected) ink else muted)
             }
@@ -136,25 +139,58 @@ internal class AtlasUi(
                 layersChanged()
             }
             control.typeface = Typeface.create("sans-serif-medium", 0)
-            styles.addView(control, LinearLayout.LayoutParams(0, dp(44), 1f))
+            control.minHeight = dp(48)
+            control.minimumHeight = dp(48)
+            styles.addView(control, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
         }
         display(prefs.getBoolean("terrain", true))
         sheet.content(styles)
+        val layers = column()
         fun layer(key: String, name: String, icon: Int) {
-            sheet.content(View(activity).apply { minimumHeight = dp(1); setBackgroundColor(line) })
-            val toggle = switch(name, prefs.getBoolean(key, true)) { enabled ->
+            layers.addView(View(activity).apply { setBackgroundColor(line) }, MATCH_PARENT, dp(1))
+            val toggle = layerSwitch(name, icon, prefs.getBoolean(key, true)) { enabled ->
                 prefs.edit().putBoolean(key, enabled).apply()
                 layersChanged()
             }
-            val row = detailRow(name, icon = icon) { toggle.toggle() }
-            row.minimumHeight = dp(54)
-            row.addView(toggle)
-            sheet.content(row)
+            layers.addView(toggle, MATCH_PARENT, WRAP_CONTENT)
         }
         layer("peaks", "Peak labels", R.drawable.cairn_mountain)
         layer("reports", "Trail reports", R.drawable.cairn_alert)
+        sheet.content(layers, top = 14)
         sheet.show()
     }
+
+    private fun layerSwitch(name: String, icon: Int, checked: Boolean, change: (Boolean) -> Unit) =
+        Switch(activity).apply {
+            text = name
+            textSize = 16f
+            typeface = Typeface.create("sans-serif-medium", 0)
+            setTextColor(ink)
+            gravity = Gravity.START or Gravity.CENTER_VERTICAL
+            minHeight = dp(64)
+            setPaddingRelative(0, dp(8), dp(1), dp(8))
+            compoundDrawablePadding = dp(12)
+            val symbol = activity.getDrawable(icon)?.mutate()?.apply {
+                setTint(if (dark) ink else action)
+                setBounds(0, 0, dp(24), dp(24))
+            }
+            setCompoundDrawablesRelative(symbol, null, null, null)
+            background = RippleDrawable(ColorStateList.valueOf(0x23718383), null, surface(Color.WHITE, 8))
+            setShowText(false)
+            splitTrack = false
+            switchMinWidth = dp(16)
+            switchPadding = dp(12)
+            trackDrawable = surface(paper, 5).apply {
+                setSize(dp(16), dp(10))
+                setStroke(dp(1), muted)
+            }
+            val dot = surface(muted, 2).apply { setSize(dp(4), dp(4)) }
+            thumbDrawable = LayerDrawable(arrayOf(dot)).apply {
+                setLayerInset(0, dp(2), dp(3), dp(2), dp(3))
+            }
+            isChecked = checked
+            setOnCheckedChangeListener { _, enabled -> change(enabled) }
+        }
 
     fun showSettings() {
         val sheet = sheet("Settings", 0.80f, translucent = false)
@@ -169,7 +205,7 @@ internal class AtlasUi(
             showLayers(::showSettings)
         }
         sheet.settingsGroup("Appearance")
-        val theme = switch("Dark appearance", dark) { checked ->
+        val theme = appearanceSwitch { checked ->
             val mode = if (checked) AtlasAppearance.DARK else AtlasAppearance.LIGHT
             activity.atlasPreferences.edit().putString("appearance", mode.name).apply()
             sheet.dialog.dismiss()
@@ -287,7 +323,7 @@ internal class AtlasUi(
     fun sheet(title: String, fraction: Float? = null, back: (() -> Unit)? = null, translucent: Boolean = true) =
         Sheet(title, fraction, back, translucent)
 
-    fun mapActions(primary: View, sharing: View, spread: Boolean = true): LinearLayout = object : LinearLayout(activity) {
+    fun mapActions(primary: View, sharing: View, spread: Boolean = true, gapDp: Int = 8): LinearLayout = object : LinearLayout(activity) {
         private val gap = View(activity)
 
         init {
@@ -302,11 +338,11 @@ internal class AtlasUi(
             primary.measure(loose, loose)
             sharing.measure(loose, loose)
             val horizontal = primary.visibility == View.GONE ||
-                primary.measuredWidth + dp(8) + sharing.measuredWidth <= MeasureSpec.getSize(widthMeasureSpec)
+                primary.measuredWidth + dp(gapDp) + sharing.measuredWidth <= MeasureSpec.getSize(widthMeasureSpec)
             val nextOrientation = if (horizontal) HORIZONTAL else VERTICAL
             if (orientation != nextOrientation) orientation = nextOrientation
             with(gap.layoutParams as LayoutParams) {
-                width = if (horizontal) dp(8) else 0
+                width = if (horizontal) dp(gapDp) else 0
                 height = if (horizontal) 0 else dp(8)
                 weight = 0f
             }
@@ -333,7 +369,10 @@ internal class AtlasUi(
         private val footer = column().apply { visibility = View.GONE }
         private val tallDisplay = activity.resources.configuration.screenHeightDp >= 780
         private val close = headerButton("Close", R.drawable.ic_map_close, dialog::dismiss)
-        private val headingTitle = text(title, 22f, bold = true).apply { markHeading(this) }
+        private val headingTitle = text(title, 26f, bold = true).apply {
+            letterSpacing = -0.025f
+            markHeading(this)
+        }
 
         init {
             if (!translucent) scroll.isVerticalScrollBarEnabled = false
@@ -343,20 +382,12 @@ internal class AtlasUi(
                 heading.addView(headerButton("Back", R.drawable.ic_atlas_back) {
                     dialog.dismiss()
                     back()
-                }.apply {
-                    background = RippleDrawable(
-                        ColorStateList.valueOf(0x23718383),
-                        InsetDrawable(surface(palette.tinted, 18).apply {
-                            setStroke(dp(1), line)
-                        }, dp(6)),
-                        null,
-                    )
-                }, LinearLayout.LayoutParams(dp(48), dp(48)).apply { marginEnd = dp(4) })
+                }, LinearLayout.LayoutParams(dp(48), dp(48)).apply { marginEnd = dp(6) })
                 dialog.setOnCancelListener { back() }
             }
             heading.addView(headingTitle, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
             heading.addView(close, LinearLayout.LayoutParams(dp(48), dp(48)))
-            heading.setPadding(dp(if (back == null) 20 else 8), 0, dp(12), 0)
+            heading.setPadding(dp(18), 0, dp(12), 0)
             frame.addView(heading)
             frame.addView(scroll, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, 1f))
             frame.addView(footer)
@@ -365,10 +396,12 @@ internal class AtlasUi(
 
         private fun headerButton(label: String, icon: Int, click: () -> Unit) =
             android.widget.ImageButton(activity, null, android.R.attr.borderlessButtonStyle).apply {
-                background = InsetDrawable(surface(palette.tinted, 24), dp(2))
+                val circle = InsetDrawable(surface(palette.tinted, 24), dp(2))
+                background = RippleDrawable(ColorStateList.valueOf(0x23718383), circle, null)
                 contentDescription = label
                 setImageResource(icon)
-                setPadding(dp(11), dp(11), dp(11), dp(11))
+                val inset = dp(if (icon == R.drawable.ic_atlas_back) 14 else 11)
+                setPadding(inset, inset, inset, inset)
                 setColorFilter(ink)
                 setOnClickListener { click() }
             }
@@ -437,8 +470,8 @@ internal class AtlasUi(
             page.addView(text(message, 16f, muted), item(top = 8))
         }
 
-        fun content(view: View) {
-            page.addView(view, item(top = 8))
+        fun content(view: View, top: Int = 8) {
+            page.addView(view, item(top = top))
         }
 
         fun footer(view: View) {
@@ -501,9 +534,14 @@ internal class AtlasUi(
         }
 
         fun choice(label: String, value: String, icon: Int, emphasizeLabel: Boolean = false, action: () -> Unit) {
+            page.addView(choiceControl(label, value, icon, emphasizeLabel, action = action), item(4))
+        }
+
+        fun choiceControl(label: String, value: String, icon: Int, emphasizeLabel: Boolean = false,
+                          endpoint: Boolean = false, action: () -> Unit): View {
             val control = LinearLayout(activity).apply {
                 gravity = Gravity.CENTER_VERTICAL
-                minimumHeight = dp(58)
+                minimumHeight = dp(if (endpoint) 74 else 58)
                 isFocusable = true
                 contentDescription = "$label, $value"
                 setPadding(dp(14), dp(8), dp(14), dp(8))
@@ -511,16 +549,23 @@ internal class AtlasUi(
                 setOnClickListener { action() }
                 addView(android.widget.ImageView(activity).apply {
                     setImageResource(icon)
-                    setColorFilter(ink)
+                    setColorFilter(if (endpoint && !dark) this@AtlasUi.action else ink)
                     importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
                 }, LinearLayout.LayoutParams(dp(24), dp(24)).apply { marginEnd = dp(12) })
                 addView(column().apply {
                     importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
                     addView(if (emphasizeLabel) text(label, 17f, bold = true) else text(label, 13f, muted))
-                    addView(if (emphasizeLabel) text(value, 13f, muted) else text(value, 17f, bold = true))
+                    addView(when {
+                        emphasizeLabel -> text(value, 13f, muted)
+                        endpoint -> text(value, 16f).apply {
+                            typeface = Typeface.create("sans-serif-medium", 0)
+                            setPadding(0, dp(3), 0, 0)
+                        }
+                        else -> text(value, 17f, bold = true)
+                    })
                 }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
             }
-            page.addView(control, item(4))
+            return control
         }
 
         fun row(title: String, detail: String? = null, action: () -> Unit) {
@@ -601,20 +646,10 @@ internal class AtlasUi(
             var removeBlurListener: (() -> Unit)? = null
             this@AtlasUi.show(dialog) {
                 removeBlurListener?.invoke()
-                if (headerOwner === dialog) {
-                    headerOwner = null
-                    mapHeaderVisible(false)
-                }
                 onDismiss()
             }
             dialog.window?.apply {
                 val sheetBackground = surface(if (settingsCard == null) paper else palette.tinted, 30)
-                if (floatingHeader || !translucent) {
-                    headingTitle.textSize = 26f
-                    headingTitle.letterSpacing = -0.025f
-                    headerOwner = dialog
-                    mapHeaderVisible(true)
-                }
                 if (floatingHeader) {
                     if (Build.VERSION.SDK_INT >= 30) insetsController?.setSystemBarsAppearance(8, 8)
                     setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Color.TRANSPARENT))

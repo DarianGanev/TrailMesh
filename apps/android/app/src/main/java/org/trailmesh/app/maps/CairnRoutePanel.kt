@@ -3,8 +3,10 @@ package org.trailmesh.app.maps
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.graphics.Canvas
+import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.Shader
 import android.text.SpannableString
 import android.text.Spanned
 import android.text.style.RelativeSizeSpan
@@ -132,7 +134,7 @@ internal class CairnRoutePanel(
     private fun metrics() = LinearLayout(context).apply {
         gravity = Gravity.CENTER_VERTICAL
         fun metric(label: String, value: TextView) {
-            if (childCount > 0) {
+            if (childCount > 0 && !hiking) {
                 addView(View(context).apply { setBackgroundColor(atlas.line) },
                     LayoutParams(dp(1), dp(50)).apply { setMargins(dp(10), 0, dp(10), 0) })
             }
@@ -142,7 +144,9 @@ internal class CairnRoutePanel(
                 value.minimumHeight = dp(30)
                 addView(value, -1, -2)
                 addView(atlas.text(label, 13f, atlas.muted), space(3))
-            }, LayoutParams(0, -2, 1f))
+            }, LayoutParams(0, -2, 1f).apply {
+                if (value === altitude) marginStart = dp(12)
+            })
         }
         if (hiking) {
             metric("Remaining", remaining)
@@ -163,7 +167,9 @@ internal class CairnRoutePanel(
         status.text = if (guidance.isBlank()) "Active hike" else "Active hike · $guidance"
         remaining.text = km?.let { "%.1f km".format(it) } ?: "—"
         altitude.text = metres?.let { "%,d m".format(it) } ?: "—"
-        graph.position = km?.let { (1 - it / route.distanceKm).toFloat().coerceIn(0f, 1f) }
+        graph.position = km?.takeIf { route.distanceKm > 0 }?.let {
+            (1 - it / route.distanceKm).toFloat().coerceIn(0f, 1f)
+        }
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
@@ -202,7 +208,7 @@ internal class CairnRoutePanel(
 
         override fun onDraw(canvas: Canvas) {
             val w = widthPx
-            val base = (height - dp(if (hiking) 7 else 24)).toFloat()
+            val base = (height - dp(if (hiking) 9 else 24)).toFloat()
             fun y(v: Double) = base - (base - dp(6)) * ((v - low) / span).toFloat()
             if (!hiking) {
                 paint.style = Paint.Style.FILL
@@ -235,8 +241,10 @@ internal class CairnRoutePanel(
             path.lineTo(0f, base)
             path.close()
             paint.style = Paint.Style.FILL
-            paint.alpha = 35
+            val rgb = atlas.action and 0x00ffffff
+            paint.shader = LinearGradient(0f, 0f, 0f, base, rgb or 0x52000000, rgb or 0x0d000000, Shader.TileMode.CLAMP)
             canvas.drawPath(path, paint)
+            paint.shader = null
             if (hiking) {
                 paint.color = atlas.palette.tinted
                 paint.strokeWidth = dp(6).toFloat()

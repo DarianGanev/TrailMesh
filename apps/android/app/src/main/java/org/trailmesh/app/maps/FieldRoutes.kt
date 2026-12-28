@@ -133,7 +133,33 @@ internal class FieldRoutes(
     private fun showPlanner(draft: Draft, editing: Boolean, notice: String? = null) {
         val back: (() -> Unit)? = if (editing) ({ showPreview() }) else null
         val sheet = atlas.sheet(if (editing) "Edit route" else "Plan a hike", back = back)
-        sheet.choice("Start", draft.start?.displayName ?: "Current location", R.drawable.ic_atlas_locate) {
+        val scale = activity.resources.displayMetrics.density
+        fun dp(value: Int) = (value * scale).roundToInt()
+        val fields = object : LinearLayout(activity) {
+            private val dots = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                color = atlas.muted
+            }
+
+            override fun dispatchDraw(canvas: android.graphics.Canvas) {
+                super.dispatchDraw(canvas)
+                val middle = getChildAt(1).top
+                val x = if (layoutDirection == LAYOUT_DIRECTION_RTL) width - dp(26) else dp(26)
+                for (offset in -20..20 step 4) {
+                    canvas.drawCircle(x.toFloat(), (middle + dp(offset)).toFloat(), scale, dots)
+                }
+            }
+        }.apply { orientation = LinearLayout.VERTICAL }
+        val endpoints = LinearLayout(activity).apply {
+            gravity = android.view.Gravity.CENTER_VERTICAL
+            background = atlas.surface(atlas.palette.tinted, 20)
+            setPadding(0, 0, dp(12), 0)
+            addView(fields, LinearLayout.LayoutParams(0, -2, 1f))
+        }
+        fun endpoint(label: String, value: String, icon: Int, action: () -> Unit) {
+            val row = sheet.choiceControl(label, value, icon, endpoint = true, action = action)
+            fields.addView(row, -1, -2)
+        }
+        endpoint("Start", draft.start?.displayName ?: "Current location", R.drawable.cairn_origin) {
             sheet.dialog.dismiss()
             val start = atlas.sheet("Choose a start", back = { showPlanner(draft, editing) })
             start.setting("Use current location", icon = R.drawable.ic_atlas_locate) {
@@ -150,24 +176,44 @@ internal class FieldRoutes(
             }
             show(start)
         }
-        sheet.choice("Destination", draft.destination?.displayName ?: "Choose a destination", R.drawable.ic_map_peak) {
+        fields.addView(View(activity).apply { setBackgroundColor(atlas.line) },
+            LinearLayout.LayoutParams(-1, dp(1)).apply { marginStart = dp(50) })
+        endpoint("Destination", draft.destination?.displayName ?: "Choose a destination", R.drawable.cairn_flag) {
             sheet.dialog.dismiss()
             selectPlace("Choose a destination", { showPlanner(draft, editing) }) { place ->
                 draft.destination = place
                 showPlanner(draft, editing)
             }
         }
-        sheet.section("Maximum trail grade")
-        val scale = activity.resources.displayMetrics.density
+        val start = draft.start ?: draft.resolvedStart?.let {
+            MountainPlace("", "Previous start", emptyList(), "point", it)
+        }
+        val destination = draft.destination
+        if (start != null && destination != null && start.point != destination.point) {
+            endpoints.addView(android.widget.ImageButton(activity).apply {
+                contentDescription = "Reverse direction"
+                background = atlas.surface(atlas.paper, 24)
+                setImageResource(R.drawable.cairn_reverse)
+                setColorFilter(if (atlas.dark) atlas.ink else atlas.action)
+                setOnClickListener {
+                    sheet.dialog.dismiss()
+                    draft.chooseStart(destination)
+                    draft.destination = start
+                    showPlanner(draft, editing)
+                }
+            }, dp(48), dp(48))
+        }
+        sheet.content(endpoints)
+        sheet.content(atlas.text("Maximum trail grade", 17f, bold = true), top = 24)
         val gradeBar = LinearLayout(activity).apply {
             background = atlas.surface(atlas.palette.tinted, 30)
-            setPadding(3, 3, 3, 3)
+            setPadding(dp(3), dp(3), dp(3), dp(3))
         }
         val grades = if (draft.grade == 0) 0..6 else 1..6
         val gradeHint = atlas.text("", 14f, atlas.muted)
         fun selectGrade(grade: Int) {
             draft.grade = grade
-            gradeHint.text = listOf("Ungraded", "Easy paths", "Mountain paths", "Demanding mountain paths",
+            gradeHint.text = "Grade $grade · " + listOf("Ungraded", "Easy paths", "Mountain paths", "Demanding mountain paths",
                 "Alpine trails", "Demanding alpine trails", "Difficult alpine trails")[grade]
             for (index in 0 until gradeBar.childCount) {
                 val button = gradeBar.getChildAt(index) as android.widget.Button
@@ -185,26 +231,26 @@ internal class FieldRoutes(
         }
         selectGrade(draft.grade)
         sheet.content(gradeBar)
-        sheet.content(gradeHint)
-        val start = draft.start ?: draft.resolvedStart?.let {
-            MountainPlace("", "Previous start", emptyList(), "point", it)
-        }
-        val destination = draft.destination
-        if (start != null && destination != null && start.point != destination.point) {
-            sheet.row("Reverse direction") {
-                sheet.dialog.dismiss()
-                draft.chooseStart(destination)
-                draft.destination = start
-                showPlanner(draft, editing)
-            }
-        }
+        sheet.content(gradeHint, top = 14)
         val samePlace = draft.start?.point?.let { it == destination?.point } == true
         if (samePlace) sheet.note("Choose a different start and destination.")
         else notice?.let(sheet::note)
         sheet.footer(atlas.button(if (editing) "Show preview" else "Preview route", primary = true) {
             sheet.dialog.dismiss()
             compute(draft, editing)
-        }.apply { isEnabled = destination != null && !samePlace })
+        }.apply {
+            isEnabled = destination != null && !samePlace
+            val symbol = activity.getDrawable(R.drawable.ic_atlas_route)?.mutate()
+            symbol?.setTint(currentTextColor)
+            symbol?.setBounds(0, 0, dp(20), dp(20))
+            compoundDrawablePadding = dp(8)
+            setCompoundDrawablesRelative(symbol, null, null, null)
+            addOnLayoutChangeListener { _, left, _, right, _, _, _, _, _ ->
+                val inset = ((right - left - paint.measureText(text.toString()) - dp(28)) / 2).toInt()
+                    .coerceAtLeast(dp(12))
+                if (paddingLeft != inset) setPadding(inset, paddingTop, inset, paddingBottom)
+            }
+        })
         show(sheet)
     }
 
@@ -292,10 +338,10 @@ internal class FieldRoutes(
             icon?.setBounds(0, 0, size, size)
             setCompoundDrawablesRelative(icon, null, null, null)
             compoundDrawablePadding = (8 * density).roundToInt()
-            val inset = (minOf(48f, resources.configuration.screenWidthDp * 0.116f) * density).roundToInt()
+            val inset = (minOf(55f, resources.configuration.screenWidthDp * 0.134f) * density).roundToInt()
             setPadding(inset, paddingTop, inset, paddingBottom)
         }
-        panel(atlas.mapActions(edit, start))
+        panel(atlas.mapActions(edit, start, gapDp = 12))
     }
 
     private fun showActive() {
@@ -319,7 +365,7 @@ internal class FieldRoutes(
             ))
             show(confirm)
         }
-        panel(atlas.mapActions(follow, finish))
+        panel(atlas.mapActions(follow, finish, gapDp = 12))
     }
 
     private fun show(sheet: AtlasUi.Sheet) {
