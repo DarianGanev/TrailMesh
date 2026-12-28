@@ -254,39 +254,50 @@ struct ExploreRoutePlanner: View {
 
     var body: some View {
         let calculating = request != nil
-        AtlasSheet(title: editing ? "Edit route" : "Plan a hike") {
-            VStack(spacing: 0) {
-                endpointButton("Start", place: start?.name ?? "Current location") {
-                    selecting = .start
+        AtlasSheet(title: editing ? "Edit route" : "Plan a hike", largeTitle: true) {
+            HStack(spacing: 8) {
+                VStack(spacing: 0) {
+                    endpointButton("Start", place: start, fallback: "Current location") {
+                        selecting = .start
+                    }
+                    AtlasDivider().padding(.leading, 34)
+                    endpointButton("Destination", place: destination, fallback: "Choose a destination") {
+                        selecting = .destination
+                    }
                 }
-                AtlasDivider()
-                endpointButton("Destination", place: destination?.name ?? "Choose a place") {
-                    selecting = .destination
+                .overlay(alignment: .leading) {
+                    Path { line in
+                        line.move(to: CGPoint(x: 11, y: 0))
+                        line.addLine(to: CGPoint(x: 11, y: 44))
+                    }
+                    .stroke(AtlasStyle.muted, style: StrokeStyle(lineWidth: 1.5, dash: [2, 2]))
+                    .frame(width: 22, height: 44)
+                    .allowsHitTesting(false)
+                }
+                if start != nil, destination != nil, !sameEndpoint {
+                    Button {
+                        (start, destination) = (destination, start)
+                        calculationError = nil
+                    } label: {
+                        Image(systemName: "arrow.up.arrow.down")
+                            .foregroundStyle(AtlasStyle.accent)
+                            .frame(width: 48, height: 48)
+                            .background(AtlasStyle.surface, in: Circle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Reverse direction")
                 }
             }
             .padding(.horizontal, 16)
             .background(AtlasStyle.subtle, in: RoundedRectangle(cornerRadius: 20))
             .disabled(calculating)
-            if start != nil {
-                Button("Use current location") { start = nil; calculationError = nil; location.requestFix(for: .planner) }
-                    .frame(minHeight: 44).disabled(calculating)
-            } else if location.recentFix == nil {
+            if start == nil, location.recentFix == nil {
                 Button("Get current location") { location.requestFix(for: .planner) }
                     .frame(minHeight: 44).disabled(calculating)
                 if let issue = location.issue {
                     Text(issue == .denied ? "Location access is off. Choose a starting place or enable access in Settings." : "Location isn’t precise enough. Try again or choose a place.")
                         .font(.subheadline).foregroundStyle(AtlasStyle.muted)
                 }
-            }
-            if start != nil, destination != nil {
-                Button {
-                    (start, destination) = (destination, start)
-                    calculationError = nil
-                } label: {
-                    Label("Reverse direction", systemImage: "arrow.up.arrow.down")
-                }
-                .frame(minHeight: 44)
-                .disabled(calculating)
             }
             Text("Maximum trail grade").font(.headline)
             HStack(spacing: 0) {
@@ -307,7 +318,7 @@ struct ExploreRoutePlanner: View {
             .padding(4)
             .background(AtlasStyle.subtle, in: Capsule())
             .disabled(calculating)
-            Text(["Ungraded", "Easy paths", "Mountain paths", "Demanding mountain paths", "Alpine trails",
+            Text("Grade \(grade) · " + ["Ungraded", "Easy paths", "Mountain paths", "Demanding mountain paths", "Alpine trails",
                   "Demanding alpine trails", "Difficult alpine trails"][grade])
                 .font(.subheadline).foregroundStyle(AtlasStyle.muted)
             if sameEndpoint {
@@ -320,14 +331,16 @@ struct ExploreRoutePlanner: View {
                 if calculating {
                     ProgressView("Finding a trail…").frame(maxWidth: .infinity, minHeight: 48)
                 } else {
-                    Button(editing ? "Show preview" : "Preview route", action: calculate)
+                    Button(action: calculate) {
+                        Label(editing ? "Show preview" : "Preview route", systemImage: "point.topleft.down.to.point.bottomright.curvepath")
+                    }
                         .buttonStyle(AtlasActionStyle())
                         .disabled(sameEndpoint || destination == nil || (start == nil && location.recentFix == nil))
                 }
             }
         }
         .sheet(item: $selecting) { endpoint in
-            ExplorePlaceSearch(index: resources.places) { place in
+            ExplorePlaceSearch(index: resources.places, useCurrentLocation: endpoint == .start ? useCurrentLocation : nil) { place in
                 if endpoint == .start {
                     start = place
                     location.cancelFix(for: .planner)
@@ -344,28 +357,35 @@ struct ExploreRoutePlanner: View {
         }
     }
 
-    private func endpointButton(_ title: String, place: String,
+    private func useCurrentLocation() {
+        start = nil
+        calculationError = nil
+        selecting = nil
+        location.requestFix(for: .planner)
+    }
+
+    private func endpointButton(_ title: String, place: Place?, fallback: String,
                                 select: @escaping () -> Void) -> some View {
         Button(action: select) {
             HStack(spacing: 12) {
                 Image(systemName: title == "Start" ? "circle.circle" : "flag")
+                    .frame(width: 22)
                     .foregroundStyle(AtlasStyle.accent)
                 VStack(alignment: .leading, spacing: 4) {
                     Text(title)
                         .font(.subheadline)
                         .foregroundStyle(AtlasStyle.muted)
-                    Text(place).font(.headline)
+                    Text(place?.displayName ?? fallback).font(.callout.weight(.medium))
                 }
                 Spacer(minLength: 0)
-                Image(systemName: "chevron.down").font(.caption).accessibilityHidden(true)
             }
             .padding(.vertical, 8)
-            .frame(minHeight: 54)
+            .frame(minHeight: 74)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityLabel(title)
-        .accessibilityValue(place)
+        .accessibilityValue(place?.name ?? fallback)
     }
 
     private var sameEndpoint: Bool {

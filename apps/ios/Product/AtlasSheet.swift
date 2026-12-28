@@ -19,6 +19,7 @@ struct AtlasSheet<Content: View, Footer: View>: View {
                 }
                 Text(title)
                     .font(largeTitle ? .title.bold() : .title2.bold())
+                    .tracking(-0.5)
                     .accessibilityAddTraits(.isHeader)
                     .accessibilityIdentifier("atlas.sheet.title")
                     .frame(maxWidth: .infinity, alignment: .leading)

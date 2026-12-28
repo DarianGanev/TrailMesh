@@ -27,8 +27,8 @@ struct ExplorePlaceDetails: View {
         var licenseURL: URL { URL(string: "https://creativecommons.org/licenses/by-sa/\(license)/")! }
     }
 
-    private static let hutID = "way/91744897"
-    private static let summitID = "node/274078291"
+    static let hutID = "way/91744897"
+    static let summitID = "node/274078291"
     private static let hutSite = URL(string: "https://www.btsbg.org/hizhi/hizha-malovica")!
     private static let hutArticle = URL(string: "https://bg.wikipedia.org/wiki/Мальовица_(хижа)")!
     private static let hutPhone = URL(string: "tel:+359882966301")!
@@ -68,7 +68,7 @@ struct ExplorePlaceDetails: View {
         case .place:
             VStack(alignment: .leading, spacing: 0) {
                 ScrollView {
-                    VStack(alignment: .leading, spacing: 8) {
+                    VStack(alignment: .leading, spacing: 6) {
                         Text(place.displayName).font(.title.bold()).accessibilityAddTraits(.isHeader)
                         if isMalyovitsaHut || place.id == Self.summitID {
                             Text(isMalyovitsaHut ? "Хижа Мальовица · Rila National Park" : "Връх Мальовица · Rila National Park")
@@ -101,9 +101,9 @@ struct ExplorePlaceDetails: View {
                 }
             }
             .foregroundStyle(AtlasStyle.ink)
-            .padding(20)
-            .background(AtlasStyle.surface, in: RoundedRectangle(cornerRadius: 30))
-            .padding(.horizontal, 12)
+            .padding(.horizontal, 20)
+            .padding(.top, 20)
+            .padding(.bottom, 8)
         case .information:
             AtlasSheet("Hut information", back: { page = .place }) {
                 Text("The hut sits in the Malyovitsa River valley in northwestern Rila. It opened as a mountain shelter in 1934 and is a stop on the E4 trail.")
@@ -457,7 +457,7 @@ struct CairnProfile: View {
             let span = max(high - low, 1)
             let points = values.enumerated().map { index, value in
                 CGPoint(x: size.width * CGFloat(index) / CGFloat(values.count - 1),
-                        y: 3 + (size.height - 8) * CGFloat((high - value) / span))
+                        y: 3 + (size.height - (hiking ? 12 : 8)) * CGFloat((high - value) / span))
             }
             if !hiking {
                 for fraction: CGFloat in [0.05, 0.5, 0.95] {
@@ -470,18 +470,26 @@ struct CairnProfile: View {
             var line = Path()
             line.addLines(points)
             var fill = line
-            fill.addLine(to: CGPoint(x: size.width, y: size.height))
-            fill.addLine(to: CGPoint(x: 0, y: size.height))
+            let baselineY = hiking ? size.height - 9 : size.height
+            fill.addLine(to: CGPoint(x: size.width, y: baselineY))
+            fill.addLine(to: CGPoint(x: 0, y: baselineY))
             fill.closeSubpath()
-            ctx.fill(fill, with: .color(AtlasStyle.accent.opacity(0.13)))
+            let gradient = Gradient(colors: [AtlasStyle.accent.opacity(0.32), AtlasStyle.accent.opacity(0.05)])
+            ctx.fill(fill, with: .linearGradient(gradient, startPoint: .zero, endPoint: CGPoint(x: 0, y: baselineY)))
             ctx.stroke(line, with: .color(AtlasStyle.accent), lineWidth: 1.8)
             if let fraction = hiking ? progress : selection {
                 let p = points[Int((fraction * Double(points.count - 1)).rounded())]
                 let x = hiking ? 8 + CGFloat(fraction) * max(0, size.width - 16) : p.x
-                let y = hiking ? size.height : p.y
+                let y = hiking ? baselineY : p.y
+                if hiking {
+                    var baseline = Path()
+                    baseline.move(to: CGPoint(x: 0, y: y))
+                    baseline.addLine(to: CGPoint(x: size.width, y: y))
+                    ctx.stroke(baseline, with: .color(AtlasStyle.muted.opacity(0.25)), lineWidth: 4)
+                }
                 var track = Path()
                 track.move(to: CGPoint(x: hiking ? 0 : x, y: hiking ? y : 0))
-                track.addLine(to: CGPoint(x: x, y: size.height))
+                track.addLine(to: CGPoint(x: x, y: hiking ? y : size.height))
                 ctx.stroke(track, with: .color(AtlasStyle.accent), lineWidth: hiking ? 4 : 1)
                 let dot = Path(ellipseIn: CGRect(x: x - 7, y: y - 7, width: 14, height: 14))
                 ctx.fill(dot, with: .color(AtlasStyle.accent))

@@ -171,7 +171,7 @@ struct ExploreView: View {
                     .presentationBackground(AtlasStyle.surface)
                     .presentationBackgroundInteraction(.enabled)
                     .presentationDragIndicator(.hidden)
-                    .presentationDetents([.height(302), .large])
+                    .presentationDetents([.height(276), .large])
             }
             .sheet(isPresented: $showingOfflineMaps) {
                 AtlasOfflineMaps(model: model, showOnMap: showRegionOnMap).atlasPresentation(0.42)
@@ -517,12 +517,12 @@ struct ExploreView: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 12)
-            .padding(.bottom, route.result == nil ? 4 : 12)
+            .padding(.bottom, 12)
             .opacity(showingPlaceDetails || showingPreferences ? 0 : 1)
             .allowsHitTesting(!showingPlaceDetails && !showingPreferences)
             .accessibilityHidden(showingPlaceDetails || showingPreferences)
         }
-        .ignoresSafeArea(.container, edges: route.result == nil ? [] : .bottom)
+        .ignoresSafeArea(.container, edges: .bottom)
         .task(id: MarkerRefresh(styleURL: resources.styleURL, revision: markerRevision,
                                 foreground: scenePhase != .background)) {
             guard scenePhase != .background else { return }
@@ -592,8 +592,9 @@ struct ExploreView: View {
                     },
                     showReportOnMap: showReportOnMap
                 )
-                .presentationDetents([.fraction(place.kind == "hut" ? 0.79 : 0.7), .large])
-                .presentationBackground(.clear)
+                .presentationDetents([.height(place.kind == "hut" ? 657 : 576), .large])
+                .presentationCornerRadius(30)
+                .presentationBackground(AtlasStyle.surface)
                 .presentationBackgroundInteraction(.enabled)
                 .presentationDragIndicator(.hidden)
             }
@@ -718,7 +719,17 @@ struct ExploreView: View {
                     showingSaved = false
                 } label: {
                     HStack {
-                        AtlasRow(title: place.displayName, icon: place.kind == "hut" ? "house" : "mountain.2")
+                        let hut = place.id == ExplorePlaceDetails.hutID
+                        if hut || place.id == ExplorePlaceDetails.summitID {
+                            Image(hut ? "HutMalyovitsaAutumn" : "MalyovitsaPeak")
+                                .resizable().scaledToFill()
+                                .frame(width: 48, height: 48)
+                                .clipShape(RoundedRectangle(cornerRadius: 10))
+                                .accessibilityHidden(true)
+                            AtlasRow(title: place.displayName, subtitle: hut ? "1,976 m" : "2,729 m")
+                        } else {
+                            AtlasRow(title: place.displayName, icon: place.kind == "hut" ? "house" : "mountain.2")
+                        }
                         Image(systemName: "chevron.right").font(.caption)
                     }
                 }
@@ -1045,7 +1056,6 @@ struct ExploreView: View {
         HStack(spacing: 12) {
             if route.navigating {
                 metric("Remaining", kilometres(route.remainingKm))
-                metricRule
                 let altitude = location.recentFix.flatMap { $0.verticalAccuracy >= 0 ? Int($0.altitude.rounded()) : nil }
                 metric("Elevation", altitude.map { "\($0.formatted()) m" } ?? "—")
             } else {
@@ -1086,7 +1096,9 @@ struct ExploreView: View {
 
     private func metric(_ title: String, _ value: String) -> some View {
         VStack(alignment: .leading, spacing: 3) {
-            Text(metricText(value)).font(.title.bold()).lineLimit(1).minimumScaleFactor(0.62)
+            Text(metricText(value))
+                .font(route.navigating ? .title2.bold() : .title.bold())
+                .lineLimit(1).minimumScaleFactor(0.62)
             Text(title).font(.footnote).foregroundStyle(AtlasStyle.muted)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -1223,6 +1235,7 @@ extension View {
 
 struct ExplorePlaceSearch: View {
     let index: PlaceIndex
+    var useCurrentLocation: (() -> Void)? = nil
     let select: (Place) -> Void
 
     @State private var query = ""
@@ -1259,6 +1272,12 @@ struct ExplorePlaceSearch: View {
                     .strokeBorder(searchFocused ? AtlasStyle.accent : AtlasStyle.rule, lineWidth: searchFocused ? 2 : 1)
                     .allowsHitTesting(false)
             }
+            if let useCurrentLocation, searchTerm.isEmpty {
+                Button(action: useCurrentLocation) {
+                    AtlasRow(title: "Use current location", icon: "location")
+                }
+                .buttonStyle(.plain)
+            }
             if !searchTerm.isEmpty, resultsQuery != searchTerm {
                 ProgressView("Searching…")
             } else if results.isEmpty {
@@ -1270,8 +1289,13 @@ struct ExplorePlaceSearch: View {
                         Button {
                             if resultsQuery == searchTerm { select(place) }
                         } label: {
-                            AtlasRow(title: place.displayName, subtitle: place.displayName == place.name ? Self.kindName(place.kind) : place.name,
-                                     icon: Self.kindIcon(place.kind))
+                            HStack {
+                                AtlasRow(title: place.displayName, subtitle: place.displayName == place.name ? Self.kindName(place.kind) : place.name,
+                                         icon: Self.kindIcon(place.kind))
+                                Image(systemName: "chevron.right")
+                                    .font(.caption).foregroundStyle(AtlasStyle.muted)
+                                    .accessibilityHidden(true)
+                            }
                         }
                         .buttonStyle(.plain)
                         .accessibilityLabel(place.name)
@@ -1435,8 +1459,9 @@ private struct InteractiveRilaMap: UIViewRepresentable {
         case .overview: showOverview(on: map)
         case .detail(let place):
             let target = CLLocationCoordinate2D(latitude: Double(place.latE7) / 1e7, longitude: Double(place.lonE7) / 1e7)
-            map.setCenter(target, zoomLevel: max(map.zoomLevel, 13.87), animated: false)
-            let anchor = CGPoint(x: map.bounds.midX, y: map.bounds.height - 162)
+            let hut = place.kind == "hut"
+            map.setCenter(target, zoomLevel: max(map.zoomLevel, hut ? 13.87 : 14.4), animated: false)
+            let anchor = CGPoint(x: map.bounds.midX, y: map.bounds.height - (hut ? 162 : 204))
             map.setCenter(map.convert(anchor, toCoordinateFrom: map), animated: false)
         case .place(let place):
             map.setCenter(

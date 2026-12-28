@@ -68,7 +68,7 @@ struct AtlasSettings: View {
             .presentationBackground(page == nil ? AtlasStyle.subtle : AtlasStyle.surface)
             .presentationBackgroundInteraction(.enabled)
             .presentationDragIndicator(.hidden)
-            .presentationDetents(page == .layers ? [.height(302), .large] : [.height(652), .large])
+            .presentationDetents(page == .layers ? [.height(276), .large] : [.height(620), .large])
     }
 
     @ViewBuilder private var settingsPage: some View {
@@ -234,11 +234,26 @@ struct CairnLayers: View {
     }
 
     private func layer(_ title: String, icon: String, enabled: Binding<Bool>) -> some View {
-        Toggle(isOn: enabled) {
-            AtlasRow(title: title, icon: icon)
+        Button {
+            enabled.wrappedValue.toggle()
+        } label: {
+            HStack {
+                AtlasRow(title: title, icon: icon)
+                Capsule()
+                    .strokeBorder(AtlasStyle.muted, lineWidth: 1.2)
+                    .frame(width: 16, height: 10)
+                    .overlay(alignment: enabled.wrappedValue ? .trailing : .leading) {
+                        Circle().fill(AtlasStyle.muted).frame(width: 4, height: 4)
+                            .padding(.horizontal, 3)
+                    }
+            }
+            .frame(minHeight: 64)
+            .contentShape(Rectangle())
         }
-        .frame(minHeight: 64)
-        .accessibilityLabel(Text(title))
+        .buttonStyle(.plain)
+        .accessibilityRepresentation {
+            Toggle(title, isOn: enabled)
+        }
     }
 }
 
