@@ -253,73 +253,12 @@ struct ExploreRoutePlanner: View {
     }
 
     var body: some View {
-        let calculating = request != nil
         AtlasSheet(title: editing ? "Edit route" : "Plan a hike", largeTitle: true) {
-            HStack(spacing: 8) {
-                VStack(spacing: 0) {
-                    endpointButton("Start", place: start, fallback: "Current location") {
-                        selecting = .start
-                    }
-                    AtlasDivider().padding(.leading, 34)
-                    endpointButton("Destination", place: destination, fallback: "Choose a destination") {
-                        selecting = .destination
-                    }
-                }
-                .overlay(alignment: .leading) {
-                    Path { line in
-                        line.move(to: CGPoint(x: 11, y: 0))
-                        line.addLine(to: CGPoint(x: 11, y: 44))
-                    }
-                    .stroke(AtlasStyle.muted, style: StrokeStyle(lineWidth: 1.5, dash: [2, 2]))
-                    .frame(width: 22, height: 44)
-                    .allowsHitTesting(false)
-                }
-                if start != nil, destination != nil, !sameEndpoint {
-                    Button {
-                        (start, destination) = (destination, start)
-                        calculationError = nil
-                    } label: {
-                        Image(systemName: "arrow.up.arrow.down")
-                            .foregroundStyle(AtlasStyle.accent)
-                            .frame(width: 48, height: 48)
-                            .background(AtlasStyle.surface, in: Circle())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Reverse direction")
-                }
-            }
-            .padding(.horizontal, 16)
-            .background(AtlasStyle.subtle, in: RoundedRectangle(cornerRadius: 20))
-            .disabled(calculating)
-            if start == nil, location.recentFix == nil {
-                Button("Get current location") { location.requestFix(for: .planner) }
-                    .frame(minHeight: 44).disabled(calculating)
-                if let issue = location.issue {
-                    Text(issue == .denied ? "Location access is off. Choose a starting place or enable access in Settings." : "Location isn’t precise enough. Try again or choose a place.")
-                        .font(.subheadline).foregroundStyle(AtlasStyle.muted)
-                }
-            }
+            endpoints
+            locationPrompt
             Text("Maximum trail grade").font(.headline)
-            HStack(spacing: 0) {
-                ForEach(1...6, id: \.self) { value in
-                    Button {
-                        grade = value
-                    } label: {
-                        Text(String(value)).font(.callout.weight(.semibold))
-                            .frame(maxWidth: .infinity, minHeight: 44)
-                            .foregroundStyle(grade == value ? AtlasStyle.onAccent : AtlasStyle.muted)
-                            .background(grade == value ? AtlasStyle.accent : .clear, in: Capsule())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Grade \(value)")
-                    .accessibilityAddTraits(grade == value ? .isSelected : [])
-                }
-            }
-            .padding(4)
-            .background(AtlasStyle.subtle, in: Capsule())
-            .disabled(calculating)
-            Text("Grade \(grade) · " + ["Ungraded", "Easy paths", "Mountain paths", "Demanding mountain paths", "Alpine trails",
-                  "Demanding alpine trails", "Difficult alpine trails"][grade])
+            gradePicker
+            Text(gradeDescription)
                 .font(.subheadline).foregroundStyle(AtlasStyle.muted)
             if sameEndpoint {
                 Text("Choose a different start and destination.").foregroundStyle(AtlasStyle.muted)
@@ -334,27 +273,116 @@ struct ExploreRoutePlanner: View {
                     Button(action: calculate) {
                         Label(editing ? "Show preview" : "Preview route", systemImage: "point.topleft.down.to.point.bottomright.curvepath")
                     }
-                        .buttonStyle(AtlasActionStyle())
-                        .disabled(sameEndpoint || destination == nil || (start == nil && location.recentFix == nil))
+                    .buttonStyle(AtlasActionStyle())
+                    .disabled(sameEndpoint || destination == nil || (start == nil && location.recentFix == nil))
                 }
             }
         }
         .sheet(item: $selecting) { endpoint in
-            ExplorePlaceSearch(index: resources.places, useCurrentLocation: endpoint == .start ? useCurrentLocation : nil) { place in
-                if endpoint == .start {
-                    start = place
-                    location.cancelFix(for: .planner)
-                } else { destination = place }
-                calculationError = nil
-                selecting = nil
-            }
-            .atlasPresentation(0.39)
+            placePicker(for: endpoint)
         }
         .onChange(of: grade) { _, _ in calculationError = nil }
         .onDisappear {
             request?.cancel()
             location.cancelFix(for: .planner)
         }
+    }
+
+    private var calculating: Bool { request != nil }
+
+    private var endpoints: some View {
+        HStack(spacing: 8) {
+            VStack(spacing: 0) {
+                endpointButton("Start", place: start, fallback: "Current location") {
+                    selecting = .start
+                }
+                AtlasDivider().padding(.leading, 34)
+                endpointButton("Destination", place: destination, fallback: "Choose a destination") {
+                    selecting = .destination
+                }
+            }
+            .overlay(alignment: .leading) {
+                SwiftUI.Path { line in
+                    line.move(to: CGPoint(x: 11, y: 0))
+                    line.addLine(to: CGPoint(x: 11, y: 44))
+                }
+                .stroke(AtlasStyle.muted, style: StrokeStyle(lineWidth: 1.5, dash: [2, 2]))
+                .frame(width: 22, height: 44)
+                .allowsHitTesting(false)
+            }
+            if start != nil, destination != nil, !sameEndpoint {
+                Button {
+                    (start, destination) = (destination, start)
+                    calculationError = nil
+                } label: {
+                    Image(systemName: "arrow.up.arrow.down")
+                        .foregroundStyle(AtlasStyle.accent)
+                        .frame(width: 48, height: 48)
+                        .background(AtlasStyle.surface, in: Circle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Reverse direction")
+            }
+        }
+        .padding(.horizontal, 16)
+        .background(AtlasStyle.subtle, in: RoundedRectangle(cornerRadius: 20))
+        .disabled(calculating)
+    }
+
+    @ViewBuilder private var locationPrompt: some View {
+        if start == nil, location.recentFix == nil {
+            Button("Get current location") { location.requestFix(for: .planner) }
+                .frame(minHeight: 44).disabled(calculating)
+            if let issue = location.issue {
+                Text(issue == .denied ? "Location access is off. Choose a starting place or enable access in Settings." : "Location isn’t precise enough. Try again or choose a place.")
+                    .font(.subheadline).foregroundStyle(AtlasStyle.muted)
+            }
+        }
+    }
+
+    private var gradePicker: some View {
+        HStack(spacing: 0) {
+            ForEach(1...6, id: \.self) { value in
+                Button {
+                    grade = value
+                } label: {
+                    Text(String(value)).font(.callout.weight(.semibold))
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .foregroundStyle(grade == value ? AtlasStyle.onAccent : AtlasStyle.muted)
+                        .background(grade == value ? AtlasStyle.accent : .clear, in: Capsule())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Grade \(value)")
+                .accessibilityAddTraits(grade == value ? .isSelected : [])
+            }
+        }
+        .padding(4)
+        .background(AtlasStyle.subtle, in: Capsule())
+        .disabled(calculating)
+    }
+
+    private var gradeDescription: String {
+        let levels = ["Ungraded", "Easy paths", "Mountain paths", "Demanding mountain paths",
+                      "Alpine trails", "Demanding alpine trails", "Difficult alpine trails"]
+        return "Grade \(grade) · \(levels[grade])"
+    }
+
+    private func placePicker(for endpoint: Endpoint) -> some View {
+        var currentLocation: (() -> Void)?
+        if endpoint == .start {
+            currentLocation = { useCurrentLocation() }
+        }
+        return ExplorePlaceSearch(index: resources.places, useCurrentLocation: currentLocation) { place in
+            if endpoint == .start {
+                start = place
+                location.cancelFix(for: .planner)
+            } else {
+                destination = place
+            }
+            calculationError = nil
+            selecting = nil
+        }
+        .atlasPresentation(0.39)
     }
 
     private func useCurrentLocation() {
