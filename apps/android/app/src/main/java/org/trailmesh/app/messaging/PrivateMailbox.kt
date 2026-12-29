@@ -111,6 +111,12 @@ internal class PrivateMailbox(
         return seal(message.sender.card, body, now)
     }
 
+    fun receiptId(from: VerifiedContact, envelope: Bytes, now: Long): ByteArray {
+        val body = open(from.card, envelope, now)
+        require(body.size == 65 && body[0] == 2.toByte())
+        return body.copyOfRange(1, 33)
+    }
+
     fun confirm(from: VerifiedContact, envelope: Bytes, pending: Pending, now: Long): MessageDelivery {
         require(from.card.digest == pending.recipient)
         val body = open(from.card, envelope, now)

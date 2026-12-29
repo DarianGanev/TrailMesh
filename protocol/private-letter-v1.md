@@ -1,6 +1,6 @@
 # Private letters v1 (M3 draft)
 
-PrivateMailbox handles the encrypted payload of a one-to-one message or receipt. The public report exchange does not accept these packets. Relay framing, durable duplicate suppression and key storage are separate integration steps.
+PrivateMailbox handles the encrypted payload of a one-to-one message or receipt. The public report exchange does not accept these packets. Use a separate foreground Nearby session for private traffic. The user starts it from Private contacts and stops it by leaving the exchange screen.
 
 ## Contact card
 
@@ -20,12 +20,31 @@ Encode a QR as the literal prefix `trailmesh:contact:1:` followed by standard pa
 
 ## Message and receipt
 
-Use RFC 9180 HPKE base mode with X25519, HKDF-SHA256 and ChaCha20-Poly1305. This draft uses the existing Tink and CryptoKit implementations in place of the proposed libsodium sealed boxes in TrailMesh.md §14.2. The two formats are incompatible.
+Use RFC 9180 HPKE base mode with X25519, HKDF-SHA256 and ChaCha20-Poly1305. This draft uses the existing Tink and CryptoKit implementations in place of the proposed libsodium sealed boxes in TrailMesh.md В§14.2. The two formats are incompatible.
 
 1. Form the header from version 1 (one byte), the 32-byte destination tag, creation time and expiry. Times are nonnegative signed 64-bit big-endian Unix milliseconds. Send with a 24-hour lifetime. Reject expired packets, later-than-24-hour expiry, and creation more than five minutes ahead.
-2. Form the body from kind (one byte), a random 32-byte message ID and a random 32-byte receipt secret. For kind 1 append 1–1024 bytes of UTF-8 text. For kind 2 echo the original ID and secret with no text.
+2. Form the body from kind (one byte), a random 32-byte message ID and a random 32-byte receipt secret. For kind 1 append 1вЂ“1024 bytes of UTF-8 text. For kind 2 echo the original ID and secret with no text.
 3. Sign `TrailMesh/letter/v1` followed by the header, full sender digest, full recipient digest and body. Both contacts have already exchanged cards, so the return address comes from the verified sender card.
 4. Encrypt the 64-byte signature followed by the body with a fresh HPKE sender, the header as info, and empty associated data. Emit the header, 32-byte encapsulated key and ciphertext including the authentication tag. No Tink key prefix.
 5. The recipient checks the header, decrypts, verifies the signature against the expected contact and checks the body. Issue a receipt only after accepting the message. Match the verified recipient, original ID and secret before marking it delivered. A transport acknowledgment cannot establish delivery.
 
 The Android and Swift mailbox tests share an Android-generated packet with synthetic keys. Never reuse the fixture seeds in a live app.
+
+## Private exchange
+
+Use Nearby cluster service `org.trailmesh.letters.v1` with ASCII advertisement `TMP1|` and 32 lowercase hex digits chosen per session. The lower advertisement initiates. Exchange with one peer per start. Connected peers are untrusted. They learn the stable inbox tag and a summary of ciphertext hashes, which can link encounters. Keep these out of advertisements and logs.
+
+Each Nearby byte payload is one frame. Integers below are single bytes. A parcel ID is SHA-256 of the entire encrypted letter or receipt.
+
+| Kind | Remaining bytes |
+| --- | --- |
+| 0 | Local inbox tag (32), then up to 128 active parcel IDs (32 each) |
+| 1 | Random transfer ID (16), copy count, ephemeral Ed25519 public key (32), signature (64), encrypted letter or receipt |
+| 2 | Stored transfer ID (16) |
+| 3 | Committed transfer ID (16) |
+
+Sign the UTF-8 bytes of `TrailMesh/relay/v1` followed by the encrypted packet. The v1 service fixes the HPKE suite. The ephemeral signature protects the packet against accidental alteration. Only the inner signature authenticates a verified contact.
+
+Start with eight copies. For a new carrier, durably deduct half before transmitting. Store the received grant inactive before replying with kind 2. Only a matching kind 3 on the same connection activates it. On disconnection abandon uncertain grants without refunding the sender. A direct delivery uses zero copies and needs no grant. Delivery requires a verified encrypted receipt matching the original pending message. A carrier acknowledgement alone can only change a message to relayed.
+
+The encrypted queue holds 128 parcels. Stop forwarding after 24 hours and prune on the next start. Local conversation history has separate retention. Phones without a paired contact can carry packets but cannot read them.

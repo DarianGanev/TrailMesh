@@ -37,6 +37,15 @@ internal class ContactStore(context: Context) {
         ConversationStore(requireNotNull(file.baseFile.parentFile), keys.loadExisting(), book.mailbox, contact)
     }
 
+    fun relay(): PrivateRelay = synchronized(lock) {
+        val current = load()
+        val directory = requireNotNull(file.baseFile.parentFile)
+        val key = keys.loadExisting()
+        PrivateRelay(directory, key, current.mailbox, current.contacts.values.associateWith {
+            ConversationStore(directory, key, current.mailbox, it)
+        })
+    }
+
     private fun write(bytes: ByteArray) {
         val stream = file.startWrite()
         try {

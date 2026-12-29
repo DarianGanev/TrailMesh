@@ -16,7 +16,7 @@ struct ContactCard {
     let digest: Data
     fileprivate let identity: Curve25519.Signing.PublicKey
     fileprivate let encryptionKey: Curve25519.KeyAgreement.PublicKey
-    fileprivate var tag: Data { encoded.subdata(in: 65..<97) }
+    var tag: Data { encoded.subdata(in: 65..<97) }
 
     var fingerprint: String {
         stride(from: 0, to: 10, by: 2).map { index in
@@ -96,6 +96,12 @@ extension PrivateMailbox {
 
     func receipt(for message: Received, now: Int64) throws -> Data {
         try seal(Data([2]) + message.id + message.secret, to: message.sender.card, now: now)
+    }
+
+    func receiptID(from contact: VerifiedContact, envelope: Data, now: Int64) throws -> Data {
+        let body = try open(envelope, from: contact.card, now: now)
+        guard body.count == 65, body.first == 2 else { throw MailboxError.invalidReceipt }
+        return body.subdata(in: 1..<33)
     }
 
     func confirm(from contact: VerifiedContact, envelope: Data, pending: Pending, now: Int64) throws -> MessageDelivery {

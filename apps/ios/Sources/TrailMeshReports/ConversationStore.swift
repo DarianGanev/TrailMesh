@@ -39,6 +39,11 @@ struct ConversationStore {
         guard current.mailbox.card.digest == book.mailbox.card.digest,
               current.contacts.values.contains(where: { $0.card.digest == contact.card.digest })
         else { throw MailboxError.invalidCard }
+        let (folder, key) = try storage()
+        return Self(directory: folder, key: key, mailbox: current.mailbox, contact: contact)
+    }
+
+    static func storage() throws -> (URL, SymmetricKey) {
         var folder = URL.applicationSupportDirectory.appendingPathComponent("PrivateChats", isDirectory: true)
         let keys = KeychainIdentityStore(service: "org.trailmesh.chat.v1", account: "history")
         let key: SymmetricKey
@@ -54,7 +59,7 @@ struct ConversationStore {
         var attributes = URLResourceValues()
         attributes.isExcludedFromBackup = true
         try folder.setResourceValues(attributes)
-        return Self(directory: folder, key: key, mailbox: current.mailbox, contact: contact)
+        return (folder, key)
     }
 
     func load() throws -> [ChatMessage] {
@@ -116,6 +121,16 @@ struct ConversationStore {
             history[index].delivery = try mailbox.confirm(from: contact, envelope: receipt, pending: pending, now: now)
             history[index].pending = nil
             try save(history)
+        }
+    }
+
+    func relayed(id: Data) throws {
+        try Self.lock.withLock {
+            var history = try load()
+            if let index = history.firstIndex(where: { $0.delivery == .pending && $0.id == id }) {
+                history[index].delivery = .relayed
+                try save(history)
+            }
         }
     }
 
