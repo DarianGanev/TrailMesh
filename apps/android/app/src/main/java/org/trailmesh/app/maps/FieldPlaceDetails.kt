@@ -92,6 +92,9 @@ internal class FieldPlaceDetails(
             sheet.dialog.dismiss()
             showReports(place) { show(place) }
         }
+        sheet.disclosure("Weather forecast", PlaceWeather(activity, atlas, place.point, height).panel {
+            open("https://open-meteo.com/")
+        })
         sheet.setting("Show on map", icon = R.drawable.ic_report_pin) {
             sheet.dialog.dismiss()
             focus(place, false)
