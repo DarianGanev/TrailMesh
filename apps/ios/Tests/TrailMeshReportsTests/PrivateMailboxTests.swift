@@ -3,6 +3,7 @@ import Foundation
 import XCTest
 @testable import TrailMeshReports
 
+@available(iOS 17, macOS 14, *)
 final class PrivateMailboxTests: XCTestCase {
     let now: Int64 = 1_800_000_000_000
 

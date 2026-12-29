@@ -3,7 +3,6 @@ import Foundation
 
 private let cardDomain = Data("TrailMesh/contact/v1".utf8)
 private let letterDomain = Data("TrailMesh/letter/v1".utf8)
-private let suite = HPKE.Ciphersuite.Curve25519_SHA256_ChachaPoly
 private let day: Int64 = 86_400_000
 private let headerSize = 49
 private let overhead = headerSize + 48 + 64 + 65
@@ -73,6 +72,11 @@ struct PrivateMailbox {
         fileprivate let sender: VerifiedContact
         fileprivate let secret: Data
     }
+}
+
+@available(iOS 17, macOS 14, *)
+extension PrivateMailbox {
+    private var suite: HPKE.Ciphersuite { .Curve25519_SHA256_ChachaPoly }
 
     func send(to contact: VerifiedContact, text: String, now: Int64) throws -> Pending {
         guard (1...1024).contains(text.utf8.count) else { throw MailboxError.invalidMessage }

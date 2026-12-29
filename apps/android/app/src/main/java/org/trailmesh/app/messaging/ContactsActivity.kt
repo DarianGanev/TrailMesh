@@ -16,6 +16,7 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import com.google.zxing.BarcodeFormat
+import com.google.zxing.client.android.Intents
 import com.journeyapps.barcodescanner.BarcodeEncoder
 import com.journeyapps.barcodescanner.ScanOptions
 import kotlinx.coroutines.*
@@ -80,6 +81,7 @@ class ContactsActivity : Activity() {
         label("Scan each other’s code in person. Names stay on this phone.")
         action("Scan a code", true) {
             val options = ScanOptions().setDesiredBarcodeFormats(BarcodeFormat.QR_CODE.name)
+                .addExtra(Intents.Scan.SHOW_MISSING_CAMERA_PERMISSION_DIALOG, false)
                 .setBeepEnabled(false).setPrompt("Scan a TrailMesh contact code")
             startActivityForResult(options.createScanIntent(this), 1)
         }
@@ -118,8 +120,20 @@ class ContactsActivity : Activity() {
     @Deprecated("Platform Activity result callback")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode != 1 || resultCode != RESULT_OK) return
-        val value = data?.getStringExtra("SCAN_RESULT").orEmpty()
+        if (requestCode != 1) return
+        if (data?.getBooleanExtra(Intents.Scan.MISSING_CAMERA_PERMISSION, false) == true) {
+            AlertDialog.Builder(this)
+                .setTitle("Camera access is off")
+                .setMessage("Allow camera access in Settings to scan a contact. You can still show your code.")
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton("Open Settings") { _, _ ->
+                    startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                        android.net.Uri.parse("package:$packageName")))
+                }.show()
+            return
+        }
+        if (resultCode != RESULT_OK) return
+        val value = data?.getStringExtra(Intents.Scan.RESULT).orEmpty()
         if (::book.isInitialized) review(value) else scanResult = value
     }
 

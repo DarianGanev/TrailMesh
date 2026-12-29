@@ -2,6 +2,7 @@ import Foundation
 import XCTest
 @testable import TrailMeshReports
 
+@available(iOS 17, macOS 14, *)
 final class ContactBookTests: XCTestCase {
     func testReopenAndRemove() throws {
         var book = try ContactBook()
