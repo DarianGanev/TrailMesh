@@ -10,6 +10,8 @@ TrailMesh is a hiking app for iPhone and Android. Download a map before leaving,
 2. Return to **Explore** and tap **Plan a hike**, or tap a hut or summit to plan a route. The downloaded map supports search and routing with internet access off.
 3. Open **Reports** to leave an observation. Open **Nearby** to choose a route or area and start sharing public reports. Keep the app open on iPhone. On Android, you can stop the session from its notification when notifications are allowed.
 
+For optional online sharing, see the [public report gateway setup](gateway/README.md). You need a configured HTTPS server. Reports stay offline by default.
+
 These are development builds. Android APKs and unsigned iPhone IPAs are available from [successful Quality runs](https://github.com/DarianGanev/TrailMesh/actions/workflows/quality.yml). The [install guide](TrailMesh.md#64-build-install-and-test-cycle) covers signing and installing the iPhone build.
 
 The [M1 phone tests](probes/transport/evidence-physical-v1.json) record transfers of test data between an iPhone and an Android phone. The signed-report relay test across three phones, including a restart of the middle phone, is tracked separately in [#4](https://github.com/DarianGanev/TrailMesh/issues/4) and [#54](https://github.com/DarianGanev/TrailMesh/issues/54). Encrypted private messages are planned.
