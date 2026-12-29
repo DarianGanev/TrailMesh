@@ -66,6 +66,11 @@ class GeoRoute:
         if self.omit is not None and self.omit not in INPUTS:
             raise ValueError("Unknown GeoRoute input")
 
+    diversity_cell = staticmethod(cell)
+
+    def relevance(self, site, node):
+        return proximity(site, self.areas[node], self.radius, self.isolated)
+
     def exchange_bytes(self, a, b):
         return CELL_BYTES * ((a in self.areas) + (b in self.areas))
 
@@ -73,9 +78,9 @@ class GeoRoute:
         attributes = self.attributes[item_id]
         relevance, improvement = 0.5, 0.0
         if peer in self.areas:
-            relevance = proximity(site, self.areas[peer], self.radius, self.isolated)
+            relevance = self.relevance(site, peer)
             if sender in self.areas:
-                local = proximity(site, self.areas[sender], self.radius, self.isolated)
+                local = self.relevance(site, sender)
                 improvement = max(0.0, relevance - local)
 
         freshness = 1.0 if self.omit == "freshness" else 2 ** (-2 * max(age, 0) / lifetime)

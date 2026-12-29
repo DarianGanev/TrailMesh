@@ -6,7 +6,6 @@ from heapq import merge
 from math import ceil
 from random import Random
 
-from .georoute import cell
 from .mobility import SCENARIOS, pairs, walk
 
 REPORT_POLICIES = ("direct", "epidemic", "spray")
@@ -28,7 +27,7 @@ class Report:
     created: int
     id: int
     source: int
-    site: tuple[int, int]
+    site: tuple[float, float]
     recipients: tuple[int, ...]
     size: int
     expires: int
@@ -241,7 +240,7 @@ def replay(config, messages, contacts, policy, *, ranker=None):
         offers = []
         for sender, peer in ((a, b), (b, a)):
             if ranker is not None:
-                counts = Counter(cell(m.site) for m in buffers[sender])
+                counts = Counter(ranker.diversity_cell(m.site) for m in buffers[sender])
             for m, tokens in buffers[sender].items():
                 if not tokens or m in buffers[peer]:
                     continue
@@ -254,7 +253,7 @@ def replay(config, messages, contacts, policy, *, ranker=None):
                 priority = 0.0
                 if ranker is not None:
                     priority = ranker.priority(sender, peer, m.id, m.site, m.size, now - m.created,
-                                               m.expires - m.created, counts[cell(m.site)])
+                                               m.expires - m.created, counts[ranker.diversity_cell(m.site)])
                 offers.append((not terminal, -priority, m.created, m.id, sender, peer, m))
 
         accepted = False
