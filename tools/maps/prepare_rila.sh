@@ -24,6 +24,7 @@ cp -R "$ROOT/tools/maps/assets/." "$OUT/pack/"
 cp "$ROOT/tools/maps/style.json" "$OUT/pack/style.json"
 cp "$ROOT/tools/maps/upstream/NOTICE.txt" "$OUT/pack/licenses/Tilemaker-OpenMapTiles.txt"
 python3 "$ROOT/tools/maps/extract_places.py" rila.osm.pbf "$OUT/pack/places.json" "$OUT/route-smoke.json"
+python3 "$ROOT/tools/maps/enrich_places.py" rila.osm.pbf "$OUT/pack/places.json" "$OUT/pack/details.json"
 python3 "$ROOT/tools/maps/routing_elevation.py" "$OUT/work"
 request=$(python3 - "$OUT/route-smoke.json" <<'PYTHON'
 import json
