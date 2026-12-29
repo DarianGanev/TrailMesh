@@ -47,3 +47,21 @@ Both directions share the capacity left after setup. Inventory and control traff
 Delivery ratio counts first destination acceptance by the end of the run over all generated messages, including disconnected pairs, storage rejections and messages generated near the end. Mean latency covers delivered messages only. Relay bytes are a subset of payload bytes. Radio bytes include payload and modeled control costs.
 
 These experiments exclude process crashes, real cryptographic operations and background behavior. Acceptance measures receiver storage, not proof of delivery at the sender. Use the phone tests for those observations.
+
+## Sensitivity experiments
+
+Run the sweep with the standard library. The optional analysis step uses NumPy and Matplotlib (tested with 2.3.5 and 3.10.7).
+
+```sh
+python -m simulator.sensitivity --workers 4
+python -m pip install numpy matplotlib
+python -m simulator.analysis
+```
+
+Look in `simulator/results/sensitivity` for the experiment manifest, per-run metrics, summary and paired CSV tables, charts and PDF. For an individual event log, take the profile from the manifest, set its scenario, workload and seed from the CSV, then pass that JSON to `simulator.run --config` with a separate output directory.
+
+Each seed uses identical traffic and meeting schedules across profiles. Buffer sizes range from 4 to 64 KiB with and without added failures. Network profiles change one parameter at 16 KiB. Setup multipliers scale every duration sample. All experiments use the synthetic configuration in `linear.json`.
+
+Each rate pools deliveries and eligible targets across the four layouts. The seed percentiles summarize the distribution of those pooled rates across seeds. Latency weights each completed delivery equally. MB per run averages total modeled radio traffic over individual layout and seed runs. Counts include repeated storage rejections of the same item.
+
+The analysis checks completeness and target counts, then resamples whole seeds with replacement 10,000 times (random seed 1042). Each draw keeps every layout and policy together. The central 95% of bootstrap rates or paired differences gives a pointwise interval. In `paired.csv`, positive differences favor the first policy/profile. Comparisons use the same buffer without added failures, the 16 KiB baseline, or limited copies under the same conditions. These exploratory intervals describe synthetic seed variation only and have no multiple-comparison adjustment.
