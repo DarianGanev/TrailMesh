@@ -9,6 +9,7 @@ from pathlib import Path
 import subprocess
 
 from .mobility import SCENARIOS
+from .reachability import coverage, earliest_arrivals
 from .routing import POLICIES, REPORT_POLICIES, generate, replay
 
 
@@ -75,11 +76,17 @@ def simulate(config, runs, out, commit, dirty, policies):
             config=config, config_sha256=sha256(raw).hexdigest(), seed=seed, commit=commit,
             modified=dirty, provenance=f"{scenario}-v1", policy_versions=dict.fromkeys(policies, 2),
             trace_sha256=sha256((folder / "trace.json").read_bytes()).hexdigest()))
+        arrivals = earliest_arrivals(config, messages, contacts)
+        write_json(folder / "reachable.json", [
+            dict(message=item, receiver=node, earliest_s=at)
+            for (item, node), at in sorted(arrivals.items())
+        ])
         disconnected = 0
         if scenario == "synthetic-isolated" and config.get("workload") != "reports":
             disconnected = sum(m.source % 2 != m.destination % 2 for m in messages)
         for policy in policies:
             metrics, transfers = replay(config, messages, contacts, policy)
+            metrics.update(coverage(arrivals, metrics, transfers))
             if config.get("workload") != "reports":
                 metrics["cross_group_messages"] = disconnected
             write_json(folder / f"{policy}.json", dict(metrics=metrics, transfers=transfers))
