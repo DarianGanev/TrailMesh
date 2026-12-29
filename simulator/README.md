@@ -158,3 +158,50 @@ links. On constrained linear links it gained 10.96 points. The gains come
 mainly from granting readers forwarding rights and keeping space for useful
 reports. Coarse route disclosure showed no consistent coverage advantage.
 These runs measure first saves, without extra credit for urgent reports.
+
+## Warning delivery speed
+
+Run `python -m simulator.urgent_experiment` after extracting the trails, then
+`python -m simulator.urgent_summary` with NumPy. See `simulator/results/urgent`.
+The pilot used seeds 7000-7002. The comparison used 7200-7229, five layouts,
+three link profiles and ten policies. All use protected reader forwarding and
+eight tokens. The highest synthetic severity marks a warning (about one third
+of reports). These are simulator labels, not trusted claims from phones.
+
+- `protected` is the oldest-first control. `v1_score` adds the original shared score.
+- `urgent` moves one warning under 15 minutes old to the front of each class per
+  encounter if it would pass a head offer at most 15 minutes older. Local
+  deliveries still precede relays. `reserve` also keeps the last 1 KiB free
+  from incoming ordinary reports. Local creation can use that space.
+- `fast` extends the age gap to 45 minutes with the same reserve. `fast_off`
+  and `fast_v1` apply the promotion to v1 scoring without and with sharing.
+- `local` uses the fast promotion and adds 60 seconds divided by the sender's
+  count of reports in that cell to queue age. `padded` charges disclosure
+  bytes without using them. `cells` adds 60 seconds times peer relevance minus
+  its neutral prior, plus 60 seconds times positive relevance gain when both
+  share. The adjustment is zero for an unknown peer. This limits how much a
+  coarse route can displace an older report.
+
+Each eligible reader counts once. The 15-minute rate excludes reports without
+15 minutes of follow-up. Misses count against that rate and contribute 900 s
+to capped wait. Mean delivered warning time uses all first saves, including
+late ones. Read it alongside coverage because policies can reach different
+readers. Intervals in the summary compare on-time rates in percentage points
+using 10,000 paired seed draws per layout and link profile.
+
+Equal-weight means of the 15 layout/profile rates, in percent:
+
+| Policy | Warning within 15 min | Warning by expiry or run end | Ordinary | Overall |
+| --- | ---: | ---: | ---: | ---: |
+| protected | 27.62 | 80.46 | 80.15 | 80.25 |
+| fast | 29.63 | 82.97 | 79.59 | 80.69 |
+| fast_off | 30.18 | 83.10 | 78.78 | 80.18 |
+| fast_v1 | 30.16 | 83.01 | 78.76 | 80.14 |
+| cells | 29.61 | 82.96 | 79.52 | 80.63 |
+
+The on-time difference between cells and padded averaged -0.003 percentage
+points. All 15 pointwise intervals included zero. On mapped trails with
+interrupted links, fast_off improved on-time coverage from 7.38% to 10.81%
+(+2.91 to +3.95 points, 95% interval). Baseline mapped links stayed at 13.52%.
+A warning cannot reach someone before a usable encounter. The 15-minute window
+is an evaluation choice, not a delivery guarantee.
