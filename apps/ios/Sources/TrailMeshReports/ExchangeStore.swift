@@ -1,14 +1,21 @@
 import Foundation
 import GRDB
 
+public struct OfferRank: Equatable, Sendable {
+    let age: Int64
+    var warning = false
+    var nearby = false
+    var score: Int64 { age + (nearby ? 120_000 : 0) }
+}
+
 /// At most eight eligible descriptors from a bounded raw-candidate scan. nextCursor
 /// is the last scanned ID, even for an empty filtered page; hasMore tracks candidates.
 public struct ExchangeInventoryPage: Sendable {
     public let entries: [ExchangeDescriptor]
     public let nextCursor: String?
     public let hasMore: Bool
-    public let priority: [String: Int64]
-    public init(entries: [ExchangeDescriptor], nextCursor: String?, hasMore: Bool, priority: [String: Int64] = [:]) {
+    public let priority: [String: OfferRank]
+    public init(entries: [ExchangeDescriptor], nextCursor: String?, hasMore: Bool, priority: [String: OfferRank] = [:]) {
         self.entries = entries
         self.nextCursor = nextCursor
         self.hasMore = hasMore
@@ -87,7 +94,7 @@ extension ReportRepository: ReportExchangeStore {
                 WHERE b.bundle_id > ? ORDER BY b.bundle_id LIMIT ?
                 """, arguments: [start ?? "", limit + 1])
             let scanned = rows.prefix(limit)
-            var priority: [String: Int64] = [:]
+            var priority: [String: OfferRank] = [:]
             let entries = try scanned.compactMap { row in
                 try Self.exchangeRow(db, row: row, now: now, context: context, rank: { report in
                     if let context {

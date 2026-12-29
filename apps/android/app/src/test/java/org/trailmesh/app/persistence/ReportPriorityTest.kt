@@ -62,9 +62,23 @@ class ReportPriorityTest {
         val plain = db.selectedInventoryPage(null, 8, now, area).priority
         val ranked = db.selectedInventoryPage(null, 8, now, area.copy(prioritizeNear = true)).priority
         assertEquals(plain[near], plain[far])
-        assertTrue(ranked.getValue(near) > ranked.getValue(far))
-        assertTrue(ranked.getValue(warning) > ranked.getValue(near))
+        assertTrue(ranked.getValue(near).score > ranked.getValue(far).score)
+        assertTrue(ranked.getValue(warning).warning)
         db.close()
+    }
+
+    @Test fun oneWarningCanJumpAheadAcrossPages() {
+        val order = OfferOrder()
+        val items = listOf("ordinary", "storm", "ice").map { ReportDescriptor(it, 100, 2) }
+        val ranks = mapOf(
+            "ordinary" to OfferRank(2_800_000),
+            "storm" to OfferRank(100_000, warning = true),
+            "ice" to OfferRank(90_000, warning = true),
+        )
+        val older = ranks + ("ordinary" to OfferRank(2_800_001))
+        assertEquals(items, order.order(items, older))
+        assertEquals(listOf(items[1], items[0], items[2]), order.order(items, ranks))
+        assertEquals(items, order.order(items, ranks))
     }
 
     @Test fun reserveAdmitsWarningAtCapacity() = runBlocking {
@@ -111,7 +125,7 @@ class ReportPriorityTest {
         val base = SelectedRepositoryExchangeStore(db, area)
         val store = object : ReportExchangeStore by base {
             override suspend fun inventoryPage(afterID: String?, limit: Int, now: Long) =
-                base.inventoryPage(afterID, limit, now).copy(priority = mapOf(ids.last() to 10L))
+                base.inventoryPage(afterID, limit, now).copy(priority = mapOf(ids.last() to OfferRank(10)))
         }
         val local = "01".repeat(16)
         val peer = "02".repeat(16)

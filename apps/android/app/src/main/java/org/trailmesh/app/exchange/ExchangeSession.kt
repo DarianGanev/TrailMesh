@@ -10,6 +10,21 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.trailmesh.app.persistence.StoreOutcome
 
+internal class OfferOrder {
+    private var promoted = false
+
+    fun order(requested: List<ReportDescriptor>, ranks: Map<String, OfferRank>): List<ReportDescriptor> {
+        val queue = requested.sortedByDescending { ranks[it.id]?.score ?: 0L }.toMutableList()
+        if (promoted || queue.size < 2) return queue
+        val head = ranks[queue.first().id] ?: return queue
+        val index = queue.indexOfFirst { ranks[it.id]?.warning == true }
+        if (index <= 0 || head.age - ranks.getValue(queue[index].id).age > 2_700_000L) return queue
+        queue.add(0, queue.removeAt(index))
+        promoted = true
+        return queue
+    }
+}
+
 class ExchangeAction(val generation: Long, bytes: ByteArray, val terminal: Boolean = false) {
     private val wire = bytes.copyOf()
     val bytes
@@ -57,7 +72,8 @@ class ExchangeSession(
     private var localDone = false
     private var peerDone = false
     private var priorityOffers = false
-    private var priority = emptyMap<String, Long>()
+    private var priority = emptyMap<String, OfferRank>()
+    private val offerOrder = OfferOrder()
     private var remotePage = 0
     private var remoteLastID: String? = null
     private var remoteMore = true
@@ -347,7 +363,7 @@ class ExchangeSession(
                 }
                 waitingRequest = false
                 val chosen = summary.entries.filter { it.id in requestedIDs }
-                outgoing.addAll(if (priorityOffers) chosen.sortedByDescending { priority[it.id] ?: 0L } else chosen)
+                outgoing.addAll(if (priorityOffers) offerOrder.order(chosen, priority) else chosen)
                 sendNext(actions)
             }
             is ExchangeMessage.Offer -> {

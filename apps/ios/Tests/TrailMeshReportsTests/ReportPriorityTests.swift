@@ -49,9 +49,23 @@ final class ReportPriorityTests: XCTestCase {
         enabled.prioritizeNear = true
         let ranked = try await db.selectedInventoryPage(after: nil, limit: 8, now: now, context: enabled)
         XCTAssertEqual(plain.priority[near], plain.priority[far])
-        let score = try XCTUnwrap(ranked.priority[near])
-        XCTAssertGreaterThan(score, try XCTUnwrap(ranked.priority[far]))
-        XCTAssertGreaterThan(try XCTUnwrap(ranked.priority[hazard]), score)
+        let nearRank = try XCTUnwrap(ranked.priority[near])
+        XCTAssertGreaterThan(nearRank.score, try XCTUnwrap(ranked.priority[far]).score)
+        XCTAssertTrue(try XCTUnwrap(ranked.priority[hazard]).warning)
+    }
+
+    func testOneWarningCanJumpAheadAcrossPages() {
+        var order = OfferOrder()
+        let items = ["ordinary", "storm", "ice"].map { ExchangeDescriptor(id: $0, total: 100, hops: 2) }
+        var ranks = [
+            "ordinary": OfferRank(age: 2_800_001),
+            "storm": OfferRank(age: 100_000, warning: true),
+            "ice": OfferRank(age: 90_000, warning: true),
+        ]
+        XCTAssertEqual(order.order(items, ranks: ranks), items)
+        ranks["ordinary"] = OfferRank(age: 2_800_000)
+        XCTAssertEqual(order.order(items, ranks: ranks), [items[1], items[0], items[2]])
+        XCTAssertEqual(order.order(items, ranks: ranks), items)
     }
 
     func testReserveAdmitsWarningAtCapacity() async throws {
@@ -130,7 +144,7 @@ private struct OrderedStore: ReportExchangeStore {
     func inventoryPage(after: String?, limit: Int, now: Int64) async throws -> ExchangeInventoryPage {
         let page = try await db.inventoryPage(after: after, limit: limit, now: now)
         return ExchangeInventoryPage(entries: page.entries, nextCursor: page.nextCursor,
-                                     hasMore: page.hasMore, priority: [preferred: 10])
+                                     hasMore: page.hasMore, priority: [preferred: OfferRank(age: 10)])
     }
     func currentIDs(_ ids: [String], now: Int64) async throws -> Set<String> {
         try await db.currentIDs(ids, now: now)

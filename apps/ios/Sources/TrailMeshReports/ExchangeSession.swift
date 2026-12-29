@@ -1,5 +1,20 @@
 import Foundation
 
+struct OfferOrder {
+    private var promoted = false
+
+    mutating func order(_ requested: [ExchangeDescriptor], ranks: [String: OfferRank]) -> [ExchangeDescriptor] {
+        var queue = requested.sorted { (ranks[$0.id]?.score ?? 0) > (ranks[$1.id]?.score ?? 0) }
+        guard !promoted, queue.count > 1, let head = ranks[queue[0].id],
+              let index = queue.firstIndex(where: { ranks[$0.id]?.warning == true }), index > 0,
+              let warning = ranks[queue[index].id], head.age - warning.age <= 2_700_000 else { return queue }
+        let first = queue.remove(at: index)
+        queue.insert(first, at: 0)
+        promoted = true
+        return queue
+    }
+}
+
 /// A transport must check isLive immediately before dispatching each tagged action.
 public struct ExchangeAction: Sendable {
     public let generation: UInt64
@@ -32,7 +47,8 @@ public actor ExchangeSession {
     private var localPage = 0, remotePage = 0, offered = 0, remoteTransfers = 0
     private var cursor: String?, lastRemoteID: String?
     private var priorityOffers = false
-    private var priority: [String: Int64] = [:]
+    private var priority: [String: OfferRank] = [:]
+    private var offerOrder = OfferOrder()
     private var advertised: [ExchangeDescriptor]? = nil
     private var remoteMore = true
     private var moreLocal = false, localDone = false, remoteDone = false
@@ -213,9 +229,7 @@ public actor ExchangeSession {
             let chosen = advertised.filter { ids.contains($0.id) }
             guard chosen.map(\.id) == ids else { throw SessionFailure.reason(3) }
             guard offered + ids.count <= 32 else { throw SessionFailure.reason(2) }
-            outbound = priorityOffers ? chosen.sorted {
-                priority[$0.id, default: 0] > priority[$1.id, default: 0]
-            } : chosen
+            outbound = priorityOffers ? offerOrder.order(chosen, ranks: priority) : chosen
             return try await sendNext(now: now)
         case let .offer(transfer, descriptor):
             let expected = priorityOffers ? requested.contains(where: { matches($0, descriptor) }) : requested.first == descriptor

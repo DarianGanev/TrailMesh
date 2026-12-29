@@ -606,7 +606,7 @@ private constructor(
         return transaction { db ->
             val now=clock()
             observe(db, now)
-            val priority = mutableMapOf<String, Long>()
+            val priority = mutableMapOf<String, org.trailmesh.app.exchange.OfferRank>()
             val items = mutableListOf<org.trailmesh.app.exchange.ReportDescriptor>()
             var cursor: String? = null
             var more = false

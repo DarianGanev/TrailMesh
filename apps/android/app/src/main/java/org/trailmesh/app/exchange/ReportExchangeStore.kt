@@ -5,11 +5,15 @@ import org.trailmesh.app.persistence.StoreOutcome
 
 data class ReportDescriptor(val id: String, val total: Int, val hops: Int)
 
+data class OfferRank(val age: Long, val warning: Boolean = false, val nearby: Boolean = false) {
+    val score get() = age + if (nearby) 120_000L else 0L
+}
+
 data class InventoryPage(
     val reports: List<ReportDescriptor>,
     val nextCursor: String?,
     val hasMore: Boolean,
-    val priority: Map<String, Long> = emptyMap(),
+    val priority: Map<String, OfferRank> = emptyMap(),
 )
 
 class OutgoingReport(val descriptor: ReportDescriptor, wire: ByteArray) {

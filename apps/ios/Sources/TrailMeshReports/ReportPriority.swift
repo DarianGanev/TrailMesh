@@ -15,15 +15,15 @@ enum ReportPriority {
     static func offer(_ hops: Int) -> Int { min(hops, 4) }
     static func retain(_ offered: Int) -> Int { max(1, offered - 1) }
 
-    static func rank(_ report: StoredReport, context: RelevanceContext?, now: Int64) -> Int64 {
+    static func rank(_ report: StoredReport, context: RelevanceContext?, now: Int64) -> OfferRank {
         let age = max(0, now - report.observedAt)
-        if age < warningWindow && warning(report.category, report.status) { return age + 2_700_000 }
-        guard let context, context.prioritizeNear else { return age }
+        var rank = OfferRank(age: age, warning: age < warningWindow && warning(report.category, report.status))
+        guard let context, context.prioritizeNear else { return rank }
         let inner = RelevanceContext(
             manualArea: context.manualArea.map { RelevanceArea(center: $0.center, radius: max(100, $0.radius / 4)) },
             route: context.route.map { RelevanceRoute(points: $0.points, corridor: max(100, $0.corridor / 4)) }
         )
-        return RelevancePolicy.evaluate(RelevanceReport(report), context: inner, now: now) == .eligible
-            ? age + 120_000 : age
+        rank.nearby = RelevancePolicy.evaluate(RelevanceReport(report), context: inner, now: now) == .eligible
+        return rank
     }
 }
