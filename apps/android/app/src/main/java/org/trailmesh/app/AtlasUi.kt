@@ -227,6 +227,9 @@ internal class AtlasUi(
             sheet.dialog.dismiss()
             showPermissions()
         }
+        sheet.setting("Private contacts", icon = android.R.drawable.ic_menu_myplaces) {
+            activity.startActivity(Intent(activity, org.trailmesh.app.messaging.ContactsActivity::class.java))
+        }
         sheet.setting("Sharing and privacy", icon = R.drawable.ic_atlas_nearby) {
             sheet.dialog.dismiss()
             showSharing()

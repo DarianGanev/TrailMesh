@@ -16,6 +16,8 @@ Concatenate these fields in order. All lengths are in bytes. Domain strings are 
 
 Sign the first 97 bytes prefixed with `TrailMesh/contact/v1`. Hash the same input with SHA-256 for the contact digest. Display the first ten digest bytes as five groups of four uppercase hexadecimal digits. Compare in person before trusting a contact. Any change to the signed fields requires comparison again. Keep the display name local.
 
+Encode a QR as the literal prefix `trailmesh:contact:1:` followed by standard padded Base64 of the signed 161-byte card, with no whitespace. Scan in both directions. Each person checks the five groups against the other screen before saving. A duplicate name or changed card never overwrites a verified contact. Remove the old entry and repeat verification to change keys. Private messaging uses a separate signing identity from public reports.
+
 ## Message and receipt
 
 Use RFC 9180 HPKE base mode with X25519, HKDF-SHA256 and ChaCha20-Poly1305. This draft uses the existing Tink and CryptoKit implementations in place of the proposed libsodium sealed boxes in TrailMesh.md §14.2. The two formats are incompatible.

@@ -230,7 +230,7 @@ class ProtectedSigningIdentityStore(context: android.content.Context, private va
         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { core().loadExisting() }
 }
 
-private class AndroidWrappingKeys(private val alias: String) : WrappingKeyProvider {
+internal class AndroidWrappingKeys(private val alias: String) : WrappingKeyProvider {
 
     private fun store() = java.security.KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
 

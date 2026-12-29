@@ -33,6 +33,8 @@ ksp { arg("room.schemaLocation", "$projectDir/schemas") }
 dependencies {
     implementation("org.maplibre.gl:android-sdk-opengl:13.5.4")
     implementation("io.github.rallista:valhalla-mobile:0.6.6")
+    implementation("com.journeyapps:zxing-android-embedded:4.3.0")
+    implementation("com.google.zxing:core:3.5.3")
     implementation("com.google.code.gson:gson:2.13.2")
     implementation("com.google.android.gms:play-services-nearby:19.5.1")
     implementation("androidx.room:room-runtime:2.8.5")

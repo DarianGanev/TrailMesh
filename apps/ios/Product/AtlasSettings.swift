@@ -2,6 +2,7 @@ import CoreBluetooth
 import CoreLocation
 import SwiftUI
 import UIKit
+import TrailMeshReports
 
 enum AtlasAppearance: String, CaseIterable, Identifiable {
     case system, light, dark, outdoor
@@ -56,6 +57,7 @@ struct AtlasSettings: View {
     let openReports: () -> Void
     let showRegion: () -> Void
     var openDiagnostics: (() -> Void)? = nil
+    @State private var showContacts = false
     @State private var page: Page?
     @Environment(\.colorScheme) private var scheme
     fileprivate static let thumbnail = NSDataAsset(name: "CairnTerrain").flatMap { UIImage(data: $0.data) }
@@ -65,6 +67,7 @@ struct AtlasSettings: View {
 
     var body: some View {
         settingsPage
+            .sheet(isPresented: $showContacts) { PrivateContactsView().tint(AtlasStyle.accent) }
             .presentationCornerRadius(30)
             .presentationBackground(page == nil ? AtlasStyle.subtle : AtlasStyle.surface)
             .presentationBackgroundInteraction(.enabled)
@@ -150,6 +153,11 @@ struct AtlasSettings: View {
                 }
                 group("On this phone") {
                     setting("Location and Bluetooth", icon: "location", page: .permissions)
+                    AtlasDivider()
+                    Button { showContacts = true } label: {
+                        settingsRow("Private contacts", icon: "person.2")
+                    }
+                    .buttonStyle(.plain)
                     AtlasDivider()
                     setting("Sharing and privacy", icon: "antenna.radiowaves.left.and.right", page: .sharing)
                     AtlasDivider()

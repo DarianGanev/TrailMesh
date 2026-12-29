@@ -22,6 +22,8 @@
 	<string>$(CURRENT_PROJECT_VERSION)</string>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
+	<key>NSCameraUsageDescription</key>
+	<string>Scan another hiker’s TrailMesh contact code in person.</string>
 	<key>NSBluetoothAlwaysUsageDescription</key>
 	<string>TrailMesh exchanges signed public reports with nearby unverified phones only during a user-started, consented session while this app is open.</string>
 	<key>NSBonjourServices</key>
