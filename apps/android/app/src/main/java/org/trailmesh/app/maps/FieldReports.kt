@@ -142,6 +142,10 @@ internal class FieldReports(
             removeExpired.isEnabled = !storageBusy && !clockRecoveryNeeded
         }
         sheet.content(panel)
+        sheet.disclosure("Online reports", onlineReports(activity, atlas, scope) {
+            refreshOpenReports()
+            saved()
+        })
         val storageDisclosure = sheet.disclosure("Report storage", storage)
         sheet.footer(atlas.button(if (withoutMap == null) "Leave a report" else "Browse offline maps", primary = true) {
             dialog.dismiss()
@@ -390,6 +394,9 @@ internal class FieldReports(
             addView(atlas.text("Signature checked. The trail conditions come from the reporter.", 13f, atlas.muted))
         }
         sheet.disclosure("Report details", metadata)
+        if (report.isLocal && report.isCurrentAt(System.currentTimeMillis()) && !DiagnosticReportFixture.matches(report)) {
+            sheet.disclosure("Publish online", onlineReports(activity, atlas, scope, report.bundleID) {})
+        }
         if (showOnMap || fromMap) {
             val label = if (fromMap) "Return to map" else "Show on map"
             sheet.footer(atlas.button(label, primary = true) {

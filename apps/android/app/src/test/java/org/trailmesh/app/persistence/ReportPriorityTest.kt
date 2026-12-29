@@ -12,6 +12,8 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.trailmesh.app.exchange.*
+import org.trailmesh.app.maps.reportEndpoint
+import org.trailmesh.app.maps.importFeed
 import org.trailmesh.app.relevance.*
 import org.trailmesh.app.security.ReportSigner
 
@@ -30,6 +32,30 @@ class ReportPriorityTest {
     private suspend fun save(db: ReportRepository, category: String, status: String, lat: Long = 0): String {
         val draft = ReportDraft(category, status, now, lat, 0, 1, "", now + 7_200_000, 12)
         return (db.author(draft, signer, now) as StoreOutcome.Stored).id
+    }
+
+    @Test fun onlyHttpsOriginsCanBeReportServers() {
+        assertEquals("https://example.org/v1/reports", reportEndpoint("https://example.org/").toString())
+        for (invalid in listOf("http://example.org", "https://user@example.org", "https://example.org/?q=1", "https://example.org/path")) {
+            assertTrue(runCatching { reportEndpoint(invalid) }.isFailure)
+        }
+    }
+
+    @Test fun onlineCopiesAreTerminalAndCannotDrainNearbyGrants() = runBlocking {
+        val db = ReportRepository.open(context, UUID.randomUUID().toString())
+        val reader = ReportRepository.open(context, UUID.randomUUID().toString())
+        val id = save(db, "trail", "icy")
+        val wire = db.loadForExchange(id, now)!!.wire
+        val line = java.util.Base64.getEncoder().encodeToString(wire)
+        val result = importFeed(reader, listOf(line, line, "!!!")) { now }
+        assertEquals("New reports saved: 1. Rejected: 1.", result)
+        assertTrue(id in reader.currentIDs(listOf(id), now))
+        assertNull(reader.loadForExchange(id, now))
+        assertEquals(StoreOutcome.Duplicate(id), db.ingestOnline(wire) { now })
+        assertEquals(12, db.loadForExchange(id, now)!!.descriptor.hops)
+        assertTrue(reader.ingestOnline(byteArrayOf(1)) { now } is StoreOutcome.Rejected)
+        reader.close()
+        db.close()
     }
 
     @Test fun splitSurvivesRestartAndLostConfirmation() = runBlocking {

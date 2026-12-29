@@ -207,12 +207,16 @@ private constructor(
         return store(wire.copyOf(), clock, false, hopsAfterReceipt = hopsAfterReceipt)
     }
 
+    internal suspend fun ingestOnline(wire: ByteArray, clock: () -> Long): StoreOutcome =
+        store(wire.copyOf(), clock, local = false, hopsAfterReceipt = 0, downloaded = true)
+
     private suspend fun store(
         wire: ByteArray,
         clock: () -> Long,
         local: Boolean,
         minimumNow: Long = 0,
         hopsAfterReceipt: Int? = null,
+        downloaded: Boolean = false,
     ): StoreOutcome {
         currentCoroutineContext().ensureActive()
         val validationNow = clock()
@@ -241,7 +245,7 @@ private constructor(
                                 !existing.verified.signature.contentEquals(report.signature)
                         )
                             throw ReportStoreException(StoreFailure.CORRUPT_STORED_REPORT)
-                        if (hopsAfterReceipt != null && !existing.report.isExpired) {
+                        if (!downloaded && hopsAfterReceipt != null && !existing.report.isExpired) {
                             val remaining = minOf(existing.remainingHops, hopsAfterReceipt)
                             db.execSQL(
                                 "INSERT OR REPLACE INTO report_forwarding VALUES(?,?)",

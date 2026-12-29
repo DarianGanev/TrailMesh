@@ -18,6 +18,26 @@ final class ReportPriorityTests: XCTestCase {
         return id
     }
 
+    func testOnlineCopiesAreTerminalAndCannotDrainNearbyGrants() async throws {
+        let db = try ReportRepository(path: ":memory:")
+        let reader = try ReportRepository(path: ":memory:")
+        let id = try await save(db, "trail", "icy")
+        let outgoing = try await db.loadOutgoing(id, now: now)
+        let wire = try XCTUnwrap(outgoing).wire
+        let stored = try await reader.ingestOnline(wire, now: now)
+        let local = try await db.isLocalReport(id)
+        let remote = try await reader.isLocalReport(id)
+        let terminal = try await reader.loadOutgoing(id, now: now)
+        let duplicate = try await db.ingestOnline(wire, now: now)
+        let retained = try await db.loadOutgoing(id, now: now)
+        XCTAssertTrue(local)
+        XCTAssertFalse(remote)
+        XCTAssertEqual(stored, .stored(id))
+        XCTAssertNil(terminal)
+        XCTAssertEqual(duplicate, .duplicate(id))
+        XCTAssertEqual(retained?.descriptor.hops, 12)
+    }
+
     func testSplitPersistsWithoutConfirmation() async throws {
         let path = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: path) }
