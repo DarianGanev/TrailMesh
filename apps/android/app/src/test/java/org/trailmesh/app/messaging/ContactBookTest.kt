@@ -2,6 +2,7 @@ package org.trailmesh.app.messaging
 
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.BinaryBitmap
+import com.google.zxing.DecodeHintType
 import com.google.zxing.RGBLuminanceSource
 import com.google.zxing.common.HybridBinarizer
 import com.google.zxing.qrcode.QRCodeReader
@@ -21,11 +22,12 @@ class ContactBookTest {
         val matrix = QRCodeWriter().encode(card.qr, BarcodeFormat.QR_CODE, 500, 500)
         val pixels = IntArray(500 * 500) { if (matrix[it % 500, it / 500]) 0 else -1 }
         val bitmap = BinaryBitmap(HybridBinarizer(RGBLuminanceSource(500, 500, pixels)))
-        val scanned = scanCard(QRCodeReader().decode(bitmap).text)
+        val result = QRCodeReader().decode(bitmap, mapOf(DecodeHintType.PURE_BARCODE to true))
+        val scanned = scanCard(result.text)
         val saved = book.add(" Иван ", scanned, card.fingerprint)
         val bytes = saved.seal(key)
         val loaded = ContactBook.open(key, bytes)
-        assertEquals(book.mailbox.card.qr, loaded.mailbox.card.qr)
+        assertTrue(book.mailbox.card.digest == loaded.mailbox.card.digest)
         val recipient = loaded.contacts.getValue("Иван")
         val pending = loaded.mailbox.send(recipient, "Meet at the hut", 100)
         val sender = VerifiedContact.confirm(book.mailbox.card, book.mailbox.card.fingerprint)
