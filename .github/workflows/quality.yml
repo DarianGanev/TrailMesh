@@ -6,6 +6,11 @@ on:
     branches: [main, develop]
     tags: ['v[0-9]*.[0-9]*.[0-9]*']
   workflow_dispatch:
+    inputs:
+      mountains:
+        description: Only build the Pirin and Vitosha map packs
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -16,6 +21,12 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  mountain-packs:
+    if: github.event_name == 'workflow_dispatch' && inputs.mountains
+    uses: ./.github/workflows/map-region.yml
+    with:
+      mountains: true
+
   map-region-build:
     name: Prepare real offline Rila data
     needs: change-detection
@@ -30,6 +41,7 @@ jobs:
 
   change-detection:
     name: Change detection
+    if: github.event_name != 'workflow_dispatch' || !inputs.mountains
     runs-on: ubuntu-latest
     outputs:
       android: ${{ steps.filter.outputs.android }}
@@ -69,6 +81,7 @@ jobs:
 
   protocol-contracts:
     name: Protocol and transport contracts
+    if: github.event_name != 'workflow_dispatch' || !inputs.mountains
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
