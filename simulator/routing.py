@@ -1,11 +1,12 @@
 """Private-message and public-report baselines. Times are seconds, sizes are bytes."""
 
-from collections import defaultdict
+from collections import Counter, defaultdict
 from dataclasses import dataclass, replace
 from heapq import merge
 from math import ceil
 from random import Random
 
+from .georoute import cell
 from .mobility import SCENARIOS, pairs, walk
 
 REPORT_POLICIES = ("direct", "epidemic", "spray")
@@ -72,7 +73,7 @@ def inject_failures(contacts, config, seed):
             yield contact
 
 
-def generate(config, seed):
+def generate(config, seed, *, on_centers=None):
     if config["schema"] != 1 or config["scenario"] not in SCENARIOS:
         raise ValueError("Expected a supported v1 scenario")
     for key in ("seed", "nodes", "trail_segments", "duration_s", "step_s", "messages",
@@ -113,6 +114,8 @@ def generate(config, seed):
             sites = {node: site for site, group in groups.items() for node in group}
             if now == 0:
                 centers = sites
+                if on_centers is not None:
+                    on_centers(centers)
             for m in scheduled[now]:
                 site = sites[m.source]
                 recipients = tuple(node for node in nodes if node != m.source and
@@ -155,11 +158,13 @@ class History:
         return self.scores[peer].get(destination, 0) > self.scores[sender].get(destination, 0) + 0.05
 
 
-def replay(config, messages, contacts, policy):
+def replay(config, messages, contacts, policy, *, ranker=None):
     """Replay one workload without sharing delivery state between carriers."""
     if policy not in POLICIES:
         raise ValueError(policy)
     public = config.get("workload") == "reports"
+    if ranker is not None and (not public or policy != "spray"):
+        raise ValueError("GeoRoute ranks only limited-copy public reports")
     if public and policy == "prophet":
         raise ValueError("PRoPHET needs a single destination")
     ack = config.get("ack_bytes", 0)
@@ -218,6 +223,8 @@ def replay(config, messages, contacts, policy):
             len(buffers[a]) + len(buffers[b]))
         if policy == "prophet":
             used += config["history_entry_bytes"] * (len(history.scores[a]) + len(history.scores[b]))
+        if ranker is not None:
+            used += ranker.exchange_bytes(a, b)
         control += min(used, limit)
         if used > limit:
             continue
@@ -233,6 +240,8 @@ def replay(config, messages, contacts, policy):
 
         offers = []
         for sender, peer in ((a, b), (b, a)):
+            if ranker is not None:
+                counts = Counter(cell(m.site) for m in buffers[sender])
             for m, tokens in buffers[sender].items():
                 if not tokens or m in buffers[peer]:
                     continue
@@ -242,10 +251,14 @@ def replay(config, messages, contacts, policy):
                         continue
                     if policy == "prophet" and not history.improves(sender, peer, m.destination):
                         continue
-                offers.append((not terminal, m.created, m.id, sender, peer, m))
+                priority = 0.0
+                if ranker is not None:
+                    priority = ranker.priority(sender, peer, m.id, m.site, m.size, now - m.created,
+                                               m.expires - m.created, counts[cell(m.site)])
+                offers.append((not terminal, -priority, m.created, m.id, sender, peer, m))
 
         accepted = False
-        for forwarding, _, _, sender, peer, m in sorted(offers):
+        for forwarding, _, _, _, sender, peer, m in sorted(offers):
             finish = used + m.size + config["frame_bytes"]
             at = now + contact.setup + ceil((finish - ack) / speed)
             if finish > budget or at >= m.expires:
