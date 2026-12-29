@@ -24,4 +24,6 @@ jobs:
         run: |
           python -m simulator.run --scenario all --out "$RUNNER_TEMP/first"
           python -m simulator.run --scenario all --out "$RUNNER_TEMP/second"
+          python -m simulator.run --scenario all --workload reports --failures --out "$RUNNER_TEMP/first/reports"
+          python -m simulator.run --scenario all --workload reports --failures --out "$RUNNER_TEMP/second/reports"
           diff -r "$RUNNER_TEMP/first" "$RUNNER_TEMP/second"

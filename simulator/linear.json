@@ -17,5 +17,9 @@
   "control_bytes": 128,
   "inventory_entry_bytes": 16,
   "history_entry_bytes": 12,
-  "frame_bytes": 64
+  "frame_bytes": 64,
+  "ack_bytes": 16,
+  "setup_failure_probability": 0.1,
+  "disconnect_probability": 0.25,
+  "interest_radius_segments": 3
 }

@@ -1,14 +1,15 @@
-"""Private-message baselines. Times are seconds, sizes are bytes."""
+"""Private-message and public-report baselines. Times are seconds, sizes are bytes."""
 
 from collections import defaultdict
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from heapq import merge
 from math import ceil
 from random import Random
 
 from .mobility import SCENARIOS, pairs, walk
 
-POLICIES = ("direct", "epidemic", "spray", "prophet")
+REPORT_POLICIES = ("direct", "epidemic", "spray")
+POLICIES = (*REPORT_POLICIES, "prophet")
 
 
 @dataclass(frozen=True)
@@ -22,6 +23,17 @@ class Message:
 
 
 @dataclass(frozen=True)
+class Report:
+    created: int
+    id: int
+    source: int
+    site: tuple[int, int]
+    recipients: tuple[int, ...]
+    size: int
+    expires: int
+
+
+@dataclass(frozen=True)
 class Contact:
     start: int
     a: int
@@ -29,6 +41,35 @@ class Contact:
     duration: int
     setup: int
     discovered: bool
+    setup_failed: bool = False
+    cutoff_bytes: int | None = None
+
+
+def relevant(site, center, scenario, radius):
+    arm, distance = site
+    other, offset = center
+    if arm == other:
+        return abs(distance - offset) <= radius
+    return scenario != "synthetic-isolated" and distance + offset <= radius
+
+
+def inject_failures(contacts, config, seed):
+    # Draw independently of the walk and of the amount each policy sends.
+    rng = Random(f"links-{seed}")
+    setup = config["setup_failure_probability"]
+    drop = config["disconnect_probability"]
+    if not (0 <= setup <= 1 and 0 <= drop <= 1):
+        raise ValueError("Invalid failure probability")
+    for contact in contacts:
+        budget = (contact.duration - contact.setup) * config["goodput_bytes_s"]
+        if not contact.discovered or budget <= 0:
+            yield contact
+        elif rng.random() < setup:
+            yield replace(contact, setup_failed=True)
+        elif rng.random() < drop:
+            yield replace(contact, cutoff_bytes=rng.randrange(budget))
+        else:
+            yield contact
 
 
 def generate(config, seed):
@@ -54,12 +95,36 @@ def generate(config, seed):
         messages.append(Message(start, i, source, destination, config["payload_bytes"],
                                 start + config["ttl_s"]))
 
+    if config.get("workload", "private") not in ("private", "reports"):
+        raise ValueError("Invalid workload")
+    public = config.get("workload") == "reports"
+    scheduled = defaultdict(list)
+    if public:
+        radius = config["interest_radius_segments"]
+        if type(radius) is not int or radius < 0:
+            raise ValueError("Invalid interest radius")
+        for m in messages:
+            scheduled[m.created].append(m)
+        messages = []
+
     contacts = []
     for now, groups in walk(config, rng):
+        if public and (now == 0 or now in scheduled):
+            sites = {node: site for site, group in groups.items() for node in group}
+            if now == 0:
+                centers = sites
+            for m in scheduled[now]:
+                site = sites[m.source]
+                recipients = tuple(node for node in nodes if node != m.source and
+                                   relevant(site, centers[node], config["scenario"], radius))
+                messages.append(Report(now, m.id, m.source, site, recipients, m.size, m.expires))
+
         for a, b in pairs(groups, config["scenario"], rng):
             contacts.append(Contact(now, a, b, min(step, end - now),
                                     rng.choice(config["setup_s"]),
                                     rng.random() < config["discovery_probability"]))
+    if config.get("failures"):
+        contacts = list(inject_failures(contacts, config, seed))
     return sorted(messages, key=lambda m: (m.created, m.id)), contacts
 
 
@@ -91,61 +156,87 @@ class History:
 
 
 def replay(config, messages, contacts, policy):
-    """Replay generated slots. Transfers commit atomically at the end of each frame."""
+    """Replay one workload without sharing delivery state between carriers."""
     if policy not in POLICIES:
         raise ValueError(policy)
+    public = config.get("workload") == "reports"
+    if public and policy == "prophet":
+        raise ValueError("PRoPHET needs a single destination")
+    ack = config.get("ack_bytes", 0)
+    if not 0 <= ack < config["frame_bytes"]:
+        raise ValueError("Confirmation must fit inside the frame overhead")
+    header = config["frame_bytes"] - ack
+    pending = defaultdict(dict)
     buffers = defaultdict(dict)
     history = History()
     events = []
     delivered = {}
     control = data = relay = successful = rejected = peak = 0
+    partial = lost = recovered = failed = missed = cut = 0
     capacity = config["buffer_bytes"]
     speed = config["goodput_bytes_s"]
 
     def expire(node, now):
         buffers[node] = {m: n for m, n in buffers[node].items() if m.expires > now}
 
-    def admit(node, message, copies):
-        nonlocal peak, rejected
+    def fits(node, message):
+        nonlocal rejected
         size = sum(m.size for m in buffers[node]) + message.size
         if size > capacity:
             rejected += 1
             return False
-        peak = max(peak, size)
-        buffers[node][message] = copies
         return True
+
+    def store(node, message, copies):
+        nonlocal peak
+        buffers[node][message] = copies
+        peak = max(peak, sum(m.size for m in buffers[node]))
 
     # Stable merge admits new messages before contacts in the same slot.
     timeline = merge(messages, contacts,
-                     key=lambda event: event.created if isinstance(event, Message) else event.start)
+                     key=lambda event: event.created if isinstance(event, (Message, Report)) else event.start)
     for event in timeline:
-        if isinstance(event, Message):
+        if isinstance(event, (Message, Report)):
             expire(event.source, event.created)
-            admit(event.source, event, config["tokens"])
+            if fits(event.source, event):
+                store(event.source, event, config["tokens"])
             continue
         contact = event
         now, a, b = contact.start, contact.a, contact.b
-        if not contact.discovered or contact.duration <= contact.setup:
+        if not contact.discovered:
+            missed += 1
+            continue
+        if contact.setup_failed or contact.duration <= contact.setup:
+            failed += 1
             continue
         expire(a, now)
         expire(b, now)
         budget = (contact.duration - contact.setup) * speed
+        limit = budget if contact.cutoff_bytes is None else contact.cutoff_bytes
+        cut += limit < budget
         used = config["control_bytes"] + config["inventory_entry_bytes"] * (
             len(buffers[a]) + len(buffers[b]))
         if policy == "prophet":
             used += config["history_entry_bytes"] * (len(history.scores[a]) + len(history.scores[b]))
-        control += min(used, budget)
-        if used > budget:
+        control += min(used, limit)
+        if used > limit:
             continue
         if policy == "prophet":
             history.meet(a, b, now)
+
+        # A completed inventory reconciles previously stored, unconfirmed grants.
+        for sender, peer in ((a, b), (b, a)):
+            for m, grant in pending.pop((sender, peer), {}).items():
+                if m in buffers[peer] and now + contact.setup + ceil(used / speed) < m.expires:
+                    buffers[peer][m] = grant
+                    recovered += 1
 
         offers = []
         for sender, peer in ((a, b), (b, a)):
             for m, tokens in buffers[sender].items():
                 if not tokens or m in buffers[peer]:
                     continue
-                terminal = peer == m.destination
+                terminal = peer in m.recipients if public else peer == m.destination
                 if not terminal:
                     if policy == "direct" or (policy != "epidemic" and tokens == 1):
                         continue
@@ -153,34 +244,62 @@ def replay(config, messages, contacts, policy):
                         continue
                 offers.append((not terminal, m.created, m.id, sender, peer, m))
 
-        before = len(events)
+        accepted = False
         for forwarding, _, _, sender, peer, m in sorted(offers):
             finish = used + m.size + config["frame_bytes"]
-            at = now + contact.setup + ceil(finish / speed)
+            at = now + contact.setup + ceil((finish - ack) / speed)
             if finish > budget or at >= m.expires:
                 continue
-            grant = 0
-            if forwarding:
-                grant = 1 if policy == "epidemic" else buffers[sender][m] // 2
-            if not admit(peer, m, grant):
+            if not fits(peer, m):
                 continue
+            sent = min(finish, limit) - used
+            payload = min(m.size, max(0, sent - header))
+            data += payload
+            control += sent - payload
+            if payload < m.size:
+                if sent:
+                    partial += 1
+                    events.append(dict(time=now + contact.setup + ceil(limit / speed),
+                                       message=m.id, sender=sender, receiver=peer,
+                                       delivered=False, interrupted=True, payload_bytes=payload))
+                break
+
+            confirmed = finish <= limit
+            grant = 0
+            if policy == "epidemic" and (forwarding or public):
+                grant = 1
+            elif forwarding:
+                grant = buffers[sender][m] // 2
+                buffers[sender][m] -= grant
+                if not confirmed:
+                    pending[sender, peer][m] = grant
+                    grant = 0
+            store(peer, m, grant)
+            accepted = True
+            used = finish
+            lost += not confirmed
             if forwarding:
                 relay += m.size
-                if policy != "epidemic":
-                    buffers[sender][m] -= grant
             else:
-                delivered[m.id] = at - m.created
-            used = finish
-            control += config["frame_bytes"]
-            data += m.size
+                delivered[m.id, peer] = at - m.created
             events.append(dict(time=at, message=m.id, sender=sender, receiver=peer,
-                               delivered=not forwarding, grant=grant, retained=buffers[sender][m]))
-        successful += len(events) > before
+                               delivered=not forwarding, confirmed=confirmed,
+                               grant=grant, retained=buffers[sender][m]))
+            if not confirmed:
+                break
+        successful += accepted
 
+    targets = sum(len(m.recipients) for m in messages) if public else len(messages)
     metrics = dict(generated=len(messages), delivered=len(delivered),
-                   delivery_ratio=len(delivered) / len(messages) if messages else None,
+                   targets=targets, delivery_ratio=len(delivered) / targets if targets else None,
+                   discovery_misses=missed, setup_failures=failed, disconnected_links=cut,
+                   partial_frames=partial, lost_confirmations=lost, recovered_grants=recovered,
                    mean_latency_s=sum(delivered.values()) / len(delivered) if delivered else None,
                    contacts=len(contacts), successful_contacts=successful,
                    control_bytes=control, payload_bytes=data, relay_bytes=relay,
                    radio_bytes=control + data, peak_bytes=peak, storage_rejections=rejected)
+    if public:
+        metrics["report_coverage"] = metrics["delivery_ratio"]
+        metrics["mean_fan_out"] = len(delivered) / len(messages) if messages else None
+        metrics["useful_pairs_per_mb"] = len(delivered) * 1_000_000 / (control + data) if control + data else None
     return metrics, sorted(events, key=lambda e: e["time"])
