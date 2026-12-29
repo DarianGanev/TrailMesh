@@ -167,7 +167,7 @@ struct AtlasSettings: View {
                     setting("Sharing and privacy", icon: "antenna.radiowaves.left.and.right", page: .sharing)
                     AtlasDivider()
                     setting("Appearance options", icon: "sun.max", detail: appearance.name, page: .appearance)
-                    if let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String {
+                    if let version = Bundle.main.object(forInfoDictionaryKey: "TrailMeshVersion") as? String {
                         AtlasDivider()
                         AtlasRow(title: "App version", icon: "app", detail: version)
                     }

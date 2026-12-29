@@ -4,6 +4,11 @@ plugins {
     id("com.google.devtools.ksp")
 }
 
+// Git runs the shared shell script on Windows as well as macOS and Linux.
+val (appVersion, buildNumber) = providers.exec {
+    commandLine("git", "-c", "alias.trailmesh-version=!sh apps/version.sh", "trailmesh-version")
+}.standardOutput.asText.get().trim().split(" ")
+
 android {
     namespace = "org.trailmesh.app"
     compileSdk = 36
@@ -11,8 +16,8 @@ android {
         applicationId = "org.trailmesh.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = buildNumber.toInt()
+        versionName = appVersion
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     compileOptions {

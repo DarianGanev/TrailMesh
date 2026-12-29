@@ -4,6 +4,7 @@ on:
   pull_request:
   push:
     branches: [main, develop]
+    tags: ['v[0-9]*.[0-9]*.[0-9]*']
   workflow_dispatch:
 
 permissions:
@@ -45,7 +46,7 @@ jobs:
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
           EVENT_NAME: ${{ github.event_name }}
         run: |
-          if [[ "$EVENT_NAME" == "workflow_dispatch" || -z "$BASE_SHA" || "$BASE_SHA" =~ ^0+$ ]] \
+          if [[ "$GITHUB_REF" == refs/tags/* || "$EVENT_NAME" == "workflow_dispatch" || -z "$BASE_SHA" || "$BASE_SHA" =~ ^0+$ ]] \
              || ! git cat-file -e "${BASE_SHA}^{commit}" 2>/dev/null; then
             changed_paths="apps/__run_all__"
           else
@@ -156,6 +157,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
@@ -179,6 +181,10 @@ jobs:
         run: |
           bash ../../tools/restore-python-tools.sh
           python ../../tools/ci/check_junit.py app/build/test-results/testDebugUnitTest
+          read -r version build <<< "$(sh ../version.sh)"
+          metadata=app/build/outputs/apk/debug/output-metadata.json
+          jq -e --arg version "$version" --argjson build "$build" \
+            '.elements[0] | .versionName == $version and .versionCode == $build' "$metadata"
           git diff --exit-code -- app/schemas
           test -z "$(git status --porcelain -- app/schemas)"
       - name: Independently validate Android-authored signed report
@@ -445,6 +451,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          fetch-depth: 0
           persist-credentials: false
       - name: Select Xcode 26.6
         run: |
@@ -566,6 +573,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          fetch-depth: 0
           persist-credentials: false
       - name: Select Xcode with Swift 6.1
         run: sudo xcode-select -s /Applications/Xcode_16.4.app/Contents/Developer
@@ -618,6 +626,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          fetch-depth: 0
           persist-credentials: false
       - name: Select Xcode 26.6
         run: |
@@ -634,6 +643,10 @@ jobs:
           app="$RUNNER_TEMP/TrailMeshProductDevice/Build/Products/Debug-iphoneos/TrailMesh.app"
           test -d "$app"
           test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$app/Info.plist")" = 'org.trailmesh.ios'
+          read -r version build <<< "$(sh ../version.sh)"
+          test "$(/usr/libexec/PlistBuddy -c 'Print TrailMeshVersion' "$app/Info.plist")" = "$version"
+          test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$app/Info.plist")" = "${version%%-*}"
+          test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleVersion' "$app/Info.plist")" = "$build"
           xcrun lipo -archs "$app/TrailMesh" | grep -qw arm64
           mkdir -p "$RUNNER_TEMP/TrailMeshProductPackage/Payload" "$RUNNER_TEMP/TrailMeshProductOutput"
           ditto "$app" "$RUNNER_TEMP/TrailMeshProductPackage/Payload/TrailMesh.app"
