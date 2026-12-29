@@ -111,3 +111,50 @@ Participation grows from zero through 20%, 50%, 80% and 100% in a fixed random o
 In `simulator/results/corridors`, the manifest records provenance and `runs.csv` contains 4,320 replays. The 2, 4, 8 and 16 token budgets limit forwarding carriers. Terminal saves cost no tokens. In `summary.csv`, coverage differences use the paired bootstrap above in percentage points. References are limited copies, GeoRoute without sharing, the same policy with accurate information and its two-token run.
 
 At eight tokens, limited copies reached 35.18% of eligible pairs on baseline links and 33.21% on constrained links. GeoRoute with 50% accurate sharing reached 35.18% and 33.03%. Full sharing on constrained links produced 32.88% with either accurate or wrong paths. These results describe one overlapping network with synthetic movement and radio settings.
+
+## Can readers carry reports?
+
+After building `trails.json` above, run `python -m simulator.reader_experiment` and
+`python -m simulator.reader_summary`. Results go to `simulator/results/readers`.
+The original experiments still give interested readers terminal copies.
+
+GeoRoute v1 sorts offers within a contact. If all offers fit, that order rarely
+matters. A reader who receives a terminal copy cannot pass it on, even if they
+are the only path to another reader. The new experiment separates this decision
+from offer ranking.
+
+- `split` lets readers share the same eight forwarding tokens as other carriers.
+  A sender with two or more tokens grants half, rounded down. With one token it
+  can still deliver a terminal copy. Missing confirmations suspend grants until
+  the same peers reconcile. A reader's first save still counts once.
+- `protected` adds a storage rule. Decline a relay-only offer if accepting it
+  would push total occupancy past half the buffer. Locally useful reports and
+  new observations can fill the rest. Oldest offers go first within each class.
+- `ranked` adds v1 scoring without sharing. `padded` also charges the exact
+  disclosure bytes while ignoring cells. `shared` uses those cells for ranking
+  at the same cost. The v1 comparison uses the same participating hikers.
+  Direct, epidemic and original limited copies (`spray`) run on every trace.
+
+Tuning used seeds 6000-6004 on mapped and branching trails. Binary splitting
+beat giving readers one token or all but one. Half-buffer admission balanced
+coverage on ordinary and constrained links. Evaluation used new seeds 6100-6129
+on five layouts, with baseline, constrained and interrupted links. Interrupted
+runs add the setup failures and cutoffs described above to constrained links.
+The 4,050 runs use the same eligibility assumption as each original layout.
+Summary intervals resample paired seeds within each layout and link profile.
+
+Mapped trails, pooled over eligible reader-report pairs:
+
+| Links | v1 | Split | Protected | Shared | Epidemic | Protected minus v1, 95% interval (pp) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Baseline | 35.55% | 62.84% | 62.77% | 62.78% | 68.55% | +26.04 to +28.46 |
+| Constrained | 33.11% | 53.80% | 53.87% | 52.62% | 56.30% | +19.91 to +21.62 |
+| Interrupted | 27.68% | 48.50% | 48.54% | 47.80% | 51.22% | +20.05 to +21.71 |
+
+Protected forwarding used 1.38 MB per baseline mapped run versus 1.00 MB for
+v1 and 1.87 MB for epidemic. It reached 91.1% of temporally reachable pairs.
+On the synthetic linear layout it lost 0.10 percentage point to v1 on baseline
+links. On constrained linear links it gained 10.96 points. The gains come
+mainly from granting readers forwarding rights and keeping space for useful
+reports. Coarse route disclosure showed no consistent coverage advantage.
+These runs measure first saves, without extra credit for urgent reports.
