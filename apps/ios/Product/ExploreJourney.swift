@@ -54,12 +54,22 @@ struct ExplorePlaceDetails: View {
         return entry
     }
 
-    private var photos: [Photo] { guide?.photos ?? [] }
+    private static let previews: [String: Photo] = {
+        guard let file = Bundle.main.url(forResource: "photos", withExtension: "json", subdirectory: "guides"),
+              let data = try? Data(contentsOf: file) else { return [:] }
+        return (try? JSONDecoder().decode([String: Photo].self, from: data)) ?? [:]
+    }()
+
+    private var photos: [Photo] {
+        if let guide { return guide.photos }
+        if let preview = Self.previews[place.id], preview.source == facts?.image { return [preview] }
+        return []
+    }
 
     static let hutID = "way/91744897"
     static let summitID = "node/274078291"
     private static let hutSite = URL(string: "https://www.btsbg.org/hizhi/hizha-malovica")!
-    private static let hutArticle = URL(string: "https://bg.wikipedia.org/wiki/Р СљР В°Р В»РЎРЉР С•Р Р†Р С‘РЎвЂ Р В°_(РЎвЂ¦Р С‘Р В¶Р В°)")!
+    private static let hutArticle = URL(string: "https://bg.wikipedia.org/wiki/Мальовица_(хижа)")!
     private static let hutPhone = URL(string: "tel:+359882966301")!
     private static let elevations: [String: Int] = {
         guard let data = NSDataAsset(name: "PlaceElevations")?.data else { return [:] }
@@ -68,6 +78,8 @@ struct ExplorePlaceDetails: View {
 
     let place: Place
     let manifest: RegionManifest
+    let facts: PlaceFacts?
+    let distance: Double?
     let canPlan: Bool
     let reportCount: Int
     let showOnMap: () -> Void
@@ -89,7 +101,7 @@ struct ExplorePlaceDetails: View {
                         if let guide {
                             Text(subtitle).font(.subheadline).foregroundStyle(AtlasStyle.muted)
                             if !photos.isEmpty { photoPreviews.padding(.top, 8) }
-                            if let height = guide.elevation ?? Self.elevations[place.id] {
+                            if let height = guide.elevation ?? facts?.elevation ?? Self.elevations[place.id] {
                                 AtlasRow(title: "Elevation", icon: "mountain.2", detail: "\(height.formatted()) m")
                             }
                             Text(guide.summary).font(.subheadline).lineSpacing(3).foregroundStyle(AtlasStyle.muted)
@@ -99,6 +111,19 @@ struct ExplorePlaceDetails: View {
                             }
                         } else {
                             Text(placeSummary).foregroundStyle(AtlasStyle.muted)
+                            if !photos.isEmpty { photoPreviews.padding(.top, 8) }
+                            if let summary = facts?.summary {
+                                Text(summary).font(.subheadline).lineSpacing(3)
+                            }
+                        }
+                        if let distance {
+                            let value = distance < 1000 ? "\(Int(distance)) m" : String(format: "%.1f km", distance / 1000)
+                            Text("\(value) away · straight line").font(.subheadline).foregroundStyle(AtlasStyle.muted)
+                        }
+                        if let attributes = facts?.attributes {
+                            ForEach(attributes.keys.sorted(), id: \.self) { key in
+                                Text("\(key) · \(attributes[key] ?? "")").font(.subheadline)
+                            }
                         }
                         VStack(spacing: 0) {
                             AtlasDivider()
@@ -106,10 +131,7 @@ struct ExplorePlaceDetails: View {
                             AtlasDivider()
                             journeyRow("Show on map", icon: "mappin.circle", action: showOnMap)
                         }
-                        if let guide {
-                            Link("Read on Wikipedia в†—", destination: guide.article)
-                                .font(.subheadline).underline().tint(AtlasStyle.accent).frame(minHeight: 44)
-                        }
+                        placeResources
                     }
                     .measureSheetSection()
                 }
@@ -170,7 +192,7 @@ struct ExplorePlaceDetails: View {
                     }
                     DisclosureGroup("Source and license") {
                         VStack(alignment: .leading, spacing: 10) {
-                            Link("\(photo.credit) В· Wikimedia Commons", destination: photo.source)
+                            Link("\(photo.credit) · Wikimedia Commons", destination: photo.source)
                             if let license = photo.licenseURL {
                                 Link(photo.license, destination: license)
                             } else {
@@ -193,11 +215,45 @@ struct ExplorePlaceDetails: View {
         }
     }
 
+    @ViewBuilder private var placeResources: some View {
+        if let landmarks = facts?.nearby, !landmarks.isEmpty {
+            DisclosureGroup("Nearby landmarks") {
+                VStack(alignment: .leading, spacing: 10) {
+                    Text("Straight-line distances").font(.caption).foregroundStyle(AtlasStyle.muted)
+                    ForEach(landmarks.indices, id: \.self) { index in
+                        let item = landmarks[index]
+                        HStack {
+                            Text(item.name)
+                            Spacer()
+                            Text(item.metres < 1000 ? "\(item.metres) m" : String(format: "%.1f km", Double(item.metres) / 1000))
+                        }
+                    }
+                }.font(.subheadline).padding(.vertical, 8)
+            }.frame(minHeight: 44)
+        }
+        if let article = guide?.article ?? facts?.article, article.scheme == "https",
+           ["bg.wikipedia.org", "en.wikipedia.org"].contains(article.host ?? "") {
+            Link("Read on Wikipedia ↗", destination: article)
+                .font(.subheadline).underline().tint(AtlasStyle.accent).frame(minHeight: 44)
+            if guide == nil && facts?.excerpt == true {
+                Link("Wikipedia contributors · CC BY-SA 4.0", destination: URL(string: "https://creativecommons.org/licenses/by-sa/4.0/")!)
+                    .font(.caption).frame(minHeight: 44)
+            }
+        }
+        if photos.isEmpty, let image = facts?.image, image.scheme == "https", image.host == "commons.wikimedia.org" {
+            Link("Photo on Wikimedia Commons ↗", destination: image).frame(minHeight: 44)
+        }
+        if let id = facts?.wikidata, id.range(of: "^Q[1-9][0-9]*$", options: .regularExpression) != nil,
+           let url = URL(string: "https://www.wikidata.org/wiki/" + id) {
+            Link("Wikidata ↗", destination: url).frame(minHeight: 44)
+        }
+    }
+
     private var isMalyovitsaHut: Bool { place.id == Self.hutID }
 
     private var subtitle: String {
-        if isMalyovitsaHut { return "РҐРёР¶Р° РњР°Р»СЊРѕРІРёС†Р° В· Rila National Park" }
-        if place.id == Self.summitID { return "Р’СЂСЉС… РњР°Р»СЊРѕРІРёС†Р° В· Rila National Park" }
+        if isMalyovitsaHut { return "Хижа Мальовица · Rila National Park" }
+        if place.id == Self.summitID { return "Връх Мальовица · Rila National Park" }
         return place.kind == "hut" ? "Mountain hut" : "Summit"
     }
 
@@ -222,10 +278,10 @@ struct ExplorePlaceDetails: View {
         let elevation: Int? = switch place.id {
         case Self.hutID: 1976
         case Self.summitID: 2729
-        default: Self.elevations[place.id]
+        default: facts?.elevation ?? Self.elevations[place.id]
         }
         guard let elevation else { return kind }
-        return "\(kind) Р’В· \(elevation.formatted()) m"
+        return "\(kind) · \(elevation.formatted()) m"
     }
 
     private var phoneLink: some View {
@@ -346,9 +402,9 @@ struct ExploreScopedReports: View {
             if report.bundleID != current.last?.bundleID { AtlasDivider() }
         }
         if loading {
-            ProgressView("Loading reportsРІР‚В¦")
+            ProgressView("Loading reports…")
         } else if failed {
-            Text("CouldnРІР‚в„ўt load reports from this phone.").foregroundStyle(AtlasStyle.muted)
+            Text("Couldn’t load reports from this phone.").foregroundStyle(AtlasStyle.muted)
             Button("Try again") { loadRequest = UUID() }.frame(minHeight: 44)
         } else if hasMore {
             Button("Load more reports") { loadRequest = UUID() }.frame(minHeight: 44)
@@ -408,7 +464,7 @@ struct CairnProfile: View {
         let samples = route.elevationMeters
         guard let selection, samples.count > 1 else { return "Slide along the trail" }
         let index = Int((selection * Double(samples.count - 1)).rounded())
-        return (route.distanceKm * selection).formatted(.number.precision(.fractionLength(1))) + " km Р’В· " + metres(samples[index])
+        return (route.distanceKm * selection).formatted(.number.precision(.fractionLength(1))) + " km · " + metres(samples[index])
     }
 
     var body: some View {
@@ -549,7 +605,7 @@ struct CairnRouteReports: View {
                         Text(hiking ? "\(recent.count) trail report\(recent.count == 1 ? "" : "s")" : latest.status.capitalized)
                         HStack(spacing: 4) {
                             Text(hiking ? latest.status.capitalized : ReportCategory.title(for: latest))
-                            Text("Р’В·")
+                            Text("·")
                             Text(ExploreReportDetails.date(latest.observedAt), style: .relative)
                         }.font(.footnote).foregroundStyle(AtlasStyle.muted)
                     }

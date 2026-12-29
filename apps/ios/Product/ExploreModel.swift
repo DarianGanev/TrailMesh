@@ -20,6 +20,7 @@ final class ExploreMapResources: Sendable {
     let region: InstalledRegion
     let styleURL: URL
     let places: PlaceIndex
+    let details: [String: PlaceFacts]
     private let store: RegionStore
     private let lease: PackLease
 
@@ -29,6 +30,7 @@ final class ExploreMapResources: Sendable {
             root: region.root,
             files: Set(region.manifest.files.map(\.path))
         )
+        details = PlaceFacts.load(region: region)
         places = try PlaceIndex(data: Data(contentsOf: region.root.appendingPathComponent("places.json")))
         styleURL = URL.temporaryDirectory.appendingPathComponent("trailmesh-explore-\(UUID().uuidString).json")
         try Self.exploreStyle(style).write(to: styleURL, options: .atomic)
@@ -305,5 +307,35 @@ final class ExploreModel {
         } catch {
             state = .mapFailed
         }
+    }
+}
+
+
+struct PlaceFacts: Decodable, Sendable {
+    struct Landmark: Decodable, Sendable {
+        let name: String
+        let metres: Int
+    }
+
+    let kind: String
+    let elevation: Int?
+    let summary: String?
+    let attributes: [String: String]?
+    let nearby: [Landmark]?
+    let article: URL?
+    let image: URL?
+    let wikidata: String?
+    let excerpt: Bool?
+
+    static func load(region: InstalledRegion) -> [String: PlaceFacts] {
+        let source: URL?
+        if let file = region.manifest.files.first(where: { $0.path == "details.json" }) {
+            guard file.bytes <= 8 * 1024 * 1024 else { return [:] }
+            source = region.root.appendingPathComponent(file.path)
+        } else {
+            source = Bundle.main.url(forResource: "details", withExtension: "json", subdirectory: "guides")
+        }
+        guard let source, let data = try? Data(contentsOf: source) else { return [:] }
+        return (try? JSONDecoder().decode([String: PlaceFacts].self, from: data)) ?? [:]
     }
 }

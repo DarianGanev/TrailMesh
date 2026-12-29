@@ -142,7 +142,7 @@ class MainActivity : Activity() {
             fieldRoutes?.planFromLocation(place)
         }, ::focusPlace, { place ->
             mapReports.count { RouteParser.distance(place.point, MapPoint(it.latE7, it.lonE7)) <= 1000 }
-        }, { fieldRoutes?.following == false })
+        }, { fieldRoutes?.following == false }, { location.current()?.mapPoint() })
     }
     private val location by lazy { FieldLocation(this, ::showLocation) }
     private var locationRequested = false

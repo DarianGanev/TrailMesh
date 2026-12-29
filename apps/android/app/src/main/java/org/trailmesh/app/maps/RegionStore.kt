@@ -94,7 +94,11 @@ class HttpsAssetTransport : AssetTransport {
 }
 
 data class InstalledRegion(val manifest: RegionManifest, val directory: File) {
-    fun places() = PlaceIndex.parse(File(directory, "places.json").readBytes(), manifest.bounds)
+    fun places(): PlaceIndex {
+        val details = manifest.files.firstOrNull { it.path == "details.json" && it.bytes <= 8 * 1024 * 1024 }
+            ?.let { entry -> PlaceFacts.readOptional { File(directory, entry.path).inputStream() } }.orEmpty()
+        return PlaceIndex.parse(File(directory, "places.json").readBytes(), manifest.bounds, details)
+    }
 
     fun style() =
         ClosedStyle.resolve(File(directory, "style.json").readBytes(), manifest, directory)

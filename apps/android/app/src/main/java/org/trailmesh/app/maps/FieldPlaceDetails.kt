@@ -23,6 +23,7 @@ internal class FieldPlaceDetails(
     private val focus: (MountainPlace, Boolean) -> Unit,
     private val reportCount: (MountainPlace) -> Int,
     private val canPlan: () -> Boolean,
+    private val position: () -> MapPoint?,
 ) {
     private var dialog: Dialog? = null
     private val elevations by lazy {
@@ -31,6 +32,12 @@ internal class FieldPlaceDetails(
         }
     }
 
+    private val previews by lazy {
+        activity.assets.open("guides/photos.json").bufferedReader().use {
+            Gson().fromJson<Map<String, GuidePhoto>>(it, object : TypeToken<Map<String, GuidePhoto>>() {}.type)
+        }
+    }
+    private val bundled by lazy { PlaceFacts.read(activity.assets.open("guides/details.json")) }
     private val guides by lazy { PlaceGuides.read(activity.assets) }
 
     private val preferences = activity.getSharedPreferences("saved-places", 0)
@@ -39,31 +46,44 @@ internal class FieldPlaceDetails(
     fun show(place: MountainPlace) {
         val knownHut = place.id == "way/91744897"
         val guide = guides[place.id]?.takeIf { it.kind == place.kind }
+        val facts = place.facts ?: bundled[place.id]?.takeIf { it.kind == place.kind }
+        val images = guide?.photos ?: listOfNotNull(previews[place.id]?.takeIf { it.source == facts?.image })
         val summit = place.kind == "peak"
         val sheet = atlas.sheet(place.displayName, translucent = false)
         sheet.mapHeader(place.id in saved) { selected ->
             preferences.edit().putStringSet("ids", if (selected) saved + place.id else saved - place.id).apply()
         }
-        val height = guide?.elevation ?: elevations.optInt(place.id).takeIf { it > 0 }
+        val height = guide?.elevation ?: facts?.elevation ?: elevations.optInt(place.id).takeIf { it > 0 }
         val type = when (place.kind) {
             "hut" -> "Mountain hut"
             "shelter" -> "Shelter"
-            else -> "Summit"
+            "peak" -> "Summit"
+            "water" -> "Water source"
+            "trailhead" -> "Trailhead"
+            else -> "Place"
         }
         sheet.note(when {
-            knownHut -> "РҐРёР¶Р° РњР°Р»СЊРѕРІРёС†Р° В· Rila National Park"
-            summit -> "Р’СЂСЉС… РњР°Р»СЊРѕРІРёС†Р° В· Rila National Park"
+            knownHut -> "Хижа Мальовица · Rila National Park"
+            place.id == "node/274078291" -> "Връх Мальовица · Rila National Park"
             else -> type
         })
-        if (guide != null && guide.photos.isNotEmpty()) sheet.content(photos(guide.photos) { index ->
+        if (images.isNotEmpty()) sheet.content(photos(images) { index ->
             sheet.dialog.dismiss()
-            showPhoto(index, guide.photos, summit) { show(place) }
+            showPhoto(index, images, summit) { show(place) }
         })
         height?.let {
             sheet.content(atlas.detailRow("Elevation", icon = R.drawable.cairn_mountain,
                 detail = "%,d m".format(java.util.Locale.US, it)))
         }
-        guide?.let { sheet.note(it.summary) }
+        position()?.let {
+            val metres = RouteParser.distance(it, place.point).toInt()
+            val distance = if (metres < 1000) "$metres m" else "%.1f km".format(metres / 1000.0)
+            sheet.note("$distance away · straight line")
+        }
+        (guide?.summary ?: facts?.summary)?.let { sheet.note(it) }
+        facts?.attributes?.forEach { (key, value) ->
+            sheet.note("$key · $value")
+        }
         if (knownHut) {
             sheet.row("Call the hut") { open("tel:+359882966301", Intent.ACTION_DIAL) }
             sheet.row("Bulgarian Tourist Union") { open(HUT_SOURCE) }
@@ -76,7 +96,21 @@ internal class FieldPlaceDetails(
             sheet.dialog.dismiss()
             focus(place, false)
         }
-        if (guide != null) sheet.row("Read on Wikipedia ↗") { open(guide.article) }
+        if (facts != null && facts.nearby.isNotEmpty()) {
+            sheet.disclosure("Nearby landmarks", column().apply {
+                addView(atlas.text("Straight-line distances", 14f, atlas.muted))
+                for ((name, metres) in facts.nearby) {
+                    val distance = if (metres < 1000) "$metres m" else "%.1f km".format(metres / 1000.0)
+                    addView(atlas.detailRow(name, detail = distance))
+                }
+            })
+        }
+        (guide?.article ?: facts?.article)?.let { url -> sheet.row("Read on Wikipedia ↗") { open(url) } }
+        if (guide == null && facts?.excerpt == true) {
+            sheet.row("Wikipedia contributors · CC BY-SA 4.0") { open("https://creativecommons.org/licenses/by-sa/4.0/") }
+        }
+        if (images.isEmpty()) facts?.image?.let { url -> sheet.row("Photo on Wikimedia Commons ↗") { open(url) } }
+        facts?.wikidata?.let { id -> sheet.row("Wikidata ↗") { open("https://www.wikidata.org/wiki/$id") } }
         if (canPlan()) sheet.footer(atlas.button("Plan a hike", primary = true) {
             sheet.dialog.dismiss()
             plan(place)
@@ -164,14 +198,15 @@ internal class FieldPlaceDetails(
 
     companion object {
         fun supports(place: MountainPlace) = when (place.kind) {
-            "hut", "peak", "shelter" -> true
+            "hut", "peak", "shelter", "water", "trailhead", "place" -> true
             else -> false
         }
 
         fun reportsTitle(place: MountainPlace) = when (place.kind) {
             "hut" -> "Reports near the hut"
             "shelter" -> "Reports near the shelter"
-            else -> "Reports near the summit"
+            "peak" -> "Reports near the summit"
+            else -> "Reports near this place"
         }
 
         private const val HUT_SOURCE = "https://www.btsbg.org/hizhi/hizha-malovica"

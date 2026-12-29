@@ -12,6 +12,24 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [28])
 class PlaceGuideTest {
+    @Test fun unreadableExtrasLeaveTheMapUsable() {
+        assertTrue(PlaceFacts.readOptional { """{"node/1":{}}""".byteInputStream() }.isEmpty())
+        assertTrue(PlaceFacts.readOptional { throw java.io.IOException() }.isEmpty())
+    }
+
+    @Test fun allIndexedKindsCanOpenOfflineDetails() {
+        val assets = ApplicationProvider.getApplicationContext<Context>().assets
+        val facts = PlaceFacts.read(assets.open("guides/details.json"))
+        assertTrue(facts.size > 1000)
+        for ((id, record) in facts) {
+            assertTrue(FieldPlaceDetails.supports(MountainPlace(id, "Test", emptyList(), record.kind, MapPoint(0, 0))))
+            if (record.excerpt) assertNotNull(record.article)
+            assertTrue(record.nearby.size <= 3)
+        }
+        assertEquals("peak", facts.getValue("node/274078231").kind)
+        assertTrue(facts.getValue("way/359187851").nearby.isNotEmpty())
+    }
+
     @Test fun guidesMatchMapIDsAndIncludeOfflineImages() {
         val assets = ApplicationProvider.getApplicationContext<Context>().assets
         val guides = PlaceGuides.read(assets)

@@ -66,6 +66,7 @@ struct ExploreView: View {
     @State private var needsMapForNearby = false
     @AppStorage("trailmesh.launchMapCreditSeen") private var launchMapCreditSeen = false
     @State private var showingSearch = false
+    @State private var searchSelection: Place?
     @AppStorage("savedPlaces") private var savedPlaces = ""
     @AppStorage("savedRoute") private var savedRoute = ""
     @State private var savedGrade: Int?
@@ -580,6 +581,10 @@ struct ExploreView: View {
             if let place = selectedPlace {
                 ExplorePlaceDetails(
                     place: place, manifest: resources.region.manifest,
+                    facts: resources.details[place.id].flatMap { $0.kind == place.kind ? $0 : nil },
+                    distance: location.recentFix.map {
+                        $0.distance(from: CLLocation(latitude: Double(place.latE7) / 1e7, longitude: Double(place.lonE7) / 1e7))
+                    },
                     canPlan: !route.navigating,
                     reportCount: nearbyCount(place, resources),
                     showOnMap: {
@@ -626,10 +631,14 @@ struct ExploreView: View {
         }) {
             savedSheet(resources)
         }
-        .sheet(isPresented: $showingSearch) {
+        .sheet(isPresented: $showingSearch, onDismiss: {
+            if let place = searchSelection {
+                searchSelection = nil
+                openPlace(place)
+            }
+        }) {
             ExplorePlaceSearch(index: resources.places) { place in
-                selectedPlace = place
-                cameraRequest = ExploreCameraRequest(command: .place(place))
+                searchSelection = place
                 showingSearch = false
             }
             .atlasPresentation(0.86, fit: false)
