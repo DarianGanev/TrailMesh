@@ -48,6 +48,18 @@ Delivery ratio counts first destination acceptance by the end of the run over al
 
 These experiments exclude process crashes, real cryptographic operations and background behavior. Acceptance measures receiver storage, not proof of delivery at the sender. Use the phone tests for those observations.
 
+## Temporal reachability
+
+Each `simulator.run` seed folder includes `reachable.json` with the earliest arrival in seconds for each feasible target. The offline calculation replays time-ordered contacts independently of policy decisions. A carrier must already hold the item when a contact begins. A link needs discovery, setup, minimum inventory, framing and enough time to receive the payload before expiry. A missing confirmation does not undo receipt.
+
+The bound assumes each item can use a link alone, with unlimited storage and replication. It does not imply all feasible deliveries can happen together. In `metrics.csv`, `unreachable` counts targets outside that bound and `reachable_missed` counts the rest of the misses. Divide total deliveries by total reachable targets for pooled reachable coverage. A run with no paths leaves that rate blank.
+
+## Crash and recovery
+
+Run `python -m simulator.recovery` to write `simulator/results/recovery.csv`. A disposable Python process models a single transfer using separate sender and receiver SQLite files. It exits without cleanup immediately before or after a transaction commits or a control frame is handed off. The parent opens the same stores, checks durable state, retries with the original ID and repeats the exchange to test idempotence.
+
+The first 60 rows cover six relay stages at five token budgets. The final six cover destination storage, receipt transfer and sender confirmation. Empty fields do not apply. This fault model assumes the peers meet again before expiry and the retry completes. Native app restarts, actual radio behavior and power loss require separate tests.
+
 ## Sensitivity experiments
 
 Run the sweep with the standard library. The optional analysis step uses NumPy and Matplotlib (tested with 2.3.5 and 3.10.7).
