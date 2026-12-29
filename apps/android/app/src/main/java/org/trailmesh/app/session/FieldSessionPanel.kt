@@ -80,6 +80,7 @@ internal class FieldSessionPanel(
     private var stopAction: Button? = null
     private var settingsAction: Button? = null
     private var setup: LinearLayout? = null
+    private var proximityToggle: Switch? = null
     private var consentToggle: Switch? = null
     private var selection: FieldSessionPlan? = null
     private val consent get() = consentToggle?.isChecked == true
@@ -195,6 +196,13 @@ internal class FieldSessionPanel(
             setPadding(0, dp(8), dp(8), dp(8))
         })
         divider()
+        proximityToggle = Switch(activity).apply {
+            text = "Prioritize reports near my route or area center"
+            setTextColor(atlas.ink)
+            textSize = 15f
+            minHeight = dp(48)
+            switchPadding = dp(12)
+        }.also { addView(it, margin(top = 8)) }
         consentToggle = Switch(activity).apply {
             text = "Share public reports\nFor this session only"
             setCompoundDrawablesRelativeWithIntrinsicBounds(activity.getDrawable(R.drawable.ic_atlas_nearby)?.mutate()?.apply {
@@ -405,7 +413,9 @@ internal class FieldSessionPanel(
             button.setOnClickListener {
                 when (screen.command) {
                     Command.Choose -> if (consent && selection != null) {
-                        approved = selection
+                        approved = selection?.let {
+                            it.copy(context = it.context.copy(prioritizeNear = proximityToggle?.isChecked == true))
+                        }
                         startApproved()
                     }
                     Command.Resume -> startApproved()
@@ -433,6 +443,7 @@ internal class FieldSessionPanel(
         observedStopRevision = owner.stopRevision
         approved = null
         awaitingPermission = false
+        proximityToggle?.isChecked = false
         consentToggle?.isChecked = false
     }
 

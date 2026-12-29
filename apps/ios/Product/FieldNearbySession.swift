@@ -43,10 +43,11 @@ final class FieldNearbySession: NSObject, @preconcurrency CBCentralManagerDelega
         configuration(for: route) != nil
     }
 
-    func start(route: HikingRoute?, consent: Bool) {
+    func start(route: HikingRoute?, consent: Bool, prioritizeNear: Bool = false) {
         guard consent, !intended, foreground, let configuration = configuration(for: route) else { return }
         // Capture the route or area only at the user’s explicit start.
         context = configuration
+        context?.prioritizeNear = prioritizeNear
         intended = true
         didStop = false
         wasInterrupted = false
@@ -154,6 +155,7 @@ struct FieldNearbyView: View {
     let nearby: FieldNearbySession
     let route: HikingRoute?
     let pickArea: () -> Void
+    @State private var prioritizeNear = false
     @State private var consent = false
     @Environment(\.openURL) private var openURL
 
@@ -201,6 +203,8 @@ struct FieldNearbyView: View {
                     .accessibilityAddTraits(nearby.scope == .area ? .isSelected : [])
                     AtlasDivider()
                 }
+                Toggle("Prioritize reports near my route or area center", isOn: $prioritizeNear)
+                    .tint(AtlasStyle.accent)
                 Toggle(isOn: $consent) {
                     AtlasRow(title: "Share public reports", subtitle: "For this session only", icon: "antenna.radiowaves.left.and.right")
                 }
@@ -211,10 +215,10 @@ struct FieldNearbyView: View {
         } footer: {
             AtlasFooter {
                 if nearby.intended {
-                    Button("Stop sharing", role: .destructive) { nearby.stop(); consent = false }
+                    Button("Stop sharing", role: .destructive) { nearby.stop(); consent = false; prioritizeNear = false }
                         .buttonStyle(AtlasActionStyle(destructive: true))
                 } else {
-                    Button { nearby.start(route: route, consent: consent) } label: {
+                    Button { nearby.start(route: route, consent: consent, prioritizeNear: prioritizeNear) } label: {
                         Label("Start sharing", systemImage: "antenna.radiowaves.left.and.right")
                     }
                     .buttonStyle(AtlasActionStyle())

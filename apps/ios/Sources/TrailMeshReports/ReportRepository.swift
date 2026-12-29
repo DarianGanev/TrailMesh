@@ -354,8 +354,10 @@ public actor ReportRepository {
                   AND ((q.bundle_id IS NULL AND b.admitted_at_ms > ?) OR (q.bundle_id IS NOT NULL AND q.rate_hold_until_ms > ?))
                 """, arguments: [author, now - 3_600_000, now]) ?? 0
             let seenCount = try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM seen_ids") ?? 0
-            guard total + size <= 25 * 1024 * 1024, seenCount < 10_000,
-                  local || (remote + size <= 20 * 1024 * 1024 && authorCount < 20) else {
+            let reserve = !local && !ReportPriority.warning(category, status)
+            let remoteLimit: Int64 = 20 * 1024 * 1024 - (reserve ? ReportPriority.reserveBytes : 0)
+            guard total + size <= 25 * 1024 * 1024, seenCount < (reserve ? 9_999 : 10_000),
+                  local || (remote + size <= remoteLimit && authorCount < 20) else {
                 return .rejected(.quota)
             }
             try db.execute(sql: """

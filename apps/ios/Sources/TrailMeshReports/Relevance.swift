@@ -40,6 +40,7 @@ public struct RelevanceContext: Sendable {
     public let manualArea: RelevanceArea?
     public let gpsArea: RelevanceGPSArea?
     public let route: RelevanceRoute?
+    public var prioritizeNear = false
     private var malformed = false
     public init(manualArea: RelevanceArea? = nil, gpsArea: RelevanceGPSArea? = nil, route: RelevanceRoute? = nil) {
         self.manualArea = manualArea; self.gpsArea = gpsArea; self.route = route

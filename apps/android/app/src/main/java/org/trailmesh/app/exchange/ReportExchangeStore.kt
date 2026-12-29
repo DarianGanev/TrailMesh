@@ -9,6 +9,7 @@ data class InventoryPage(
     val reports: List<ReportDescriptor>,
     val nextCursor: String?,
     val hasMore: Boolean,
+    val priority: Map<String, Long> = emptyMap(),
 )
 
 class OutgoingReport(val descriptor: ReportDescriptor, wire: ByteArray) {
