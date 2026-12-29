@@ -6,6 +6,8 @@ from heapq import merge
 from math import ceil
 from random import Random
 
+from .mobility import SCENARIOS, pairs, walk
+
 POLICIES = ("direct", "epidemic", "spray", "prophet")
 
 
@@ -30,8 +32,8 @@ class Contact:
 
 
 def generate(config, seed):
-    if config["schema"] != 1 or config["scenario"] != "synthetic-linear":
-        raise ValueError("Expected a synthetic-linear v1 scenario")
+    if config["schema"] != 1 or config["scenario"] not in SCENARIOS:
+        raise ValueError("Expected a supported v1 scenario")
     for key in ("seed", "nodes", "trail_segments", "duration_s", "step_s", "messages",
                 "payload_bytes", "ttl_s", "buffer_bytes", "tokens", "goodput_bytes_s",
                 "control_bytes", "inventory_entry_bytes", "history_entry_bytes", "frame_bytes"):
@@ -52,26 +54,12 @@ def generate(config, seed):
         messages.append(Message(start, i, source, destination, config["payload_bytes"],
                                 start + config["ttl_s"]))
 
-    last = config["trail_segments"]
-    positions = [rng.randint(0, last) for _ in nodes]
-    directions = [rng.choice((-1, 1)) for _ in nodes]
     contacts = []
-    for now in range(0, end, step):
-        groups = defaultdict(list)
-        for node, position in enumerate(positions):
-            groups[position].append(node)
-            if position in (0, last):
-                directions[node] = 1 if position == 0 else -1
-            if rng.random() < 0.8:
-                positions[node] += directions[node]
-
-        # Each radio can serve one peer per step. Pair before applying any policy.
-        for group in groups.values():
-            rng.shuffle(group)
-            for a, b in zip(group[::2], group[1::2]):
-                contacts.append(Contact(now, a, b, min(step, end - now),
-                                        rng.choice(config["setup_s"]),
-                                        rng.random() < config["discovery_probability"]))
+    for now, groups in walk(config, rng):
+        for a, b in pairs(groups, config["scenario"], rng):
+            contacts.append(Contact(now, a, b, min(step, end - now),
+                                    rng.choice(config["setup_s"]),
+                                    rng.random() < config["discovery_probability"]))
     return sorted(messages, key=lambda m: (m.created, m.id)), contacts
 
 

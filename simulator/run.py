@@ -8,6 +8,7 @@ import json
 from pathlib import Path
 import subprocess
 
+from .mobility import SCENARIOS
 from .routing import POLICIES, generate, replay
 
 
@@ -18,32 +19,23 @@ def write_json(path, value):
 def main():
     parser = argparse.ArgumentParser(description="Compare routing on synthetic trail encounters")
     parser.add_argument("--config", type=Path, default=Path(__file__).with_name("linear.json"))
+    parser.add_argument("--scenario", choices=(*SCENARIOS, "all"))
     parser.add_argument("--runs", type=int, default=1)
     parser.add_argument("--out", type=Path, default=Path("simulator/results"))
     args = parser.parse_args()
     if args.runs < 1:
         parser.error("--runs must be positive")
 
-    raw = args.config.read_bytes()
-    config = json.loads(raw)
+    config = json.loads(args.config.read_bytes())
+    scenarios = SCENARIOS if args.scenario == "all" else [args.scenario or config["scenario"]]
     commit = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
     dirty = bool(subprocess.check_output(["git", "status", "--porcelain", "--", "simulator"]))
     args.out.mkdir(parents=True, exist_ok=True)
     rows = []
-    for seed in range(config["seed"], config["seed"] + args.runs):
-        messages, contacts = generate(config, seed)
-        folder = args.out / str(seed)
-        folder.mkdir(exist_ok=True)
-        trace = dict(messages=list(map(asdict, messages)), contacts=list(map(asdict, contacts)))
-        write_json(folder / "trace.json", trace)
-        write_json(folder / "manifest.json", dict(
-            config=config, config_sha256=sha256(raw).hexdigest(), seed=seed, commit=commit,
-            modified=dirty, provenance="synthetic-linear-v1", policy_versions=dict.fromkeys(POLICIES, 1),
-            trace_sha256=sha256((folder / "trace.json").read_bytes()).hexdigest()))
-        for policy in POLICIES:
-            metrics, transfers = replay(config, messages, contacts, policy)
-            rows.append(dict(seed=seed, policy=policy, **metrics))
-            write_json(folder / f"{policy}.json", dict(metrics=metrics, transfers=transfers))
+    for scenario in scenarios:
+        out = args.out / scenario if args.scenario else args.out
+        settings = config | {"scenario": scenario}
+        rows.extend(simulate(settings, args.runs, out, commit, dirty))
 
     with (args.out / "metrics.csv").open("w", newline="", encoding="utf-8") as file:
         writer = csv.DictWriter(file, fieldnames=rows[0].keys())
@@ -51,12 +43,37 @@ def main():
         writer.writerows(rows)
 
     print(f"Synthetic unicast, {args.runs} seed(s). Results in {args.out}")
-    for policy in POLICIES:
-        runs = [row for row in rows if row["policy"] == policy]
-        delivered = sum(r["delivered"] for r in runs)
-        total = sum(r["generated"] for r in runs)
-        radio = sum(r["radio_bytes"] for r in runs)
-        print(f"{policy:10} {delivered}/{total} delivered, {radio:,} radio bytes")
+    for scenario in scenarios:
+        print(scenario)
+        for policy in POLICIES:
+            runs = [r for r in rows if r["scenario"] == scenario and r["policy"] == policy]
+            delivered = sum(r["delivered"] for r in runs)
+            total = sum(r["generated"] for r in runs)
+            radio = sum(r["radio_bytes"] for r in runs)
+            print(f"{policy:10} {delivered}/{total} delivered, {radio:,} radio bytes")
+
+
+def simulate(config, runs, out, commit, dirty):
+    scenario = config["scenario"]
+    raw = json.dumps(config, sort_keys=True).encode()
+    for seed in range(config["seed"], config["seed"] + runs):
+        messages, contacts = generate(config, seed)
+        folder = out / str(seed)
+        folder.mkdir(parents=True, exist_ok=True)
+        trace = dict(messages=list(map(asdict, messages)), contacts=list(map(asdict, contacts)))
+        write_json(folder / "trace.json", trace)
+        write_json(folder / "manifest.json", dict(
+            config=config, config_sha256=sha256(raw).hexdigest(), seed=seed, commit=commit,
+            modified=dirty, provenance=f"{scenario}-v1", policy_versions=dict.fromkeys(POLICIES, 1),
+            trace_sha256=sha256((folder / "trace.json").read_bytes()).hexdigest()))
+        disconnected = 0
+        if scenario == "synthetic-isolated":
+            disconnected = sum(m.source % 2 != m.destination % 2 for m in messages)
+        for policy in POLICIES:
+            metrics, transfers = replay(config, messages, contacts, policy)
+            metrics["cross_group_messages"] = disconnected
+            write_json(folder / f"{policy}.json", dict(metrics=metrics, transfers=transfers))
+            yield dict(scenario=scenario, seed=seed, policy=policy, **metrics)
 
 
 if __name__ == "__main__":

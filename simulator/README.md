@@ -3,13 +3,26 @@
 Run from the repository root with Git and Python 3.11 or later. No extra packages are required.
 
 ```sh
-python -m unittest simulator.test_routing
-python -m simulator.run --config simulator/linear.json --runs 30
+python -m unittest discover -s simulator
+python -m simulator.run --scenario all --runs 30 --out simulator/results/matrix
 ```
 
 The first run uses the seed in the configuration. Each subsequent run increments it by one. Use a separate `--out` directory for each experiment to avoid replacing results. The default is `simulator/results`. Compare `metrics.csv` across policies for the same seed. Each seed folder contains a manifest, the message and contact trace and one transfer log per policy.
 
-## Synthetic linear trail
+## Synthetic trails
+
+Without an override, the simulator runs the scenario in `linear.json`. Use `--scenario` with one name below or `all` to compare them. Each seed generates the same messages across scenarios. The manifest hashes the effective configuration after applying the override.
+
+| Scenario | Layout with 30 segments |
+| --- | --- |
+| synthetic-linear | One trail with two endpoints. |
+| synthetic-branching | Three arms of ten segments meet at one junction. Walkers leaving the junction choose either other arm at random. |
+| synthetic-isolated | Two separate 15-segment paths. Even and odd node IDs stay on opposite paths. The CSV counts impossible cross-group messages in both `cross_group_messages` and the overall denominator. Same-group delivery can still fail. |
+| synthetic-hut | The same three arms with a hut at the junction. Walkers stay at least ten steps there. A fresh shuffle allocates at most three simultaneous links per step at the hut. |
+
+These layouts share a total segment budget. Use a multiple of six segments when comparing all four.
+
+## Contact model
 
 At each step walkers either pause (20%) or advance one segment, turning around at the ends. Walkers in the same segment pair randomly for one step. Each phone can use one link at a time. Every policy sees the same pairs, discovery outcomes, setup times and messages. The configuration contains illustrative assumptions pending phone measurements.
 
@@ -19,4 +32,4 @@ Both directions share the capacity left after setup. Inventory and control traff
 
 Delivery ratio counts first destination acceptance by the end of the run over all generated messages, including disconnected pairs, storage rejections and messages generated near the end. Mean latency covers delivered messages only. Relay bytes are a subset of payload bytes. Radio bytes include payload and modeled control costs.
 
-This first scenario excludes public reports, lost acknowledgements, partial frames, real cryptographic operations and background behavior. Use the phone tests for those observations.
+These experiments exclude public reports, lost acknowledgements, partial frames, real cryptographic operations and background behavior. Use the phone tests for those observations.
