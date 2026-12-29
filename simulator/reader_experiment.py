@@ -48,7 +48,7 @@ def variants(shared, capacity):
     }
 
 
-def compare(job):
+def walk_inputs(job):
     config, routes, seed = job
     layout = config["scenario"]
     if layout == "rila-corridors":
@@ -62,6 +62,13 @@ def compare(job):
         shared = GeoRoute(subscriptions(centers, seed, .5), synthetic_attributes(items, seed),
                           config["interest_radius_segments"], layout == "synthetic-isolated")
 
+    return items, links, shared
+
+
+def compare(job):
+    config, _, seed = job
+    layout = config["scenario"]
+    items, links, shared = walk_inputs(job)
     rows = []
     for profile, overrides in LINKS.items():
         settings = config | overrides
@@ -75,31 +82,35 @@ def compare(job):
     return rows
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--workers", type=int, default=4)
-    args = parser.parse_args()
+def run_matrix(compare_job, output, seeds, workers):
     raw = (OUTPUT.parent / "trails.json").read_bytes()
     data = json.loads(raw)
     if data["source_sha256"] != SOURCE or tuple(data["origin"]) != ORIGIN or len(data["routes"]) != 10:
         raise ValueError("Rebuild trails.json with simulator.trails")
     base = json.loads(Path(__file__).with_name("linear.json").read_text()) | {"workload": "reports"}
-    manifest = dict(base=base, profiles=LINKS, scenarios=LAYOUTS, seeds=list(SEEDS),
+    manifest = dict(base=base, profiles=LINKS, scenarios=LAYOUTS, seeds=list(seeds),
                     attribution=data["attribution"], trails_sha256=sha256(raw).hexdigest(),
                     commit=subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip(),
                     modified=bool(subprocess.check_output(["git", "status", "--porcelain", "--", "simulator"])))
     jobs = [(base | {"scenario": layout, "seed": seed}, data["routes"] if layout == "rila-corridors" else None, seed)
-            for seed in SEEDS for layout in LAYOUTS]
-    OUTPUT.mkdir(parents=True, exist_ok=True)
-    path = OUTPUT / "runs.csv"
-    with ProcessPoolExecutor(args.workers) as pool, path.open("w", newline="", encoding="utf-8") as file:
+            for seed in seeds for layout in LAYOUTS]
+    output.mkdir(parents=True, exist_ok=True)
+    path = output / "runs.csv"
+    with ProcessPoolExecutor(workers) as pool, path.open("w", newline="", encoding="utf-8") as file:
         writer = None
-        for rows in pool.map(compare, jobs):
+        for rows in pool.map(compare_job, jobs):
             if writer is None:
                 writer = csv.DictWriter(file, fieldnames=rows[0])
                 writer.writeheader()
             writer.writerows(rows)
-    write_json(OUTPUT / "manifest.json", manifest | {"runs_sha256": sha256(path.read_bytes()).hexdigest()})
+    write_json(output / "manifest.json", manifest | {"runs_sha256": sha256(path.read_bytes()).hexdigest()})
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--workers", type=int, default=4)
+    args = parser.parse_args()
+    run_matrix(compare, OUTPUT, SEEDS, args.workers)
 
 
 if __name__ == "__main__":

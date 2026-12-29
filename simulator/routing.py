@@ -157,14 +157,15 @@ class History:
         return self.scores[peer].get(destination, 0) > self.scores[sender].get(destination, 0) + 0.05
 
 
-def replay(config, messages, contacts, policy, *, ranker=None, reader_relays=False, relay_limit=None):
+def replay(config, messages, contacts, policy, *, ranker=None, reader_relays=False, relay_limit=None,
+           urgency=None):
     """Replay one workload without sharing delivery state between carriers."""
     if policy not in POLICIES:
         raise ValueError(policy)
     public = config.get("workload") == "reports"
     if ranker is not None and (not public or policy != "spray"):
         raise ValueError("GeoRoute ranks only limited-copy public reports")
-    if (reader_relays or relay_limit is not None) and (not public or policy != "spray"):
+    if (reader_relays or relay_limit is not None or urgency is not None) and (not public or policy != "spray"):
         raise ValueError("Reader forwarding requires limited-copy public reports")
     if relay_limit is not None and not 0 <= relay_limit <= config["buffer_bytes"]:
         raise ValueError("Invalid relay storage limit")
@@ -191,6 +192,8 @@ def replay(config, messages, contacts, policy, *, ranker=None, reader_relays=Fal
         nonlocal rejected
         size = sum(m.size for m in buffers[node]) + message.size
         if forwarding and relay_limit is not None and size > relay_limit:
+            return False
+        if urgency and node != message.source and not urgency.admit(message.id, size, capacity):
             return False
         if size > capacity:
             rejected += 1
@@ -263,7 +266,10 @@ def replay(config, messages, contacts, policy, *, ranker=None, reader_relays=Fal
                 offers.append((not terminal, -priority, m.created, m.id, sender, peer, m))
 
         accepted = False
-        for forwarding, _, _, _, sender, peer, m in sorted(offers):
+        offers.sort()
+        if urgency:
+            urgency.prioritize(offers, now)
+        for forwarding, _, _, _, sender, peer, m in offers:
             finish = used + m.size + config["frame_bytes"]
             at = now + contact.setup + ceil((finish - ack) / speed)
             if finish > budget or at >= m.expires:
