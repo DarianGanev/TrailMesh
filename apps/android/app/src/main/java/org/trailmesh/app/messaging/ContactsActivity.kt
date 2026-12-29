@@ -104,11 +104,15 @@ class ContactsActivity : Activity() {
         if (book.contacts.isEmpty()) label("No contacts yet.")
         book.contacts.forEach { (name, contact) ->
             action(name) {
+                startActivity(Intent(this, ChatActivity::class.java)
+                    .putExtra("contact", contact.card.digest.toByteArray()))
+            }
+            action("Verify or remove $name") {
                 AlertDialog.Builder(this).setTitle(name).setMessage(contact.card.fingerprint)
                     .setPositiveButton("Done", null)
                     .setNegativeButton("Remove contact") { _, _ ->
                         AlertDialog.Builder(this).setTitle("Remove $name?")
-                            .setMessage("You’ll need to scan and verify their code again.")
+                            .setMessage("History stays encrypted. Clear it in chat first to delete it. Reopening requires the same verified code.")
                             .setNegativeButton("Cancel", null)
                             .setPositiveButton("Remove") { _, _ -> refresh { store.update(book) { it.remove(name) } } }
                             .show()

@@ -1,4 +1,4 @@
-public enum MessageDelivery: Equatable, Sendable {
+public enum MessageDelivery: String, Codable, Equatable, Sendable {
     case pending, relayed, unknown, expired, delivered
 
     public enum Event: Sendable {

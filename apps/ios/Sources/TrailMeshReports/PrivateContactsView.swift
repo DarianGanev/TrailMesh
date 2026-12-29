@@ -3,6 +3,7 @@ import SwiftUI
 import CoreImage.CIFilterBuiltins
 import AVFoundation
 
+@available(iOS 17, *)
 public struct PrivateContactsView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var book: ContactBook?
@@ -46,10 +47,15 @@ public struct PrivateContactsView: View {
                             if book.contacts.isEmpty { Text("No contacts yet.").foregroundStyle(.secondary) }
                             ForEach(book.contacts.keys.sorted(), id: \.self) { label in
                                 if let contact = book.contacts[label] {
-                                    DisclosureGroup(label) {
-                                        fingerprint(contact.card)
-                                        Button("Remove contact", role: .destructive) { removing = label }
+                                    NavigationLink {
+                                        PrivateChatView(name: label, book: book, contact: contact)
+                                    } label: {
+                                        Label(label, systemImage: "bubble.left")
                                     }
+                                    .swipeActions {
+                                        Button("Remove", role: .destructive) { removing = label }
+                                    }
+                                    .accessibilityAction(named: "Remove contact") { removing = label }
                                 }
                             }
                         }
@@ -67,7 +73,7 @@ public struct PrivateContactsView: View {
                 Button("Remove contact", role: .destructive) {
                     if let book { save(book) { $0.remove(label) } }
                 }
-            } message: { _ in Text("You’ll need to scan and verify their code again.") }
+            } message: { _ in Text("History stays encrypted. Clear it in chat first to delete it. Reopening requires the same verified code.") }
             .alert("Private contacts", isPresented: .init(
                 get: { warning != nil && !scanning }, set: { if !$0 { warning = nil } }
             )) { Button("OK") {} } message: { Text(warning ?? "") }

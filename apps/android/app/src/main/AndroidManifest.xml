@@ -27,6 +27,7 @@
         android:theme="@style/TrailMesh">
         <activity android:name="com.journeyapps.barcodescanner.CaptureActivity"
             android:screenOrientation="unspecified" android:exported="false" tools:replace="android:screenOrientation" />
+        <activity android:name=".messaging.ChatActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".messaging.ContactsActivity" android:exported="false" />
         <service android:name=".session.FieldReportSessionService" android:exported="false" android:foregroundServiceType="connectedDevice" />
         <activity android:name=".MainActivity" android:exported="true">

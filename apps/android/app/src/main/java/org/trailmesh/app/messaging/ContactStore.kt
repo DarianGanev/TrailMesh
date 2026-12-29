@@ -30,6 +30,13 @@ internal class ContactStore(context: Context) {
         next
     }
 
+    fun history(book: ContactBook, contact: VerifiedContact): ConversationStore = synchronized(lock) {
+        val current = load()
+        check(current.mailbox.card.digest == book.mailbox.card.digest)
+        check(current.contacts.values.any { it.card.digest == contact.card.digest })
+        ConversationStore(requireNotNull(file.baseFile.parentFile), keys.loadExisting(), book.mailbox, contact)
+    }
+
     private fun write(bytes: ByteArray) {
         val stream = file.startWrite()
         try {

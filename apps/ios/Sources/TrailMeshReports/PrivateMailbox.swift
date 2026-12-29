@@ -59,7 +59,7 @@ struct PrivateMailbox {
         self.key = key
     }
 
-    struct Pending {
+    struct Pending: Codable {
         let envelope: Data
         let id: Data
         fileprivate let recipient: Data
