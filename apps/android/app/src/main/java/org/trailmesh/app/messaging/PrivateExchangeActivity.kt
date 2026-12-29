@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
+import android.os.SystemClock
 import android.widget.*
 import com.google.android.gms.nearby.Nearby
 import com.google.android.gms.nearby.connection.*
@@ -22,6 +23,7 @@ class PrivateExchangeActivity : Activity() {
     private var session: Session? = null
     private val service = "org.trailmesh.letters.v1"
     private val io = Mutex()
+    private val now get() = SystemClock.elapsedRealtime()
     private var extra = emptyList<String>()
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -45,7 +47,7 @@ class PrivateExchangeActivity : Activity() {
             setPadding(inset, inset, inset, inset)
             addView(Button(context).apply { text = "Back"; setOnClickListener { finish() } })
             addView(label("Private exchange", 24f))
-            addView(label("Keep this screen open on each phone. Exchange queued messages and carry encrypted packets for other hikers for up to 24 hours. Nearby phones can recognize your inbox tag across encounters. Public reports stay separate.", 16f))
+            addView(label("Start once and keep this screen open. TrailMesh automatically exchanges messages with nearby phones and carries encrypted packets for up to 24 hours. Nearby phones can recognize your inbox tag across encounters. Public reports stay separate.", 16f))
             addView(status)
             addView(toggle)
         }
@@ -70,7 +72,7 @@ class PrivateExchangeActivity : Activity() {
         }
         toggle.text = "Stop exchange"
         status.text = "Opening private queue…"
-        val current = Session()
+        val current = Session("TMP1|" + UUID.randomUUID().toString().replace("-", ""), EncounterSchedule())
         session = current
         current.open()
     }
@@ -100,16 +102,18 @@ class PrivateExchangeActivity : Activity() {
         super.onDestroy()
     }
 
-    private inner class Session {
+    private inner class Session(val name: String, val schedule: EncounterSchedule) {
         val client = Nearby.getConnectionsClient(applicationContext)
-        val name = "TMP1|" + UUID.randomUUID().toString().replace("-", "")
+        private val waiting = linkedMapOf<String, String>()
         val live get() = session === this
         var endpoint: String? = null
         var link: PrivateRelay.Link? = null
         lateinit var relay: PrivateRelay
         val pattern = Regex("TMP1[|][0-9a-f]{32}")
 
-        fun open() = scope.launch {
+        fun open(after: Long = 0) = scope.launch {
+            delay(after)
+            if (!live) return@launch
             try {
                 relay = io.withLock {
                     withContext(Dispatchers.IO) {
@@ -125,6 +129,12 @@ class PrivateExchangeActivity : Activity() {
                     .setStrategy(Strategy.P2P_CLUSTER).setLowPower(true).build()).addOnFailureListener(::failed)
                 while (live) {
                     delay(4000)
+                    if (!live) break
+                    if (schedule.timedOut(now)) {
+                        resumeDiscovery()
+                        break
+                    }
+                    if (endpoint == null) connectNext()
                     link?.let { exchange(it, null) }
                 }
             } catch (e: CancellationException) {
@@ -132,6 +142,17 @@ class PrivateExchangeActivity : Activity() {
             } catch (e: Exception) {
                 if (live) stop("Couldn’t open the queue or start Nearby. Try again.")
             }
+        }
+
+        private fun resumeDiscovery() {
+            if (!live) return
+            schedule.finish(now)
+            // Retire callbacks before stopping Nearby, even when it reuses an endpoint ID.
+            val next = Session(name, schedule)
+            session = next
+            close()
+            status.text = "Looking for the next phone…"
+            next.open(after = 1500)
         }
 
         fun close() {
@@ -144,6 +165,15 @@ class PrivateExchangeActivity : Activity() {
             }
         }
 
+        private fun linkFailed(error: Exception) {
+            val code = (error as? com.google.android.gms.common.api.ApiException)?.statusCode
+            if (error is SecurityException || ReportNearbyPermissions.compatibility(Build.VERSION.SDK_INT, code).isNotEmpty()) {
+                failed(error)
+            } else {
+                resumeDiscovery()
+            }
+        }
+
         fun failed(error: Exception) {
             if (!live) return
             extra = ReportNearbyPermissions.compatibility(Build.VERSION.SDK_INT,
@@ -151,49 +181,72 @@ class PrivateExchangeActivity : Activity() {
             stop("Exchange interrupted. Check Bluetooth and permissions, then try again.")
         }
 
-        val discovery = object : EndpointDiscoveryCallback() {
-            override fun onEndpointFound(id: String, info: DiscoveredEndpointInfo) {
-                if (!live || endpoint != null || !pattern.matches(info.endpointName) || name >= info.endpointName) return
-                endpoint = id
+        private fun connectNext() {
+            if (!live || endpoint != null) return
+            val (id, remote) = waiting.entries.firstOrNull { schedule.available(it.value, now) } ?: return
+            endpoint = id
+            schedule.begin(remote, now)
+            status.text = "Connecting…"
+            try {
                 client.requestConnection(name, id, lifecycle, ConnectionOptions.Builder()
                     .setConnectionType(ConnectionType.NON_DISRUPTIVE).setLowPower(true).build())
-                    .addOnFailureListener(::failed)
+                    .addOnFailureListener(::linkFailed)
+            } catch (error: SecurityException) {
+                failed(error)
             }
-            override fun onEndpointLost(id: String) {}
+        }
+
+        val discovery = object : EndpointDiscoveryCallback() {
+            override fun onEndpointFound(id: String, info: DiscoveredEndpointInfo) {
+                if (!live || !pattern.matches(info.endpointName) || name >= info.endpointName) return
+                if (waiting.size < 64) waiting[id] = info.endpointName
+                connectNext()
+            }
+
+            override fun onEndpointLost(id: String) {
+                waiting.remove(id)
+                if (endpoint == id && link == null) resumeDiscovery()
+            }
         }
 
         val lifecycle: ConnectionLifecycleCallback = object : ConnectionLifecycleCallback() {
             override fun onConnectionInitiated(id: String, info: ConnectionInfo) {
                 if (!live) return
-                if (!pattern.matches(info.endpointName) || name == info.endpointName ||
-                    (endpoint != null && endpoint != id) || link != null) {
+                val remote = info.endpointName
+                val incoming = endpoint == null
+                if (!pattern.matches(remote) || link != null ||
+                    (incoming && remote >= name) || (!incoming && (endpoint != id || waiting[id] != remote))) {
                     client.rejectConnection(id)
                     return
                 }
+                if (incoming) schedule.begin(remote, now)
                 endpoint = id
-                client.acceptConnection(id, payloads).addOnFailureListener(::failed)
+                client.acceptConnection(id, payloads).addOnFailureListener(::linkFailed)
             }
             override fun onConnectionResult(id: String, result: ConnectionResolution) {
                 if (!live || endpoint != id) return
-                if (!result.status.isSuccess) return stop("Couldn’t connect. Try again.")
+                if (!result.status.isSuccess) return resumeDiscovery()
                 status.text = "Connected · Check chats for delivery status."
+                schedule.activity(now)
                 link = relay.Link()
                 send(id, relay.hello(System.currentTimeMillis()))
             }
             override fun onDisconnected(id: String) {
-                if (live && endpoint == id) stop("Phone disconnected. Start again for the next exchange.")
+                if (live && endpoint == id) resumeDiscovery()
             }
         }
 
         val payloads = object : PayloadCallback() {
             override fun onPayloadReceived(id: String, payload: Payload) {
                 if (!live || endpoint != id) return
-                val data = payload.asBytes() ?: return stop("Unsupported data. Exchange stopped.")
+                if (payload.type != Payload.Type.BYTES) return resumeDiscovery()
+                val data = payload.asBytes() ?: return resumeDiscovery()
+                schedule.activity(now)
                 link?.let { exchange(it, data) }
             }
             override fun onPayloadTransferUpdate(id: String, update: PayloadTransferUpdate) {
                 if (live && endpoint == id && update.status in listOf(PayloadTransferUpdate.Status.FAILURE,
-                        PayloadTransferUpdate.Status.CANCELED)) stop("Transfer interrupted. Try again.")
+                        PayloadTransferUpdate.Status.CANCELED)) resumeDiscovery()
             }
         }
 
@@ -207,7 +260,10 @@ class PrivateExchangeActivity : Activity() {
                             if (data == null) current.offers(now) else current.receive(data, now)
                         }
                     }
-                    if (live) frames.forEach { send(requireNotNull(endpoint), it) }
+                    if (live && frames.isNotEmpty()) {
+                        schedule.activity(now)
+                        frames.forEach { send(requireNotNull(endpoint), it) }
+                    }
                 } catch (e: CancellationException) {
                     throw e
                 } catch (_: Exception) {
@@ -217,7 +273,7 @@ class PrivateExchangeActivity : Activity() {
         }
 
         fun send(id: String, data: ByteArray) {
-            client.sendPayload(id, Payload.fromBytes(data)).addOnFailureListener(::failed)
+            client.sendPayload(id, Payload.fromBytes(data)).addOnFailureListener(::linkFailed)
         }
     }
 }

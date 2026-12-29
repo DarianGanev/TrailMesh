@@ -32,7 +32,7 @@ The Android and Swift mailbox tests share an Android-generated packet with synth
 
 ## Private exchange
 
-Use Nearby cluster service `org.trailmesh.letters.v1` with ASCII advertisement `TMP1|` and 32 lowercase hex digits chosen per session. The lower advertisement initiates. Exchange with one peer per start. Connected peers are untrusted. They learn the stable inbox tag and a summary of ciphertext hashes, which can link encounters. Keep these out of advertisements and logs.
+Use Nearby cluster service `org.trailmesh.letters.v1` with ASCII advertisement `TMP1|` and 32 lowercase hex digits chosen per session. The lower advertisement initiates. One opt-in lasts while the private exchange screen stays open in the foreground. Exchange with one peer at a time. Restart discovery after a disconnect, a 30-second handshake timeout or 20 seconds of inactivity. The initiator gives other phones priority for 45 seconds after a connection or 8 seconds after a failed attempt. Connected peers are untrusted. They learn the stable inbox tag and a summary of ciphertext hashes, which can link encounters. Keep these out of advertisements and logs.
 
 Each Nearby byte payload is one frame. Integers below are single bytes. A parcel ID is SHA-256 of the entire encrypted letter or receipt.
 
