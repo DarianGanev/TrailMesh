@@ -10,6 +10,7 @@ __pycache__/
 
 # Local and restored Python scripts
 *.py
+!/simulator/*.py
 
 # Secrets and signing material
 .env
