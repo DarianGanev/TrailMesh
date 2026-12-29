@@ -72,7 +72,7 @@ class PrivateExchangeActivity : Activity() {
         }
         toggle.text = "Stop exchange"
         status.text = "Opening private queue…"
-        val current = Session("TMP1|" + UUID.randomUUID().toString().replace("-", ""), EncounterSchedule())
+        val current = Session("TMP2|" + UUID.randomUUID().toString().replace("-", ""), EncounterSchedule())
         session = current
         current.open()
     }
@@ -109,7 +109,7 @@ class PrivateExchangeActivity : Activity() {
         var endpoint: String? = null
         var link: PrivateRelay.Link? = null
         lateinit var relay: PrivateRelay
-        val pattern = Regex("TMP1[|][0-9a-f]{32}")
+        val pattern = Regex("TMP2[|][0-9a-f]{32}")
 
         fun open(after: Long = 0) = scope.launch {
             delay(after)

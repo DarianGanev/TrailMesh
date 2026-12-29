@@ -32,7 +32,7 @@ The Android and Swift mailbox tests share an Android-generated packet with synth
 
 ## Private exchange
 
-Use Nearby cluster service `org.trailmesh.letters.v1` with ASCII advertisement `TMP1|` and 32 lowercase hex digits chosen per session. The lower advertisement initiates. One opt-in lasts while the private exchange screen stays open in the foreground. Exchange with one peer at a time. Restart discovery after a disconnect, a 30-second handshake timeout or 20 seconds of inactivity. The initiator gives other phones priority for 45 seconds after a connection or 8 seconds after a failed attempt. Connected peers are untrusted. They learn the stable inbox tag and a summary of ciphertext hashes, which can link encounters. Keep these out of advertisements and logs.
+Use Nearby cluster service `org.trailmesh.letters.v1` with ASCII advertisement `TMP2|` and 32 lowercase hex digits chosen per session. The lower advertisement initiates. One opt-in lasts while the private exchange screen stays open in the foreground. Exchange with one peer at a time. Restart discovery after a disconnect, a 30-second handshake timeout or 20 seconds of inactivity. The initiator gives other phones priority for 45 seconds after a connection or 8 seconds after a failed attempt. Connected peers are untrusted. They learn the stable inbox tag and a summary of ciphertext hashes, which can link encounters. Keep these out of advertisements and logs.
 
 Each Nearby byte payload is one frame. Integers below are single bytes. A parcel ID is SHA-256 of the entire encrypted letter or receipt.
 
@@ -42,9 +42,10 @@ Each Nearby byte payload is one frame. Integers below are single bytes. A parcel
 | 1 | Random transfer ID (16), copy count, ephemeral Ed25519 public key (32), signature (64), encrypted letter or receipt |
 | 2 | Stored transfer ID (16) |
 | 3 | Committed transfer ID (16) |
+| 4 | Activated transfer ID (16) |
 
 Sign the UTF-8 bytes of `TrailMesh/relay/v1` followed by the encrypted packet. The v1 service fixes the HPKE suite. The ephemeral signature protects the packet against accidental alteration. Only the inner signature authenticates a verified contact.
 
-Start with eight copies. For a new carrier, durably deduct half before transmitting. Store the received grant inactive before replying with kind 2. Only a matching kind 3 on the same connection activates it. On disconnection abandon uncertain grants without refunding the sender. A direct delivery uses zero copies and needs no grant. Delivery requires a verified encrypted receipt matching the original pending message. A carrier acknowledgement alone can only change a message to relayed.
+Start with eight copies. For a new carrier, durably deduct half before transmitting. Store the received grant inactive before replying with kind 2. Only a matching kind 3 on the same connection activates it. The carrier saves the active grant before replying with kind 4. Both peers must advertise TMP2 for this handshake. On disconnection abandon uncertain grants without refunding the sender. A direct delivery uses zero copies and needs no grant. Delivery requires a verified encrypted receipt matching the original pending message. A message is pending until its first offer. Save delivery unknown before releasing the offer so an interruption or restart cannot imply success. An activation acknowledgement for that transfer changes it to relayed. Neither state proves delivery. Private exchange retries the same encrypted packet and ID until expiry. A valid receipt can still resolve an expired message during the receipt’s own lifetime. Delivered means the recipient app accepted the message, without implying the person read it.
 
-The encrypted queue holds 128 parcels. Stop forwarding after 24 hours and prune on the next start. Local conversation history has separate retention. Phones without a paired contact can carry packets but cannot read them.
+The encrypted queue holds 128 parcels, with at most 64 carried for strangers and 96 total entries other than local receipts. Additional outgoing messages wait in encrypted history for space on a subsequent encounter. Stop forwarding after 24 hours and prune on the next start. Local conversation history has separate retention. Phones without a paired contact can carry packets but cannot read them.

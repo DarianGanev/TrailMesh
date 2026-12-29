@@ -78,7 +78,7 @@ class ContactsActivity : Activity() {
         action("Done") { finish() }
         label("Private contacts", 26)
         message?.let { label(it) }
-        label("Scan each other’s code in person. Names stay on this phone.")
+        label("Scan each other’s code in person. Names stay on this phone. Losing your keys can make past chats unreadable. There’s no cloud recovery.")
         action("Scan a code", true) {
             val options = ScanOptions().setDesiredBarcodeFormats(BarcodeFormat.QR_CODE.name)
                 .addExtra(Intents.Scan.SHOW_MISSING_CAMERA_PERMISSION_DIALOG, false)

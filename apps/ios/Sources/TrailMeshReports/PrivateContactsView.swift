@@ -45,7 +45,7 @@ public struct PrivateContactsView: View {
                                 Label("Show my code", systemImage: "qrcode")
                             }
                         } footer: {
-                            Text("Scan each other’s code in person. Names stay on this phone.")
+                            Text("Scan each other’s code in person. Names stay on this phone. Losing your keys can make past chats unreadable. There’s no cloud recovery.")
                         }
                         NavigationLink {
                             PrivateExchangeView(radio: radio)

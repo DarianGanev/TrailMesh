@@ -45,7 +45,8 @@ final class PrivateRelay {
     private var known = Set<Data>()
     private var offered: [Data: Data] = [:]
     private var accepted: [Data: Data] = [:]
-    private var remaining = 128
+    private var committing: [Data: Data] = [:]
+    private var remaining = 256
 
     init(directory: URL, key: SymmetricKey, mailbox: PrivateMailbox,
          chats: [(VerifiedContact, ConversationStore)], now: Int64) throws {
@@ -61,14 +62,16 @@ final class PrivateRelay {
         var pending: [Data: Data] = [:]
         for (_, chat) in chats {
             for item in try chat.load() {
-                guard let packet = item.pending?.envelope, item.status(at: now) != .expired else { continue }
+                guard let packet = item.pending?.envelope, now - item.time < 2 * dayMS else { continue }
                 let id = Data(SHA256.hash(data: packet))
-                pending[id] = packet
+                if item.status(at: now) != .expired { pending[id] = packet }
                 outgoing[id] = (chat, item.id)
             }
         }
         parcels.removeAll { !$0.active || $0.expires <= now || ($0.origin && pending[$0.id] == nil) }
-        for (id, packet) in pending where parcels.count < 128 && !parcels.contains(where: { $0.id == id }) {
+        for (id, packet) in pending {
+            guard parcels.count < 128, parcels.filter({ $0.replyTo == nil }).count < 96 else { break }
+            if parcels.contains(where: { $0.id == id }) { continue }
             parcels.append(try .create(packet, origin: true))
         }
         try save()
@@ -108,7 +111,9 @@ final class PrivateRelay {
             }
             guard item.copies > 0 else { throw MailboxError.invalidMessage }
             if accepted[grant] != item.id {
-                guard parcels.count < 128, !parcels.contains(where: { $0.id == item.id }) else { return [] }
+                guard parcels.count < 128, !parcels.contains(where: { $0.id == item.id }),
+                      parcels.filter({ $0.replyTo == nil }).count < 96,
+                      parcels.filter({ !$0.origin && $0.replyTo == nil }).count < 64 else { return [] }
                 parcels.append(item)
                 try save()
                 accepted[grant] = item.id
@@ -116,13 +121,19 @@ final class PrivateRelay {
             return [Data([2]) + grant]
         case 2:
             guard frame.count == 17, let id = offered[grant] else { return [] }
-            if let (chat, message) = outgoing[id] { try chat.relayed(id: message) }
+            committing[grant] = id
             return [Data([3]) + grant]
         case 3:
             guard frame.count == 17, let id = accepted.removeValue(forKey: grant),
                   let index = parcels.firstIndex(where: { $0.id == id && $0.expires > now }) else { return [] }
             parcels[index].active = true
             try save()
+            return [Data([4]) + grant]
+        case 4:
+            guard frame.count == 17, let id = committing.removeValue(forKey: grant) else { return [] }
+            if let (chat, message) = outgoing[id] {
+                try chat.record(id: message, event: .relayStored)
+            }
             return []
         default: throw MailboxError.invalidMessage
         }
@@ -143,6 +154,10 @@ final class PrivateRelay {
             if !direct {
                 parcels[index].copies -= count
                 offered[grant] = item.id
+            }
+            // Persist uncertainty before releasing the offer, including across a process crash.
+            if let (chat, message) = outgoing[item.id] {
+                try chat.record(id: message, event: .confirmationLost)
             }
             known.insert(item.id)
             frames.append(Data([1]) + grant + Data([count]) + item.signed)

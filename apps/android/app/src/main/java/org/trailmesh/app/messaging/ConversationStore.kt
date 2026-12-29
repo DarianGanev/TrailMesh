@@ -22,7 +22,11 @@ internal class ChatMessage(
     fun status(now: Long): MessageDelivery? =
         if (now - time >= 86_400_000L) delivery?.applying(MessageDelivery.Event.LIFETIME_ENDED) else delivery
 
-    fun relayed() = ChatMessage(text, time, id, MessageDelivery.RELAYED, envelope, secret)
+    fun withEvidence(event: MessageDelivery.Event): ChatMessage {
+        require(event == MessageDelivery.Event.CONFIRMATION_LOST || event == MessageDelivery.Event.RELAY_STORED)
+        val state = requireNotNull(delivery).applying(event)
+        return if (state == delivery) this else ChatMessage(text, time, id, state, envelope, secret)
+    }
 
     fun pending(contact: VerifiedContact) = PrivateMailbox.Pending(
         Bytes.copyFrom(requireNotNull(envelope)), Bytes.copyFrom(id),
@@ -85,11 +89,13 @@ internal class ConversationStore(
         }
     }
 
-    fun relayed(id: ByteArray) = synchronized(lock) {
+    fun record(id: ByteArray, event: MessageDelivery.Event) = synchronized(lock) {
         val history = load().toMutableList()
-        val index = history.indexOfFirst { it.delivery == MessageDelivery.PENDING && it.id.contentEquals(id) }
-        if (index >= 0) {
-            history[index] = history[index].relayed()
+        val index = history.indexOfFirst { it.delivery != null && it.id.contentEquals(id) }
+        if (index < 0) return@synchronized
+        val updated = history[index].withEvidence(event)
+        if (updated !== history[index]) {
+            history[index] = updated
             save(history)
         }
     }

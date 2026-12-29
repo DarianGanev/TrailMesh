@@ -169,9 +169,9 @@ class ChatActivity : Activity() {
             val state = when (item.status(now)) {
                 null -> "Received"
                 MessageDelivery.PENDING -> "Pending · On this phone"
-                MessageDelivery.RELAYED -> "Relayed"
-                MessageDelivery.UNKNOWN -> "Delivery unknown"
-                MessageDelivery.EXPIRED -> "Expired"
+                MessageDelivery.RELAYED -> "Relayed · Awaiting receipt"
+                MessageDelivery.UNKNOWN -> "Delivery unknown · Retry in Private exchange"
+                MessageDelivery.EXPIRED -> "Expired · Forwarding stopped"
                 MessageDelivery.DELIVERED -> "Delivered"
             }
             thread.addView(label(date.format(Date(item.time)) + " · " + state, 12).apply { this.gravity = gravity })

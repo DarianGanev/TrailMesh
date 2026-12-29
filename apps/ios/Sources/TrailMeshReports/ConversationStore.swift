@@ -124,11 +124,18 @@ struct ConversationStore {
         }
     }
 
-    func relayed(id: Data) throws {
+    func record(id: Data, event: MessageDelivery.Event) throws {
+        switch event {
+        case .confirmationLost, .relayStored: break
+        default: throw MailboxError.invalidReceipt
+        }
         try Self.lock.withLock {
             var history = try load()
-            if let index = history.firstIndex(where: { $0.delivery == .pending && $0.id == id }) {
-                history[index].delivery = .relayed
+            guard let index = history.firstIndex(where: { $0.delivery != nil && $0.id == id }),
+                  let state = history[index].delivery else { return }
+            let updated = state.applying(event)
+            if updated != state {
+                history[index].delivery = updated
                 try save(history)
             }
         }

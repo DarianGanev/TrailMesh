@@ -18,6 +18,8 @@ import javax.crypto.spec.GCMParameterSpec
 
 private val domain = "TrailMesh/relay/v1".encodeToByteArray()
 private const val LIMIT = 128
+private const val MAX_CARRIED = 64
+private const val MAX_LETTERS = 96 // Leave room for receipts even when the local outbox is full.
 private const val DAY = 86_400_000L
 private fun digest(data: ByteArray) = Bytes.copyFrom(MessageDigest.getInstance("SHA-256").digest(data))
 
@@ -75,16 +77,18 @@ internal class PrivateRelay(
         val pending = mutableMapOf<Bytes, ByteArray>()
         for ((peer, chat) in chats) {
             for (item in chat.load()) {
-                if (item.status(now) !in listOf(MessageDelivery.PENDING, MessageDelivery.RELAYED, MessageDelivery.UNKNOWN)) continue
+                if (item.delivery == null || item.delivery == MessageDelivery.DELIVERED) continue
+                // A receipt created near expiry can still arrive during its own 24-hour lifetime.
+                if (now - item.time >= 2 * DAY) continue
                 val packet = item.pending(peer).envelope.toByteArray()
                 val id = digest(packet)
-                pending[id] = packet
+                if (item.status(now) != MessageDelivery.EXPIRED) pending[id] = packet
                 outgoing[id] = chat to item.id
             }
         }
         parcels.removeAll { !it.active || it.expires <= now || (it.origin && it.id !in pending) }
         for ((id, packet) in pending) {
-            if (parcels.size >= LIMIT) break
+            if (parcels.size >= LIMIT || parcels.count { it.replyTo == null } >= MAX_LETTERS) break
             if (parcels.none { it.id == id }) parcels.add(Parcel.create(packet, origin = true))
         }
         save()
@@ -103,7 +107,8 @@ internal class PrivateRelay(
         private val known = mutableSetOf<Bytes>()
         private val offered = mutableMapOf<Bytes, Bytes>()
         private val accepted = mutableMapOf<Bytes, Bytes>()
-        private var remaining = 128
+        private val committing = mutableMapOf<Bytes, Bytes>()
+        private var remaining = 256
 
         fun receive(frame: ByteArray, now: Long): List<ByteArray> {
             require(remaining-- > 0 && frame.isNotEmpty())
@@ -130,7 +135,9 @@ internal class PrivateRelay(
                     }
                     require(copies > 0)
                     if (accepted[grant] != item.id) {
-                        if (parcels.size >= LIMIT || parcels.any { it.id == item.id }) return emptyList()
+                        if (parcels.size >= LIMIT || parcels.any { it.id == item.id } ||
+                            parcels.count { it.replyTo == null } >= MAX_LETTERS ||
+                            parcels.count { !it.origin && it.replyTo == null } >= MAX_CARRIED) return emptyList()
                         parcels.add(item)
                         save()
                         accepted[grant] = item.id
@@ -140,7 +147,7 @@ internal class PrivateRelay(
                 2 -> {
                     require(frame.size == 17)
                     val id = offered[grant] ?: return emptyList()
-                    outgoing[id]?.let { (chat, message) -> chat.relayed(message) }
+                    committing[grant] = id
                     return listOf(byteArrayOf(3) + grant.toByteArray())
                 }
                 3 -> {
@@ -149,6 +156,14 @@ internal class PrivateRelay(
                     val parcel = parcels.firstOrNull { it.id == id && it.expires > now } ?: return emptyList()
                     parcel.active = true
                     save()
+                    return listOf(byteArrayOf(4) + grant.toByteArray())
+                }
+                4 -> {
+                    require(frame.size == 17)
+                    val id = committing.remove(grant) ?: return emptyList()
+                    outgoing[id]?.let { (chat, message) ->
+                        chat.record(message, MessageDelivery.Event.RELAY_STORED)
+                    }
                 }
                 else -> throw IllegalArgumentException()
             }
@@ -168,6 +183,10 @@ internal class PrivateRelay(
                 if (!direct) {
                     item.copies -= count
                     offered[Bytes.copyFrom(grant)] = item.id
+                }
+                // Persist uncertainty before releasing the offer, including across a process crash.
+                outgoing[item.id]?.let { (chat, message) ->
+                    chat.record(message, MessageDelivery.Event.CONFIRMATION_LOST)
                 }
                 known.add(item.id)
                 frames.add(byteArrayOf(1) + grant + byteArrayOf(count.toByte()) + item.signed)

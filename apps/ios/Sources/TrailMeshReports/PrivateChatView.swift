@@ -106,9 +106,9 @@ struct PrivateChatView: View {
         switch status {
         case nil: "Received"
         case .pending: "Pending · On this phone"
-        case .relayed: "Relayed"
-        case .unknown: "Delivery unknown"
-        case .expired: "Expired"
+        case .relayed: "Relayed · Awaiting receipt"
+        case .unknown: "Delivery unknown · Retry in Private exchange"
+        case .expired: "Expired · Forwarding stopped"
         case .delivered: "Delivered"
         }
     }

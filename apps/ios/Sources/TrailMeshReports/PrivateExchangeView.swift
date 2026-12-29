@@ -52,7 +52,7 @@ private final class PrivateExchange: ReportSessionRadioDelegate {
     func start(_ radio: any ReportSessionRadio) {
         guard !running else { return }
         do {
-            advertisement = Data("TMP1|\(try ReportAdvertisement.secureID())".utf8)
+            advertisement = Data("TMP2|\(try ReportAdvertisement.secureID())".utf8)
             schedule = EncounterSchedule()
             self.radio = radio
             discover()
@@ -129,7 +129,7 @@ private final class PrivateExchange: ReportSessionRadioDelegate {
     }
 
     private func compatible(_ data: Data) -> Bool {
-        data.count == 37 && data.starts(with: Data("TMP1|".utf8)) &&
+        data.count == 37 && data.starts(with: Data("TMP2|".utf8)) &&
         data.dropFirst(5).allSatisfy { (48...57).contains($0) || (97...102).contains($0) }
     }
 

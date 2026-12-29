@@ -61,6 +61,64 @@ final class PrivateRelayTests: XCTestCase {
         XCTAssertEqual(try recipient.chats[0].1.load().count, 1)
     }
 
+    func testLostReceiptRetriesWithoutDuplicatingText() throws {
+        let a = try ContactBook().mailbox
+        let b = try ContactBook().mailbox
+        let sender = try Phone(folder, owner: a, peer: b)
+        let recipient = try Phone(folder, owner: b, peer: a)
+        let chat = sender.chats[0].1
+        try chat.send("First", now: 100)
+        let x = try sender.session()
+        let y = try recipient.session()
+        XCTAssertEqual(try chat.load().first?.delivery, .pending)
+        let offer = try XCTUnwrap(x.receive(y.hello(101), now: 101).first)
+        _ = try y.receive(x.hello(101), now: 101)
+        XCTAssertEqual(try y.receive(offer, now: 101).count, 1)
+        XCTAssertEqual(try chat.load().first?.delivery, .unknown)
+        try meet(sender.session(), recipient.session())
+        XCTAssertEqual(try chat.load().first?.delivery, .delivered)
+        XCTAssertEqual(try recipient.chats[0].1.load().count, 1)
+    }
+
+    func testLateReceiptResolvesExpiryWithoutForwarding() throws {
+        let a = try ContactBook().mailbox
+        let b = try ContactBook().mailbox
+        let sender = try Phone(folder, owner: a, peer: b)
+        let recipient = try Phone(folder, owner: b, peer: a)
+        let chat = sender.chats[0].1
+        try chat.send("Here", now: 100)
+        let x = try sender.session()
+        let y = try recipient.session()
+        let offer = try XCTUnwrap(x.receive(y.hello(101), now: 101).first)
+        _ = try y.receive(x.hello(101), now: 101)
+        let reply = try XCTUnwrap(y.receive(offer, now: 200).first)
+        let now: Int64 = 86_400_100
+        let reopened = try sender.session(now)
+        XCTAssertEqual(try chat.load().first?.status(at: now), .expired)
+        XCTAssertEqual(reopened.hello(now).count, 33)
+        XCTAssertTrue(try reopened.receive(y.hello(now), now: now).isEmpty)
+        _ = try reopened.receive(reply, now: now)
+        XCTAssertEqual(try chat.load().first?.status(at: now), .delivered)
+    }
+
+    func testCapacityReservesRoomForReceipts() throws {
+        let a = try ContactBook().mailbox
+        let b = try ContactBook().mailbox
+        let sender = try Phone(folder, owner: a, peer: b)
+        let recipient = try Phone(folder, owner: b, peer: a)
+        let chat = sender.chats[0].1
+        for index in 0..<97 { try chat.send("Queued \(index)", now: 100) }
+        let x = try sender.session()
+        XCTAssertEqual(x.hello(101).count, 33 + 96 * 32)
+        try recipient.chats[0].1.send("Returning", now: 101)
+        let y = try recipient.session()
+        let offer = try XCTUnwrap(y.receive(x.hello(101), now: 101).first)
+        _ = try x.receive(y.hello(101), now: 101)
+        _ = try x.receive(offer, now: 101)
+        XCTAssertEqual(x.hello(101).count, 33 + 97 * 32)
+        XCTAssertEqual(try chat.load().last?.text, "Returning")
+    }
+
     func testUncommittedGrantCannotForward() throws {
         let a = try ContactBook().mailbox
         let b = try ContactBook().mailbox
@@ -73,7 +131,12 @@ final class PrivateRelayTests: XCTestCase {
         let y = try relay.session()
         let offer = try XCTUnwrap(x.receive(y.hello(101), now: 101).first)
         _ = try y.receive(x.hello(101), now: 101)
-        _ = try y.receive(offer, now: 101)
+        let stored = try XCTUnwrap(y.receive(offer, now: 101).first)
+        var premature = stored
+        premature[0] = 4
+        XCTAssertTrue(try x.receive(premature, now: 101).isEmpty)
+        XCTAssertEqual(try x.receive(stored, now: 101).first?.first, 3)
+        XCTAssertEqual(try chat.load().first?.delivery, .unknown)
         try meet(relay.session(), recipient.session())
         XCTAssertTrue(try recipient.chats[0].1.load().isEmpty)
         try meet(sender.session(), recipient.session())
