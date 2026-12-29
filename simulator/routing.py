@@ -157,13 +157,17 @@ class History:
         return self.scores[peer].get(destination, 0) > self.scores[sender].get(destination, 0) + 0.05
 
 
-def replay(config, messages, contacts, policy, *, ranker=None):
+def replay(config, messages, contacts, policy, *, ranker=None, reader_relays=False, relay_limit=None):
     """Replay one workload without sharing delivery state between carriers."""
     if policy not in POLICIES:
         raise ValueError(policy)
     public = config.get("workload") == "reports"
     if ranker is not None and (not public or policy != "spray"):
         raise ValueError("GeoRoute ranks only limited-copy public reports")
+    if (reader_relays or relay_limit is not None) and (not public or policy != "spray"):
+        raise ValueError("Reader forwarding requires limited-copy public reports")
+    if relay_limit is not None and not 0 <= relay_limit <= config["buffer_bytes"]:
+        raise ValueError("Invalid relay storage limit")
     if public and policy == "prophet":
         raise ValueError("PRoPHET needs a single destination")
     ack = config.get("ack_bytes", 0)
@@ -183,9 +187,11 @@ def replay(config, messages, contacts, policy, *, ranker=None):
     def expire(node, now):
         buffers[node] = {m: n for m, n in buffers[node].items() if m.expires > now}
 
-    def fits(node, message):
+    def fits(node, message, forwarding=False):
         nonlocal rejected
         size = sum(m.size for m in buffers[node]) + message.size
+        if forwarding and relay_limit is not None and size > relay_limit:
+            return False
         if size > capacity:
             rejected += 1
             return False
@@ -262,7 +268,7 @@ def replay(config, messages, contacts, policy, *, ranker=None):
             at = now + contact.setup + ceil((finish - ack) / speed)
             if finish > budget or at >= m.expires:
                 continue
-            if not fits(peer, m):
+            if not fits(peer, m, forwarding):
                 continue
             sent = min(finish, limit) - used
             payload = min(m.size, max(0, sent - header))
@@ -280,7 +286,7 @@ def replay(config, messages, contacts, policy, *, ranker=None):
             grant = 0
             if policy == "epidemic" and (forwarding or public):
                 grant = 1
-            elif forwarding:
+            elif forwarding or (reader_relays and buffers[sender][m] > 1):
                 grant = buffers[sender][m] // 2
                 buffers[sender][m] -= grant
                 if not confirmed:
