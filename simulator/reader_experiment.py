@@ -82,18 +82,19 @@ def compare(job):
     return rows
 
 
-def run_matrix(compare_job, output, seeds, workers):
+def run_matrix(compare_job, output, seeds, workers, *, layouts=LAYOUTS, profiles=LINKS, overrides=None):
     raw = (OUTPUT.parent / "trails.json").read_bytes()
     data = json.loads(raw)
     if data["source_sha256"] != SOURCE or tuple(data["origin"]) != ORIGIN or len(data["routes"]) != 10:
         raise ValueError("Rebuild trails.json with simulator.trails")
     base = json.loads(Path(__file__).with_name("linear.json").read_text()) | {"workload": "reports"}
-    manifest = dict(base=base, profiles=LINKS, scenarios=LAYOUTS, seeds=list(seeds),
+    overrides = overrides or {}
+    manifest = dict(layout_overrides=overrides, base=base, profiles=profiles, scenarios=layouts, seeds=list(seeds),
                     attribution=data["attribution"], trails_sha256=sha256(raw).hexdigest(),
                     commit=subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip(),
                     modified=bool(subprocess.check_output(["git", "status", "--porcelain", "--", "simulator"])))
-    jobs = [(base | {"scenario": layout, "seed": seed}, data["routes"] if layout == "rila-corridors" else None, seed)
-            for seed in seeds for layout in LAYOUTS]
+    jobs = [(base | overrides.get(layout, {}) | {"scenario": layout, "seed": seed}, data["routes"] if layout == "rila-corridors" else None, seed)
+            for seed in seeds for layout in layouts]
     output.mkdir(parents=True, exist_ok=True)
     path = output / "runs.csv"
     with ProcessPoolExecutor(workers) as pool, path.open("w", newline="", encoding="utf-8") as file:
