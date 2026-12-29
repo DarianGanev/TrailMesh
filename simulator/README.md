@@ -80,10 +80,34 @@ The analysis checks completeness and target counts, then resamples whole seeds w
 
 ## GeoRoute v1
 
-Run `python -m simulator.geo_experiment` then `python -m simulator.geo_summary` (NumPy). The default output is `simulator/results/georoute`. Each of 30 seeds (4100–4129) runs on four layouts with baseline links and a constrained profile (8 KiB, 64 bytes/s). Every policy in a comparison sees identical reports, contacts and eligible readers. The summary subtracts each policy's coverage from full GeoRoute coverage using paired seed intervals.
+Run `python -m simulator.geo_experiment` then `python -m simulator.geo_summary` (NumPy). The default output is `simulator/results/georoute`. Each of 30 seeds (4100-4129) runs on four layouts with baseline links and a constrained profile (8 KiB, 64 bytes/s). Every policy in a comparison sees identical reports, contacts and eligible readers. The summary subtracts each policy's coverage from full GeoRoute coverage using paired seed intervals.
 
 GeoRoute ranks public offers within the existing terminal and relay classes. It uses the same eight-token budget as limited copies. Section 12.4 supplies the weights. Half-life is half the report lifetime. Severity and evidence are synthetic draws, independent of recipient interest. Diversity uses the inverse count of reports in the same local cell. Carrier gain measures positive improvement in area proximity when both hikers share an area.
 
 Sharing is off by default. The opt-in experiment samples each hiker with probability 0.5 and charges eight bytes per shared cell on each successful setup. Each cell represents four 500 m segments on a synthetic trail arm. This models selected areas, not real hiking routes. No future encounters, private messages or reader lists enter the ranking function. Without a peer cell, relevance is 0.5 and gain is zero.
 
 The comparison includes no sharing and six single-input removals. Each omission drops only the named term, retaining the same shared cells and costs. Removing freshness sets its multiplier to one. The results are exploratory. Use new seeds for evaluation after changing any weights.
+
+## GeoRoute on mapped trails
+
+Use the [Rila map release](https://github.com/DarianGanev/TrailMesh/releases/tag/maps-rila-osm-2026-11-16-v1). Data &copy; [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), ODbL 1.0, via Geofabrik.
+
+```sh
+python -m pip install osmium==4.4.0 networkx==3.6 numpy
+gh release download maps-rila-osm-2026-11-16-v1 -p rila-source.osm.pbf -D simulator/results
+python -m simulator.trails simulator/results/rila-source.osm.pbf
+python -m simulator.corridor_experiment --workers 4
+python -m simulator.corridor_summary
+```
+
+The extractor checks the source hash and selects ten shortest network paths from near Malyovitsa Hut to trails within 100 m of distinct named peaks. Distances use a local flat projection. The paths (4.4-14.4 km one way) are simulation inputs only.
+
+Each seed (5200-5229) places 50 walkers at random phases of out-and-back hikes at 0.8-1.5 m/s. Every minute, randomly ordered walkers pair once within 60 m. Contacts last the slot regardless of terrain. Both profiles reuse the same encounters and 100 reports with discovery misses and setup delays.
+
+Readers qualify if their planned walk comes within 1 km during report validity, clipped to six hours. All policies assume perfect local interest checks. Disclosure changes offer ranking and traffic while the walks and eligible readers stay fixed. This cannot measure missed reports from incorrect local plans.
+
+Participation grows from zero through 20%, 50%, 80% and 100% in a fixed random order. Volunteers advertise up to eight unordered precision-five geohash cells sampled every 100 m plus the endpoint, costing eight bytes per cell per setup. Stale plans cover the first third. Wrong plans substitute the next itinerary for every other volunteer or all volunteers. The summary counts whose cells changed. Differences include the cost of varying set sizes.
+
+In `simulator/results/corridors`, the manifest records provenance and `runs.csv` contains 4,320 replays. The 2, 4, 8 and 16 token budgets limit forwarding carriers. Terminal saves cost no tokens. In `summary.csv`, coverage differences use the paired bootstrap above in percentage points. References are limited copies, GeoRoute without sharing, the same policy with accurate information and its two-token run.
+
+At eight tokens, limited copies reached 35.18% of eligible pairs on baseline links and 33.21% on constrained links. GeoRoute with 50% accurate sharing reached 35.18% and 33.03%. Full sharing on constrained links produced 32.88% with either accurate or wrong paths. These results describe one overlapping network with synthetic movement and radio settings.
