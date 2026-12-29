@@ -26,6 +26,7 @@ android {
     }
     testOptions { unitTests.isIncludeAndroidResources = true }
     sourceSets {
+        getByName("main").assets.srcDir("../../shared")
         getByName("test").resources.srcDirs("../../../protocol", "schemas")
         getByName("test").java.srcDir("src/sharedTest/java")
         getByName("androidTest").assets.srcDirs("../../../protocol", "schemas")
