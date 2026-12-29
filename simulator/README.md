@@ -205,3 +205,49 @@ interrupted links, fast_off improved on-time coverage from 7.38% to 10.81%
 (+2.91 to +3.95 points, 95% interval). Baseline mapped links stayed at 13.52%.
 A warning cannot reach someone before a usable encounter. The 15-minute window
 is an evaluation choice, not a delivery guarantee.
+
+## M5 final comparison
+
+After extracting trails, run `python -m simulator.m5_evaluation` followed by
+`python -m simulator.m5_summary`. Outputs are in `simulator/results/m5`.
+The manifest records the source commit, geometry hash and parameters.
+Use Python 3.11+ and NumPy for analysis.
+
+Seeds 8300-8329 cover branching trails (50 walkers, 100 reports) and a denser
+mapped scenario (80 walkers, 120 reports). The geometry is reused. Each of
+the 3,720 replays uses 8 KiB buffers and 64 bytes/s. The reference profile
+assigns warnings to 33% of reports in seeded order. Other profiles vary one
+factor at a time: 10% or 60% warnings, 512 or 2,048 bytes instead of 1,024,
+shorter or longer setup times, or interrupted links. The six reference
+ablations each drop one score term from fast_v1 while keeping the warning
+queue, disclosure costs and forwarding rules fixed.
+
+| Reference | Coverage | Within 15 min (warnings) | MB per run | Useful saves/MB |
+| --- | ---: | ---: | ---: | ---: |
+| Branching, epidemic | 43.68% | 19.50% | 4.02 | 125 |
+| Branching, protected | 84.84% | 24.43% | 2.73 | 356 |
+| Branching, fast | 85.64% | 28.01% | 2.74 | 358 |
+| Mapped, epidemic | 58.15% | 8.56% | 2.96 | 544 |
+| Mapped, protected | 54.39% | 9.42% | 2.37 | 636 |
+| Mapped, fast | 54.37% | 11.75% | 2.37 | 636 |
+
+Keep fast as the balanced simulation candidate with route disclosure off.
+Compared with protected, its pointwise paired 95% intervals for timely
+warning gains were positive in all 16 cases. The reference intervals were
++2.94 to +4.21 percentage points on branching trails and +2.05 to +2.63 on
+mapped trails. The reserve costs a quarter of the buffer at 2,048 bytes.
+Overall coverage there fell 4.33 and 1.85 points respectively.
+
+Using at least equal coverage as a strict comparison, fast beat epidemic
+by at least 15% in useful saves per MB on all eight branching profiles.
+It lost coverage on all eight mapped profiles. Flooding can exploit more
+carriers there. The yield hypothesis does not generalize across layouts.
+Removing route relevance from fast_v1 changed reference coverage by less
+than 0.2 points in each layout. These data do not justify default disclosure.
+
+Summary percentiles describe seed coverage and per-run mean delay among
+deliveries. Undelivered pairs count against coverage. Failure counters are
+totals across seeds. Queue reservations are separate from physical capacity
+rejections. Intervals use the paired bootstrap above without adjustment for
+multiple comparisons. No private traffic or physical phone measurements
+enter this comparison.
