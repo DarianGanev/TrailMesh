@@ -1,11 +1,20 @@
-name: Rila offline region
+name: Offline mountain regions
 on:
   workflow_call:
   workflow_dispatch:
+    inputs:
+      mountains:
+        description: Build Pirin and Vitosha instead of Rila
+        type: boolean
+        default: false
 permissions:
   contents: read
 jobs:
   build:
+    strategy:
+      fail-fast: false
+      matrix:
+        region: ${{ fromJSON(inputs.mountains && '["pirin","vitosha"]' || '["rila"]') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
@@ -33,10 +42,10 @@ jobs:
       - name: Validate contract tests
         run: python -m unittest discover -s tools/maps -p 'test_*.py'
       - name: Build frozen OSM region
-        run: bash tools/maps/prepare_rila.sh "$RUNNER_TEMP/rila"
+        run: bash tools/maps/prepare_rila.sh "$RUNNER_TEMP/rila" "${{ matrix.region }}"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: TrailMesh-Rila-region
+          name: TrailMesh-${{ matrix.region == 'rila' && 'Rila' || matrix.region }}-region
           path: |
             ${{ runner.temp }}/rila/pack/
             ${{ runner.temp }}/rila/release-assets/
