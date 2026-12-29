@@ -77,3 +77,13 @@ Each seed uses identical traffic and meeting schedules across profiles. Buffer s
 Each rate pools deliveries and eligible targets across the four layouts. The seed percentiles summarize the distribution of those pooled rates across seeds. Latency weights each completed delivery equally. MB per run averages total modeled radio traffic over individual layout and seed runs. Counts include repeated storage rejections of the same item.
 
 The analysis checks completeness and target counts, then resamples whole seeds with replacement 10,000 times (random seed 1042). Each draw keeps every layout and policy together. The central 95% of bootstrap rates or paired differences gives a pointwise interval. In `paired.csv`, positive differences favor the first policy/profile. Comparisons use the same buffer without added failures, the 16 KiB baseline, or limited copies under the same conditions. These exploratory intervals describe synthetic seed variation only and have no multiple-comparison adjustment.
+
+## GeoRoute v1
+
+Run `python -m simulator.geo_experiment` then `python -m simulator.geo_summary` (NumPy). The default output is `simulator/results/georoute`. Each of 30 seeds (4100–4129) runs on four layouts with baseline links and a constrained profile (8 KiB, 64 bytes/s). Every policy in a comparison sees identical reports, contacts and eligible readers. The summary subtracts each policy's coverage from full GeoRoute coverage using paired seed intervals.
+
+GeoRoute ranks public offers within the existing terminal and relay classes. It uses the same eight-token budget as limited copies. Section 12.4 supplies the weights. Half-life is half the report lifetime. Severity and evidence are synthetic draws, independent of recipient interest. Diversity uses the inverse count of reports in the same local cell. Carrier gain measures positive improvement in area proximity when both hikers share an area.
+
+Sharing is off by default. The opt-in experiment samples each hiker with probability 0.5 and charges eight bytes per shared cell on each successful setup. Each cell represents four 500 m segments on a synthetic trail arm. This models selected areas, not real hiking routes. No future encounters, private messages or reader lists enter the ranking function. Without a peer cell, relevance is 0.5 and gain is zero.
+
+The comparison includes no sharing and six single-input removals. Each omission drops only the named term, retaining the same shared cells and costs. Removing freshness sets its multiplier to one. The results are exploratory. Use new seeds for evaluation after changing any weights.

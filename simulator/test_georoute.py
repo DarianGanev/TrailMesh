@@ -2,6 +2,7 @@ import json
 from pathlib import Path
 import unittest
 
+from simulator.geo_experiment import compare
 from simulator.georoute import Attributes, GeoRoute, INPUTS, subscriptions
 from simulator.routing import Contact, Report, replay
 
@@ -52,6 +53,15 @@ class GeoRouteTests(unittest.TestCase):
         relay = Report(1, 1, 0, (0, 9), (2,), 100, 100)
         _, mixed = replay(self.config, [self.items[0], relay], [self.contact], "spray", ranker=ranker)
         self.assertEqual([e["message"] for e in mixed], [0])
+
+    def test_variants_replay_the_same_trace(self):
+        job = (self.config | {"duration_s": 600}, "baseline", 4100)
+        rows = compare(job)
+        self.assertEqual(rows, compare(job))
+        self.assertEqual(len(rows), 5 + len(INPUTS))
+        self.assertEqual(len({(r["contacts"], r["targets"], r["reachable"]) for r in rows}), 1)
+        self.assertEqual(len({r["shared_areas"] for r in rows if r["policy"] == "georoute"
+                              or r["policy"].startswith("without_")}), 1)
 
     def test_private_traffic_cannot_use_geo_inputs(self):
         with self.assertRaisesRegex(ValueError, "public reports"):
