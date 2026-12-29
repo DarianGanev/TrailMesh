@@ -14,7 +14,11 @@ public struct PrivateContactsView: View {
     @State private var warning: String?
     private let store = ContactStore()
 
-    public init() {}
+    private let radio: @MainActor () -> any ReportSessionRadio
+
+    public init(radio: @escaping @MainActor () -> any ReportSessionRadio) {
+        self.radio = radio
+    }
 
     public var body: some View {
         NavigationStack {
@@ -42,6 +46,11 @@ public struct PrivateContactsView: View {
                             }
                         } footer: {
                             Text("Scan each other’s code in person. Names stay on this phone.")
+                        }
+                        NavigationLink {
+                            PrivateExchangeView(radio: radio)
+                        } label: {
+                            Label("Private exchange", systemImage: "antenna.radiowaves.left.and.right")
                         }
                         Section("Verified contacts") {
                             if book.contacts.isEmpty { Text("No contacts yet.").foregroundStyle(.secondary) }

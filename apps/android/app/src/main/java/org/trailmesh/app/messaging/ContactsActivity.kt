@@ -100,6 +100,9 @@ class ContactsActivity : Activity() {
             label(card.fingerprint, 18)
             label("Check that all five groups match on the other phone.")
         }
+        action("Private exchange") {
+            startActivity(Intent(this, PrivateExchangeActivity::class.java))
+        }
         label("Verified contacts", 20)
         if (book.contacts.isEmpty()) label("No contacts yet.")
         book.contacts.forEach { (name, contact) ->

@@ -56,7 +56,7 @@ class ChatActivity : Activity() {
             }
         })
         root.addView(header)
-        root.addView(label("End-to-end encrypted. Relays can’t read messages. Sending between phones isn’t connected yet.", 14))
+        root.addView(label("End-to-end encrypted. Relays can’t read messages. Open Private exchange in contacts to send and receive.", 14))
         thread = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         scroll = ScrollView(this).apply { addView(thread) }
         root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))

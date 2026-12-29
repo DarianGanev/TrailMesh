@@ -21,7 +21,7 @@ struct PrivateChatView: View {
             }
             .font(.subheadline)
             .padding(.horizontal)
-            Text("Sending between phones isn’t connected yet.")
+            Text("Open Private exchange in contacts to send and receive.")
                 .font(.footnote).foregroundStyle(.secondary).padding(10)
             Divider()
             ScrollViewReader { reader in

@@ -25,14 +25,15 @@
 	<key>NSCameraUsageDescription</key>
 	<string>Scan another hiker’s TrailMesh contact code in person.</string>
 	<key>NSBluetoothAlwaysUsageDescription</key>
-	<string>TrailMesh exchanges signed public reports with nearby unverified phones only during a user-started, consented session while this app is open.</string>
+	<string>TrailMesh uses Bluetooth to exchange public reports or encrypted private messages when you start the corresponding session.</string>
 	<key>NSBonjourServices</key>
 	<array>
 		<string>_AC50E857530F._tcp</string>
 		<string>_8DF410F9B55E._tcp</string>
+		<string>_DFDEA84B2F._tcp</string>
 	</array>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>TrailMesh uses Nearby Connections for offline public-report exchange during your consented session.</string>
+	<string>TrailMesh uses Nearby Connections to exchange reports or encrypted messages during the session you choose.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>TrailMesh uses your location while open to show where you are on a hiking route or to pin a report when you choose.</string>
 	<key>UILaunchScreen</key>

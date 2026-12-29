@@ -67,7 +67,12 @@ struct AtlasSettings: View {
 
     var body: some View {
         settingsPage
-            .sheet(isPresented: $showContacts) { PrivateContactsView().tint(AtlasStyle.accent) }
+            .sheet(isPresented: $showContacts) {
+                PrivateContactsView {
+                    ProductNearbyRadio(serviceID: "org.trailmesh.letters.v1")
+                }
+                .tint(AtlasStyle.accent)
+            }
             .presentationCornerRadius(30)
             .presentationBackground(page == nil ? AtlasStyle.subtle : AtlasStyle.surface)
             .presentationBackgroundInteraction(.enabled)
