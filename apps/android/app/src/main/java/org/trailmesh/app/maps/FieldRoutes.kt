@@ -23,6 +23,7 @@ import kotlin.math.roundToInt
 
 /** Main-thread route selection retained independently of any Activity, map or worker. */
 internal class FieldRouteSession {
+    var stops = emptyList<MountainPlace>()
     var origin: MountainPlace? = null
     var destination: MountainPlace? = null
     var route: HikingRoute? = null
@@ -31,6 +32,7 @@ internal class FieldRouteSession {
     var following = false
 
     fun clear() {
+        stops = emptyList()
         origin = null
         destination = null
         route = null
@@ -65,6 +67,7 @@ internal class FieldRoutes(
         var destination: MountainPlace?,
         var grade: Int,
         var resolvedStart: MapPoint? = null,
+        val stops: MutableList<MountainPlace> = mutableListOf(),
     ) {
         fun chooseStart(place: MountainPlace?) {
             start = place
@@ -178,6 +181,33 @@ internal class FieldRoutes(
         }
         fields.addView(View(activity).apply { setBackgroundColor(atlas.line) },
             LinearLayout.LayoutParams(-1, dp(1)).apply { marginStart = dp(50) })
+        fun pickStop(index: Int) {
+            selectPlace("Choose a stop", { showPlanner(draft, editing) }) { place ->
+                if (index == draft.stops.size) draft.stops.add(place) else draft.stops[index] = place
+                showPlanner(draft, editing)
+            }
+        }
+        draft.stops.forEachIndexed { index, place ->
+            endpoint("Stop ${index + 1}", place.displayName, R.drawable.ic_atlas_route) {
+                sheet.dialog.dismiss()
+                val options = atlas.sheet(place.displayName, back = { showPlanner(draft, editing) })
+                fun change(title: String, action: () -> Unit) {
+                    options.row(title) {
+                        options.dialog.dismiss()
+                        action()
+                        showPlanner(draft, editing)
+                    }
+                }
+                options.row("Change stop") {
+                    options.dialog.dismiss()
+                    pickStop(index)
+                }
+                if (index > 0) change("Move up") { java.util.Collections.swap(draft.stops, index, index - 1) }
+                if (index < draft.stops.lastIndex) change("Move down") { java.util.Collections.swap(draft.stops, index, index + 1) }
+                change("Remove stop") { draft.stops.removeAt(index) }
+                show(options)
+            }
+        }
         endpoint("Destination", draft.destination?.displayName ?: "Choose a destination", R.drawable.cairn_flag) {
             sheet.dialog.dismiss()
             selectPlace("Choose a destination", { showPlanner(draft, editing) }) { place ->
@@ -189,7 +219,7 @@ internal class FieldRoutes(
             MountainPlace("", "Previous start", emptyList(), "point", it)
         }
         val destination = draft.destination
-        if (start != null && destination != null && start.point != destination.point) {
+        if (start != null && destination != null && (start.point != destination.point || draft.stops.isNotEmpty())) {
             endpoints.addView(android.widget.ImageButton(activity).apply {
                 contentDescription = "Reverse direction"
                 background = atlas.surface(atlas.paper, 24)
@@ -198,12 +228,17 @@ internal class FieldRoutes(
                 setOnClickListener {
                     sheet.dialog.dismiss()
                     draft.chooseStart(destination)
+                    draft.stops.reverse()
                     draft.destination = start
                     showPlanner(draft, editing)
                 }
             }, dp(48), dp(48))
         }
         sheet.content(endpoints)
+        sheet.content(atlas.secondaryButton("Add stop") {
+            sheet.dialog.dismiss()
+            pickStop(draft.stops.size)
+        })
         sheet.content(atlas.text("Maximum trail grade", 17f, bold = true), top = 24)
         val gradeBar = LinearLayout(activity).apply {
             background = atlas.surface(atlas.palette.tinted, 30)
@@ -232,8 +267,9 @@ internal class FieldRoutes(
         selectGrade(draft.grade)
         sheet.content(gradeBar)
         sheet.content(gradeHint, top = 14)
-        val samePlace = draft.start?.point?.let { it == destination?.point } == true
-        if (samePlace) sheet.note("Choose a different start and destination.")
+        val places = listOfNotNull(draft.start) + draft.stops + listOfNotNull(destination)
+        val samePlace = places.zipWithNext().any { (a, b) -> a.point == b.point }
+        if (samePlace) sheet.note("Choose different places for consecutive stops.")
         else notice?.let(sheet::note)
         sheet.footer(atlas.button(if (editing) "Show preview" else "Preview route", primary = true) {
             sheet.dialog.dismiss()
@@ -254,14 +290,32 @@ internal class FieldRoutes(
         show(sheet)
     }
 
-    private val savedRoute = activity.getSharedPreferences("route-bookmark", 0)
+    private val plans = SavedPlans(activity.getSharedPreferences("route-bookmark", 0))
 
-    fun savedPlan(index: PlaceIndex): Pair<String, () -> Unit>? {
-        val destination = index.byId(savedRoute.getString("destination", null) ?: return null) ?: return null
-        val origin = savedRoute.getString("origin", null)?.let { index.byId(it) ?: return null }
-        val grade = savedRoute.getInt("grade", RouteParser.DEFAULT_HIKING_DIFFICULTY)
-        return destination.displayName to {
-            if (!following) showPlanner(Draft(origin, destination, grade), editing = false)
+    internal data class SavedRow(val title: String, val detail: String, val open: (() -> Unit)?)
+
+    fun savedPlans(index: PlaceIndex): List<SavedRow> = plans.all().map { plan ->
+        fun resolve(id: String): MountainPlace? {
+            index.byId(id)?.let { return it }
+            val parts = id.split(':')
+            if (parts.size != 3 || parts.first() != "map") return null
+            val point = MapPoint(parts[1].toLongOrNull() ?: return null, parts[2].toLongOrNull() ?: return null)
+            if (router.coverage.values.none { it.contains(point) }) return null
+            return MountainPlace(id, "Map point", emptyList(), "point", point)
+        }
+        val origin = plan.origin?.let(::resolve)
+        val end = resolve(plan.destination)
+        val stops = plan.stops.mapNotNull(::resolve)
+        if (end == null || plan.origin != null && origin == null || stops.size != plan.stops.size) {
+            SavedRow(end?.displayName ?: "Saved route", "Download the missing map to reopen", null)
+        } else {
+            val via = stops.joinToString(" → ") { it.displayName }
+            val detail = listOfNotNull(origin?.displayName ?: "Current location", via.ifEmpty { null }, "Grade ${plan.grade}")
+            SavedRow(end.displayName, detail.joinToString(" · ")) {
+                if (!following && !showCalculationNotice()) {
+                    showPlanner(Draft(origin, end, plan.grade, stops = stops.toMutableList()), editing = false)
+                }
+            }
         }
     }
 
@@ -275,16 +329,13 @@ internal class FieldRoutes(
 
     val panelOpen get() = currentPanel != null
     val canSave get() = !session.destination?.id.isNullOrBlank() && session.origin?.id?.isBlank() != true
-    val bookmarked get() = canSave && savedRoute.getString("destination", null) == session.destination?.id &&
-        savedRoute.getString("origin", null) == session.origin?.id &&
-        savedRoute.getInt("grade", -1) == session.maximumGrade
+    private fun currentPlan() = SavedPlan(session.origin?.id, session.stops.map { it.id },
+        requireNotNull(session.destination).id, session.maximumGrade)
+
+    val bookmarked get() = canSave && currentPlan() in plans.all()
 
     fun toggleBookmark() {
-        if (!canSave) return
-        val change = savedRoute.edit().clear()
-        if (!bookmarked) change.putString("destination", session.destination?.id)
-            .putString("origin", session.origin?.id).putInt("grade", session.maximumGrade)
-        change.apply()
+        if (canSave) plans.toggle(currentPlan())
     }
 
     fun fit() = updateMap(session.route, true)
@@ -328,7 +379,7 @@ internal class FieldRoutes(
     private fun showPreview() {
         val edit = atlas.secondaryButton("Edit route") {
             showPlanner(Draft(session.origin, session.destination, session.maximumGrade,
-                resolvedStart = session.resolvedStart), editing = true)
+                resolvedStart = session.resolvedStart, stops = session.stops.toMutableList()), editing = true)
         }
         val start = atlas.button("Start hike", primary = true, action = ::startHike).apply {
             val density = resources.displayMetrics.density
@@ -392,21 +443,27 @@ internal class FieldRoutes(
     }
 
     private fun calculate(from: MapPoint, to: MapPoint, draft: Draft, editing: Boolean) {
-        if (from == to) {
+        val points = listOf(from) + draft.stops.map { it.point } + to
+        if (points.zipWithNext().any { (a, b) -> a == b }) {
             updateGuidance(null)
-            showPlanner(draft, editing, "Choose a different start and destination.")
+            showPlanner(draft, editing, "Choose different places for consecutive stops.")
             return
         }
         computing = true
         updateGuidance("Finding a hiking route…")
         routeJob = scope.launch {
             try {
-                val pending = router.route(from, to, draft.grade)
-                val result = try {
-                    runInterruptible(Dispatchers.IO) { pending.get() }
-                } finally {
-                    if (!isActive) pending.cancel(true)
+                val legs = points.zipWithNext().map { (start, end) ->
+                    val pending = router.route(start, end, draft.grade)
+                    try {
+                        runInterruptible(Dispatchers.IO) { pending.get() }
+                    } finally {
+                        if (!isActive) pending.cancel(true)
+                    }
                 }
+                val result = withContext(Dispatchers.Default) { joinRoute(legs) }
+                    ?: throw MapFailure(MapError.NO_ROUTE)
+                session.stops = draft.stops.toList()
                 session.origin = draft.start
                 session.destination = draft.destination
                 session.maximumGrade = draft.grade

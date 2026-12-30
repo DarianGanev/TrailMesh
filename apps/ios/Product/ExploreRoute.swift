@@ -185,14 +185,21 @@ final class ExploreRoute {
     }
 
     func calculate(resources: ExploreMapResources, from: MapPoint, to: MapPoint,
-                   destination: String, grade: Int) async -> Bool {
+                   destination: String, grade: Int, stops: [MapPoint]) async -> Bool {
         let id = UUID()
         requestID = id
         error = nil
 
         do {
             try Task.checkCancellation()
-            let route = try await connectedRoute(resources, from: from, to: to, grade: grade, request: id)
+            let points = [from] + stops + [to]
+            var legs: [HikingRoute] = []
+            for (start, end) in zip(points, points.dropFirst()) {
+                guard start != end else { throw MapFailure.noRoute }
+                let leg = try await connectedRoute(resources, from: start, to: end, grade: grade, request: id)
+                legs.append(leg)
+            }
+            guard let route = HikingRoute.joined(legs) else { throw MapFailure.noRoute }
             try Task.checkCancellation()
             guard requestID == id else { return false }
             result = route
@@ -257,36 +264,42 @@ struct ExploreRoutePlanner: View {
     let editing: Bool
     let route: ExploreRoute
     let location: ExploreLocation
-    let showRoute: (Place?, Place) -> Void
+    let showRoute: (Place?, [Place], Place) -> Void
 
     @Environment(\.dismiss) private var dismiss
     @State private var start: Place?
     @State private var destination: Place?
+    @State private var stops: [Place]
     @State private var selecting: Endpoint?
     @State private var request: Task<Void, Never>?
     @State private var grade: Int
     @State private var calculationError: String?
 
-    init(resources: ExploreMapResources, initialStart: Place?, initialDestination: Place?, initialGrade: Int? = nil, editing: Bool,
-         route: ExploreRoute, location: ExploreLocation, showRoute: @escaping (Place?, Place) -> Void) {
+    init(resources: ExploreMapResources, initialStart: Place?, initialStops: [Place], initialDestination: Place?, initialGrade: Int? = nil, editing: Bool,
+         route: ExploreRoute, location: ExploreLocation, showRoute: @escaping (Place?, [Place], Place) -> Void) {
         self.resources = resources
         self.editing = editing
         self.route = route
         self.location = location
         self.showRoute = showRoute
         _start = State(initialValue: initialStart)
+        _stops = State(initialValue: initialStops)
         _destination = State(initialValue: initialDestination)
         _grade = State(initialValue: initialGrade ?? route.maximumTrailGrade)
     }
 
-    enum Endpoint: String, Identifiable {
-        case start, destination
+    enum Endpoint: Hashable, Identifiable {
+        case start, destination, stop(Int)
         var id: Self { self }
     }
 
     var body: some View {
         AtlasSheet(title: editing ? "Edit route" : "Plan a hike", back: backToPreview, largeTitle: true) {
             endpoints
+            Button { selecting = .stop(stops.count) } label: {
+                Label("Add stop", systemImage: "plus.circle").frame(minHeight: 44)
+            }
+            .disabled(calculating)
             Text("Maximum trail grade").font(.headline)
             gradePicker
             Text(gradeDescription)
@@ -296,7 +309,7 @@ struct ExploreRoutePlanner: View {
                     .font(.subheadline).foregroundStyle(AtlasStyle.muted)
             }
             if sameEndpoint {
-                Text("Choose a different start and destination.").foregroundStyle(AtlasStyle.muted)
+                Text("Choose different places for consecutive stops.").foregroundStyle(AtlasStyle.muted)
             } else if let calculationError {
                 Text(calculationError).foregroundStyle(AtlasStyle.muted)
             }
@@ -342,6 +355,35 @@ struct ExploreRoutePlanner: View {
                     selecting = .start
                 }
                 AtlasDivider().padding(.leading, 34)
+                ForEach(stops.indices, id: \.self) { index in
+                    HStack {
+                        endpointButton("Stop \(index + 1)", place: stops[index], fallback: "") {
+                            selecting = .stop(index)
+                        }
+                        Menu {
+                            if index > 0 {
+                                Button("Move up", systemImage: "arrow.up") {
+                                    stops.swapAt(index, index - 1)
+                                    calculationError = nil
+                                }
+                            }
+                            if index + 1 < stops.count {
+                                Button("Move down", systemImage: "arrow.down") {
+                                    stops.swapAt(index, index + 1)
+                                    calculationError = nil
+                                }
+                            }
+                            Button("Remove stop", systemImage: "trash", role: .destructive) {
+                                stops.remove(at: index)
+                                calculationError = nil
+                            }
+                        } label: {
+                            Image(systemName: "ellipsis.circle").frame(width: 44, height: 44)
+                        }
+                        .accessibilityLabel("Options for stop \(index + 1)")
+                    }
+                    AtlasDivider().padding(.leading, 34)
+                }
                 endpointButton("Destination", place: destination, fallback: "Choose a destination") {
                     selecting = .destination
                 }
@@ -358,6 +400,7 @@ struct ExploreRoutePlanner: View {
             if start != nil, destination != nil, !sameEndpoint {
                 Button {
                     (start, destination) = (destination, start)
+                    stops.reverse()
                     calculationError = nil
                 } label: {
                     Image(systemName: "arrow.up.arrow.down")
@@ -407,11 +450,15 @@ struct ExploreRoutePlanner: View {
             currentLocation = { useCurrentLocation() }
         }
         return ExplorePlaceSearch(index: resources.places, useCurrentLocation: currentLocation) { place in
-            if endpoint == .start {
+            switch endpoint {
+            case .start:
                 start = place
                 location.cancelFix(for: .planner)
-            } else {
+            case .destination:
                 destination = place
+            case .stop(let index):
+                if index == stops.count { stops.append(place) }
+                else { stops[index] = place }
             }
             calculationError = nil
             selecting = nil
@@ -430,7 +477,7 @@ struct ExploreRoutePlanner: View {
                                 select: @escaping () -> Void) -> some View {
         Button(action: select) {
             HStack(spacing: 12) {
-                Image(systemName: title == "Start" ? "circle.circle" : "flag")
+                Image(systemName: title == "Start" ? "circle.circle" : (title == "Destination" ? "flag" : "mappin"))
                     .frame(width: 22)
                     .foregroundStyle(AtlasStyle.accent)
                 VStack(alignment: .leading, spacing: 4) {
@@ -451,8 +498,10 @@ struct ExploreRoutePlanner: View {
     }
 
     private var sameEndpoint: Bool {
-        guard let start, let destination else { return false }
-        return start.latE7 == destination.latE7 && start.lonE7 == destination.lonE7
+        let places = [start].compactMap { $0 } + stops + [destination].compactMap { $0 }
+        return zip(places, places.dropFirst()).contains { a, b in
+            a.latE7 == b.latE7 && a.lonE7 == b.lonE7
+        }
     }
 
     private func calculate() {
@@ -466,11 +515,12 @@ struct ExploreRoutePlanner: View {
             let calculated = await route.calculate(
                 resources: resources, from: from,
                 to: MapPoint(latE7: destination.latE7, lonE7: destination.lonE7),
-                destination: destination.name, grade: grade
+                destination: destination.name, grade: grade,
+                stops: stops.map { MapPoint(latE7: $0.latE7, lonE7: $0.lonE7) }
             )
             guard !Task.isCancelled, selecting == nil else { return }
             guard calculated else { calculationError = route.error; return }
-            showRoute(start, destination)
+            showRoute(start, stops, destination)
             dismiss()
         }
     }

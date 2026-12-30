@@ -34,6 +34,23 @@ class MountainRegionTest {
         assertThrows(MapFailure::class.java) { reportPath(zigzag) }
     }
 
+    @Test fun savedPlansKeepLegacyBookmarksAndOrderedStops() {
+        val prefs = ApplicationProvider.getApplicationContext<Context>().getSharedPreferences("plans-test", 0)
+        prefs.edit().clear().putString("destination", "node/2").putInt("grade", 3).commit()
+        val plans = SavedPlans(prefs)
+        val old = SavedPlan(null, emptyList(), "node/2", 3)
+        val loop = SavedPlan("node/1", listOf("node/2", "node/3"), "node/1", 2)
+        assertEquals(listOf(old), plans.all())
+        plans.toggle(loop)
+        plans.toggle(loop.copy(stops = loop.stops.reversed()))
+        assertEquals(listOf(loop.copy(stops = loop.stops.reversed()), loop, old), SavedPlans(prefs).all())
+        plans.toggle(loop)
+        assertEquals(listOf(loop.copy(stops = loop.stops.reversed()), old), plans.all())
+        plans.toggle(old)
+        plans.toggle(loop.copy(stops = loop.stops.reversed()))
+        assertTrue(SavedPlans(prefs).all().isEmpty())
+    }
+
     @Test fun regionDownloadsAreIndependent() {
         assertEquals("rila", catalog.first().id)
         assertEquals(catalog.size, catalog.map { it.releaseDirectory }.distinct().size)

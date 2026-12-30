@@ -59,6 +59,19 @@ final class ConnectedRouteTests: XCTestCase {
         XCTAssertThrowsError(try HikingRoute(points: zigzag, distanceKm: 3000, timeSeconds: 1).relevancePoints())
     }
 
+    func testSavedRoutesKeepLegacyGPSStartsAndOrderedStops() {
+        let old = "|node/2|3"
+        let loop = SavedPlan(origin: "node/1", stops: ["node/2", "node/3"], destination: "node/1", grade: 2)
+        let reverse = SavedPlan(origin: "node/1", stops: ["node/3", "node/2"], destination: "node/1", grade: 2)
+        let both = reverse.toggled(in: loop.toggled(in: old))
+        let plans = SavedPlan.read(both)
+        XCTAssertEqual(plans.count, 3)
+        XCTAssertEqual(plans.first, reverse)
+        XCTAssertNil(plans.last?.origin)
+        XCTAssertEqual(loop.toggled(in: reverse.toggled(in: both)), old)
+        XCTAssertTrue(SavedPlan.read("|node/2||3").isEmpty)
+    }
+
     func testOnlyMatchingEndpointsJoin() throws {
         func leg(_ a: Int64, _ b: Int64) -> HikingRoute {
             HikingRoute(points: [point(a), point(b)], distanceKm: 2, timeSeconds: 1800,

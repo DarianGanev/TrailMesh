@@ -56,7 +56,10 @@ internal class CairnRoutePanel(
                 letterSpacing = -0.025f
                 if (android.os.Build.VERSION.SDK_INT >= 28) isAccessibilityHeading = true
             })
-            if (!hiking) status.text = "From " + (session.origin?.displayName ?: "Current location")
+            if (!hiking) {
+                val start = session.origin?.displayName ?: "Current location"
+                status.text = (listOf("From $start") + session.stops.map { it.displayName }).joinToString(" → ")
+            }
             addView(status, space(3))
         }, LayoutParams(0, -2, 1f))
         val photo = when (destination?.id) {

@@ -866,15 +866,15 @@ class MainActivity : Activity() {
                 val index = fieldPlaceIndex?.await() ?: return@launch
                 val sheet = atlas.sheet("Saved")
                 val ids = fieldPlaces.saved
-                val savedPlan = fieldRoutes?.savedPlan(index)
-                if (ids.isEmpty() && savedPlan == null) sheet.note("Use the bookmark on a place or route to find it here.")
-                if (savedPlan != null) {
+                val savedPlans = fieldRoutes?.savedPlans(index).orEmpty()
+                if (ids.isEmpty() && savedPlans.isEmpty()) sheet.note("Use the bookmark on a place or route to find it here.")
+                for (plan in savedPlans) {
                     val hiking = fieldRoutes?.following == true
-                    sheet.setting(savedPlan.first, icon = R.drawable.ic_atlas_route,
-                        subtitle = if (hiking) "End the current hike to open this route" else "Saved route") {
-                        if (!hiking) {
+                    sheet.setting(plan.title, icon = R.drawable.ic_atlas_route,
+                        subtitle = if (hiking) "End the current hike to open this route" else plan.detail) {
+                        if (!hiking && plan.open != null) {
                             sheet.dialog.dismiss()
-                            savedPlan.second()
+                            plan.open.invoke()
                         }
                     }
                 }

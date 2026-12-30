@@ -24,6 +24,8 @@ struct ExploreView: View {
     @State private var showingRoutes = false
     @State private var plannerDestination: Place?
     @State private var plannerStart: Place?
+    @State private var plannerStops: [Place] = []
+    @State private var routeStops: [Place] = []
     @State private var routeStart: Place?
     @State private var routeEnd: Place?
     @State private var editingRoute = false
@@ -600,6 +602,7 @@ struct ExploreView: View {
                     plan: {
                         editingRoute = false
                         plannerStart = nil
+                        plannerStops = []
                         plannerDestination = place
                         planAfterPlaceDetails = true
                         showingPlaceDetails = false
@@ -613,10 +616,12 @@ struct ExploreView: View {
         .accessibilityHidden(showingRoutes)
         .sheet(isPresented: $showingRoutes, onDismiss: { savedGrade = nil }) {
             ExploreRoutePlanner(
-                resources: resources, initialStart: plannerStart, initialDestination: plannerDestination, initialGrade: savedGrade,
+                resources: resources, initialStart: plannerStart, initialStops: plannerStops,
+                initialDestination: plannerDestination, initialGrade: savedGrade,
                 editing: editingRoute, route: route, location: location
-            ) { start, destination in
+            ) { start, stops, destination in
                 routeStart = start
+                routeStops = stops
                 routeEnd = destination
                 if let result = route.result {
                     cameraRequest = ExploreCameraRequest(command: .route(result.points))
@@ -652,6 +657,7 @@ struct ExploreView: View {
 
     private func editRoute() {
         plannerStart = routeStart
+        plannerStops = routeStops
         plannerDestination = routeEnd
         editingRoute = true
         showingRoutes = true
@@ -672,16 +678,22 @@ struct ExploreView: View {
 
     private var bookmarks: Set<String> { Set(savedPlaces.split(separator: "|").map(String.init)) }
 
+    private var routeOriginSummary: String {
+        let start = routeStart?.displayName ?? "Current location"
+        return (["From " + start] + routeStops.map(\.displayName)).joined(separator: " → ")
+    }
+
     private var previewNavigation: some View {
         HStack {
             mapTool("Clear route", icon: "chevron.left") { clearRoute() }
                 .exploreGlass(in: Circle())
             Spacer()
             if let end = routeEnd {
-                let key = [routeStart?.id ?? "", end.id, String(route.maximumTrailGrade)].joined(separator: "|")
-                let saved = savedRoute == key
+                let plan = SavedPlan(origin: routeStart?.id, stops: routeStops.map(\.id),
+                                     destination: end.id, grade: route.maximumTrailGrade)
+                let saved = SavedPlan.read(savedRoute).contains(plan)
                 mapTool(saved ? "Remove saved route" : "Save route", icon: saved ? "bookmark.fill" : "bookmark") {
-                    savedRoute = saved ? "" : key
+                    savedRoute = plan.toggled(in: savedRoute)
                 }
                 .exploreGlass(in: Circle())
             }
@@ -705,29 +717,47 @@ struct ExploreView: View {
         .padding(.top, 4)
     }
 
+    private func savedPlanRow(_ plan: SavedPlan, resources: ExploreMapResources) -> some View {
+        func resolve(_ id: String) -> Place? {
+            if let place = resources.places.places.first(where: { $0.id == id }) { return place }
+            let parts = id.split(separator: ":")
+            guard parts.count == 3, parts[0] == "map", let lat = Int64(parts[1]), let lon = Int64(parts[2]) else { return nil }
+            let point = MapPoint(latE7: lat, lonE7: lon)
+            guard resources.contains(point) else { return nil }
+            return Place(mapSymbol: "Map point", at: point)
+        }
+        let start = plan.origin.flatMap { resolve($0) }
+        let stops = plan.stops.compactMap { resolve($0) }
+        let end = resolve(plan.destination)
+        let missing = end == nil || (plan.origin != nil && start == nil) || stops.count != plan.stops.count
+        let via = ([start?.displayName ?? "Current location"] + stops.map(\.displayName)).joined(separator: " → ")
+        let summary = missing ? "Download the missing map to reopen" : "\(via) · Grade \(plan.grade)"
+        return Button {
+            plannerStart = start
+            plannerStops = stops
+            plannerDestination = end
+            editingRoute = false
+            savedGrade = plan.grade
+            showingSaved = false
+        } label: {
+            AtlasRow(title: end?.displayName ?? "Saved route", subtitle: route.navigating ? "End your hike to reopen" : summary,
+                     icon: "point.topleft.down.to.point.bottomright.curvepath")
+        }
+        .disabled(route.navigating || missing)
+    }
+
     private func savedSheet(_ resources: ExploreMapResources) -> some View {
         let ids = bookmarks
         let saved = resources.places.places.filter { ids.contains($0.id) }
         let suggested = [ExplorePlaceDetails.hutID, ExplorePlaceDetails.summitID].compactMap { id in
             resources.places.places.first { $0.id == id && !ids.contains(id) }
         }
-        let parts = savedRoute.components(separatedBy: "|")
+        let plans = SavedPlan.read(savedRoute)
         return AtlasSheet(title: "Saved") {
-            if parts.count == 3, let grade = Int(parts[2]), (1...6).contains(grade),
-               let end = resources.places.places.first(where: { $0.id == parts[1] }) {
-                let origin = resources.places.places.first { $0.id == parts[0] }
-                Button {
-                    plannerStart = origin
-                    plannerDestination = end
-                    editingRoute = false
-                    savedGrade = grade
-                    showingSaved = false
-                } label: {
-                    AtlasRow(title: end.displayName, subtitle: route.navigating ? "End your hike to reopen" : "Saved route", icon: "point.topleft.down.to.point.bottomright.curvepath")
-                }
-                .disabled(route.navigating || (!parts[0].isEmpty && origin == nil))
+            ForEach(plans) { plan in
+                savedPlanRow(plan, resources: resources)
             }
-            if saved.isEmpty && savedRoute.isEmpty {
+            if saved.isEmpty && plans.isEmpty {
                 Text("Use the bookmark on a place or route to find it here.").foregroundStyle(AtlasStyle.muted)
             }
             ForEach(saved + suggested, id: \.id) { place in
@@ -827,6 +857,7 @@ struct ExploreView: View {
     private var newPlanButton: some View {
         Button {
             plannerStart = nil
+            plannerStops = []
             plannerDestination = selectedPlace.flatMap { mapViewport.contains($0) ? $0 : nil }
             editingRoute = false
             showingRoutes = true
@@ -1044,7 +1075,7 @@ struct ExploreView: View {
                     Text(routeEnd?.displayName ?? route.destination)
                         .font(.system(size: route.navigating ? 22 : 26, weight: .bold)).tracking(-0.7)
                         .accessibilityAddTraits(.isHeader)
-                    Text(route.navigating ? "Active hike · " + hikeInstruction : "From " + (routeStart?.displayName ?? "Current location"))
+                    Text(route.navigating ? "Active hike · " + hikeInstruction : routeOriginSummary)
                         .font(.subheadline).foregroundStyle(AtlasStyle.muted)
                 }
                 Spacer()
@@ -1205,8 +1236,10 @@ struct ExploreView: View {
     private func clearRoute() {
         route.clear()
         plannerStart = nil
+        plannerStops = []
         plannerDestination = nil
         routeStart = nil
+        routeStops = []
         routeEnd = nil
         showingHikePanel = true
         location.follow(false)
