@@ -41,6 +41,15 @@ class HikingTimeTest {
         assertEquals(2990.0, pace.estimate(1500.0, 2.9, 2600.0), 0.01)
     }
 
+    @Test fun fastStartAllowanceFadesEvenWhenPaceIsSteady() {
+        val pace = HikingPace()
+        pace.estimate(0.0, 4.0, 2400.0)
+        pace.estimate(600.0, 3.0, 1800.0)
+        assertEquals(1260.0, pace.estimate(1200.0, 2.0, 1200.0), 0.01)
+        assertEquals(916.875, pace.estimate(1500.0, 1.5, 900.0), 0.01)
+        assertEquals(600.0, pace.estimate(1800.0, 1.0, 600.0), 0.01)
+    }
+
     @Test fun paceRestartsAfterAGapBacktrackJumpOrClockChange() {
         for ((time, km) in listOf(1001.0 to 3.0, 500.0 to 3.8, 401.0 to 2.0, 390.0 to 3.0)) {
             val pace = HikingPace()

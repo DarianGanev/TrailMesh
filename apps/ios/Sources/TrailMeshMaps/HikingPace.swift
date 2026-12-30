@@ -27,9 +27,11 @@ public struct HikingPace {
         let expected = first.secondsLeft - secondsLeft
         guard first.kmLeft - kmLeft >= 0.5, expected >= 600 else { return secondsLeft }
 
-        // Temper fast starts while most of the hike is still ahead.
+        // Fade the fast-start allowance between halfway and the final quarter.
+        let remaining = kmLeft / first.kmLeft
+        let allowance = 0.2 * remaining * min(1.0, max(0.0, 4 * remaining - 1))
         let pace = (time - first.time) / expected
-        let adjustment = min(0.3, max(-0.3, pace - 1 + 0.2 * kmLeft / first.kmLeft))
+        let adjustment = min(0.3, max(-0.3, pace - 1 + allowance))
         return secondsLeft * (1 + adjustment / 2)
     }
 }

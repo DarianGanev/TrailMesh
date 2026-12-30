@@ -28,9 +28,11 @@ internal class HikingPace {
         val expected = first.secondsLeft - secondsLeft
         if (first.kmLeft - kmLeft < 0.5 || expected < 600) return secondsLeft
 
-        // Temper fast starts while most of the hike is still ahead.
+        // Fade the fast-start allowance between halfway and the final quarter.
+        val remaining = kmLeft / first.kmLeft
+        val allowance = 0.2 * remaining * (4 * remaining - 1).coerceIn(0.0, 1.0)
         val pace = (time - first.time) / expected
-        val adjustment = (pace - 1 + 0.2 * kmLeft / first.kmLeft).coerceIn(-0.3, 0.3)
+        val adjustment = (pace - 1 + allowance).coerceIn(-0.3, 0.3)
         return secondsLeft * (1 + adjustment / 2)
     }
 }
