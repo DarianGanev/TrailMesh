@@ -24,7 +24,32 @@ internal sealed interface ExploreRegionState {
 }
 
 /** Survives configuration changes. The activity destroys its renderer before releasing this owner. */
-internal class RilaRegion(private val root: File) {
+internal class MountainRegions(context: android.content.Context) {
+    private val root = File(context.filesDir, "offline-regions")
+    private val prefs = context.getSharedPreferences("offline-maps", 0)
+    val catalog = context.assets.open("guides/regions.json").bufferedReader().use {
+        com.google.gson.Gson().fromJson(it, Array<MountainRegion>::class.java).toList()
+    }
+    var selected = catalog.firstOrNull { it.id == prefs.getString("selected", "rila") } ?: catalog.first()
+        private set
+
+    fun saved(region: MountainRegion) = File(root, "${region.id}--${region.revision}/manifest.json").isFile
+
+    val canSwitch get() = when (state.value) {
+        ExploreRegionState.Checking, ExploreRegionState.Cancelling, is ExploreRegionState.Installing -> false
+        else -> !fieldRouteSession.following
+    }
+
+    fun select(next: MountainRegion) {
+        if (!canSwitch || next == selected) return
+        lease?.close()
+        lease = null
+        fieldRouteSession.clear()
+        selected = next
+        mutableState.value = ExploreRegionState.Checking
+        prepare(null, false)
+    }
+
     val fieldRouteSession = FieldRouteSession()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val mutableState = MutableStateFlow<ExploreRegionState>(ExploreRegionState.Checking)
@@ -66,6 +91,8 @@ internal class RilaRegion(private val root: File) {
     }
 
     private fun prepare(cancellation: InstallCancellation?, replace: Boolean) {
+        val (id, _, revision, hash) = selected
+        val directory = selected.releaseDirectory
         scope.launch {
             var opened: RegionLease? = null
             try {
@@ -73,15 +100,15 @@ internal class RilaRegion(private val root: File) {
                     val store = RegionStore(root)
                     if (cancellation != null) {
                         val transport = HttpsAssetTransport()
-                        val bytes = transport.open("${RELEASE_URL}manifest.json", 0).use { response ->
+                        val bytes = transport.open("${directory}manifest.json", 0).use { response ->
                             need(response.status == 200, MapError.UNAVAILABLE)
                             response.body.readNBytesBounded(262144, cancellation)
                         }
-                        val manifest = RegionManifest.parse(bytes, MANIFEST_HASH)
-                        need(manifest.id == ID && manifest.revision == REVISION)
+                        val manifest = RegionManifest.parse(bytes, hash)
+                        need(manifest.id == id && manifest.revision == revision)
                         cancellation.check()
-                        if (replace) store.remove(ID, REVISION)
-                        store.install(bytes, MANIFEST_HASH, transport, RELEASE_URL, cancellation) { progress ->
+                        if (replace) store.remove(id, revision)
+                        store.install(bytes, hash, transport, directory, cancellation) { progress ->
                             mutableState.update { current ->
                                 if (current is ExploreRegionState.Installing)
                                     ExploreRegionState.Installing(progress)
@@ -89,12 +116,13 @@ internal class RilaRegion(private val root: File) {
                             }
                         }
                     }
-                    val acquired = store.acquire(ID, REVISION, MANIFEST_HASH)
+                    val acquired = store.acquire(id, revision, hash)
                     opened = acquired
                     ExploreRegionState.Ready(acquired.region, exploreStyle(acquired.region.style()))
                 }
                 lease = opened
                 opened = null
+                prefs.edit().putString("selected", id).apply()
                 mutableState.value = ready
             } catch (cancelled: kotlinx.coroutines.CancellationException) {
                 throw cancelled
@@ -121,7 +149,7 @@ internal class RilaRegion(private val root: File) {
                 try {
                     routeClosed?.get()
                     lease?.close()
-                    RegionStore(root).remove(ID, REVISION)
+                    RegionStore(root).remove(selected.id, selected.revision)
                     true
                 } catch (_: Exception) {
                     false
@@ -163,13 +191,18 @@ internal class RilaRegion(private val root: File) {
         return result.toByteArray()
     }
 
-    private companion object {
-        const val ID = "rila"
-        const val REVISION = "osm-2026-11-16-v1"
-        const val MANIFEST_HASH = "862f354fa7ee81ba88c841767773607efc91f5c875c564e9faedcb196ac2c10f"
-        const val RELEASE_URL =
-            "https://github.com/DarianGanev/TrailMesh/releases/download/maps-rila-$REVISION/"
-    }
+}
+
+internal data class MountainRegion(
+    val id: String,
+    val name: String,
+    val revision: String,
+    val hash: String,
+    val latitude: Double,
+    val longitude: Double,
+    val megabytes: Int,
+) {
+    val releaseDirectory get() = "https://github.com/DarianGanev/TrailMesh/releases/download/maps-$id-$revision/"
 }
 
 // Restyle a resolved, verified pack for display without modifying its files or sources.

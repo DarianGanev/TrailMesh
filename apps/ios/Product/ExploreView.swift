@@ -97,7 +97,7 @@ struct ExploreView: View {
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 case .needsDownload:
                     missingMapPage(
-                        title: "No maps downloaded",
+                        title: model.hasOtherMaps ? "Choose an offline map" : "No maps downloaded",
                         detail: "Choose a region to see trails and plan hikes offline."
                     )
                 case .downloading:
@@ -177,7 +177,7 @@ struct ExploreView: View {
                     .presentationDetents([.height(276), .large])
             }
             .sheet(isPresented: $showingOfflineMaps) {
-                AtlasOfflineMaps(model: model, showOnMap: showRegionOnMap).atlasPresentation(0.42)
+                AtlasOfflineMaps(model: model, showOnMap: showRegionOnMap, hiking: route.navigating).atlasPresentation(0.42)
             }
             .sheet(isPresented: $showingSettings, onDismiss: completeSettingsAction) {
                 AtlasSettings(appearance: $appearance, model: model, location: location,
@@ -187,7 +187,7 @@ struct ExploreView: View {
                               }, openReports: {
                                   openReportsAfterSettings = true
                                   showingSettings = false
-                              }, showRegion: showRegionOnMap, openDiagnostics: settingsDiagnosticsAction)
+                              }, showRegion: showRegionOnMap, hiking: route.navigating, openDiagnostics: settingsDiagnosticsAction)
 
             }
             .fullScreenCover(isPresented: $showingWelcome, onDismiss: openCatalogAfterWelcome) {
@@ -1459,7 +1459,8 @@ private struct InteractiveRilaMap: UIViewRepresentable {
         let widthScale = (Double(initialSize.width) - 132) / 355
         let heightScale = (Double(initialSize.height) - 240) / 714
         let scale = max(0.16, min(1, widthScale, heightScale))
-        let trailArea = CLLocationCoordinate2D(latitude: 42.178752 + 0.0001628 / scale, longitude: 23.3689014)
+        let mountain = MountainRegion.catalog.first { $0.id == resources.region.manifest.id } ?? .rila
+        let trailArea = CLLocationCoordinate2D(latitude: mountain.latitude + 0.0001628 / scale, longitude: mountain.longitude)
         map.setCenter(trailArea, zoomLevel: 12 + log2(2400 * scale / 512), animated: false)
         map.showsAttributionButton = false
         let picker = UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.handleTap(_:)))

@@ -56,6 +56,7 @@ struct AtlasSettings: View {
     let openWalkthrough: () -> Void
     let openReports: () -> Void
     let showRegion: () -> Void
+    let hiking: Bool
     var openDiagnostics: (() -> Void)? = nil
     @State private var showContacts = false
     @State private var page: Page?
@@ -86,7 +87,7 @@ struct AtlasSettings: View {
     @ViewBuilder private var settingsPage: some View {
         switch page {
         case .maps:
-            AtlasOfflineMaps(model: model, back: showSettings, showOnMap: showRegion)
+            AtlasOfflineMaps(model: model, back: showSettings, showOnMap: showRegion, hiking: hiking)
         case .layers:
             CairnLayers(back: showSettings)
         case .permissions:
@@ -123,7 +124,7 @@ struct AtlasSettings: View {
                                 Image(uiImage: image).resizable().scaledToFill().frame(width: 44, height: 44)
                                     .clipShape(RoundedRectangle(cornerRadius: 10)).accessibilityHidden(true)
                             }
-                            AtlasRow(title: "Offline maps", subtitle: model.hasDownloadedMap ? "Rila · Downloaded" : "No downloaded maps")
+                            AtlasRow(title: "Offline maps", subtitle: model.hasDownloadedMap ? "\(model.selected.name) · Downloaded" : "Browse regions")
                             Image(systemName: "chevron.right").font(.caption).foregroundStyle(AtlasStyle.muted)
                                 .accessibilityHidden(true)
                         }
@@ -280,8 +281,10 @@ struct AtlasOfflineMaps: View {
     let model: ExploreModel
     var back: (() -> Void)? = nil
     let showOnMap: () -> Void
+    let hiking: Bool
     @State private var detail = false
     @State private var credits = false
+    @State private var downloadChoice: MountainRegion?
     @State private var replacing = false
     @State private var removing = false
 
@@ -289,8 +292,20 @@ struct AtlasOfflineMaps: View {
         Group {
             if credits {
                 AtlasMapCredits(attribution: model.attribution, back: { credits = false })
+            } else if let region = downloadChoice {
+                AtlasSheet(region.name, back: { downloadChoice = nil }) {
+                    Text("Download trails, places and offline routing. Your other maps stay on this phone.")
+                    Button("Download \(region.name) · \(region.megabytes) MB") {
+                        downloadChoice = nil
+                        detail = true
+                        Task {
+                            await model.select(region)
+                            if case .needsDownload = model.state, model.selected.id == region.id { model.download() }
+                        }
+                    }.buttonStyle(AtlasActionStyle())
+                }
             } else if detail {
-                AtlasSheet("Rila National Park", back: { detail = false }) {
+                AtlasSheet(model.selected.name, back: { detail = false }) {
                     switch model.state {
                     case .ready(let resources):
                         Text("Available offline").foregroundStyle(AtlasStyle.muted)
@@ -325,7 +340,7 @@ struct AtlasOfflineMaps: View {
                         Button("Reopen map") { Task { await model.reopen() } }.buttonStyle(AtlasActionStyle())
                     case .needsDownload:
                         Text("Download the trails, huts, and summits in this region to use them offline.")
-                        Button("Download Rila") { model.download() }.buttonStyle(AtlasActionStyle())
+                        Button("Download \(model.selected.name)") { model.download() }.buttonStyle(AtlasActionStyle())
                     }
                     if let notice = model.storageNotice { Text(notice).foregroundStyle(AtlasStyle.muted) }
                 }
@@ -336,13 +351,13 @@ struct AtlasOfflineMaps: View {
                         .accessibilityAddTraits(.isHeader)
                     Button { detail = true } label: {
                         HStack(spacing: 12) {
-                            if let image = AtlasSettings.thumbnail {
+                            if model.selected.id == "rila", let image = AtlasSettings.thumbnail {
                                 Image(uiImage: image).resizable().scaledToFill()
                                     .frame(width: 72, height: 72)
                                     .clipShape(RoundedRectangle(cornerRadius: 16))
                                     .accessibilityHidden(true)
                             }
-                            AtlasRow(title: "Rila National Park",
+                            AtlasRow(title: model.selected.name,
                                      subtitle: model.hasDownloadedMap ? "Available offline" : "Trails, huts, and summits")
                             Image(systemName: "chevron.right").font(.caption)
                                 .foregroundStyle(AtlasStyle.muted).accessibilityHidden(true)
@@ -351,6 +366,27 @@ struct AtlasOfflineMaps: View {
                     }
                     .buttonStyle(.plain)
                     AtlasDivider()
+                    if hiking {
+                        Text("End your hike before changing regions.").foregroundStyle(AtlasStyle.muted)
+                    } else {
+                        Text("Other regions").font(.subheadline.weight(.semibold)).foregroundStyle(AtlasStyle.muted)
+                        ForEach(MountainRegion.catalog.filter { $0.id != model.selected.id }) { region in
+                            Button {
+                                guard model.saved(region) else {
+                                    downloadChoice = region
+                                    return
+                                }
+                                Task {
+                                    await model.select(region)
+                                    if case .ready = model.state { showOnMap() }
+                                    else { detail = true }
+                                }
+                            } label: {
+                                AtlasRow(title: region.name, subtitle: model.saved(region) ? "Open saved map" : "View download · \(region.megabytes) MB", icon: "map")
+                            }.buttonStyle(.plain).disabled(!model.canSwitch)
+                            AtlasDivider()
+                        }
+                    }
                     Button("Map data and licences") { credits = true }
                         .frame(minHeight: 44)
                 }

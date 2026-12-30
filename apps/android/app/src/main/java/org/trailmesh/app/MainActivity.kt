@@ -63,7 +63,8 @@ import org.trailmesh.app.maps.MapError
 import org.trailmesh.app.maps.MapFailure
 import org.trailmesh.app.maps.MountainPlace
 import org.trailmesh.app.maps.RegionInstallProgress
-import org.trailmesh.app.maps.RilaRegion
+import kotlinx.coroutines.flow.first
+import org.trailmesh.app.maps.MountainRegions
 import org.trailmesh.app.maps.FIELD_LOCATION_REQUEST
 import org.trailmesh.app.maps.FieldLocation
 import org.trailmesh.app.maps.FieldMapLayers
@@ -109,7 +110,7 @@ class MainActivity : Activity() {
     private val MUTED get() = atlas.muted
     private val ACCENT get() = atlas.action
     private val LINE get() = atlas.line
-    private lateinit var region: RilaRegion
+    private lateinit var region: MountainRegions
     private lateinit var root: LinearLayout
     private lateinit var header: LinearLayout
     private lateinit var content: FrameLayout
@@ -193,8 +194,8 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
         showNearbyOnResume = savedInstanceState == null && intent.action == ReportSessionService.OPEN_NEARBY
         restoredCamera = savedInstanceState?.getParcelable(CAMERA_STATE)
-        region = lastNonConfigurationInstance as? RilaRegion
-            ?: RilaRegion(File(filesDir, "offline-regions"))
+        region = lastNonConfigurationInstance as? MountainRegions
+            ?: MountainRegions(applicationContext)
 
         root = column().apply { setBackgroundColor(PAPER) }
         if (Build.VERSION.SDK_INT >= 30) {
@@ -431,7 +432,7 @@ class MainActivity : Activity() {
                 "Checking for offline maps", "",
             )
             ExploreRegionState.Available -> showPanel(
-                "No maps downloaded",
+                if (region.catalog.any(region::saved)) "Choose an offline map" else "No maps downloaded",
                 "Choose a region to see trails and plan hikes offline.",
                 "Browse offline maps",
                 icon = R.drawable.ic_atlas_download,
@@ -440,7 +441,7 @@ class MainActivity : Activity() {
             )
             ExploreRegionState.Damaged -> showPanel(
                 "The saved map couldn’t be opened",
-                "Download a fresh copy of Rila to use the map offline.",
+                "Download a fresh copy of ${region.selected.name} to use the map offline.",
                 "Replace download",
                 "64 MB · Internet required",
             ) { region.download() }
@@ -469,25 +470,29 @@ class MainActivity : Activity() {
 
     private fun showFailure(state: ExploreRegionState.Failed) {
         val (title, detail) = when (state.reason) {
-            MapError.CANCELLED -> "Download cancelled" to "You can download Rila when you’re ready."
+            MapError.CANCELLED -> "Download cancelled" to "You can download ${region.selected.name} when you’re ready."
             MapError.SPACE -> "Not enough storage" to
-                "Free some space on this phone, then try again. Rila uses about 64 MB."
+                "Free some space on this phone, then try again. The map needs about ${region.selected.megabytes} MB."
             MapError.CORRUPT -> "The download couldn’t be verified" to
-                "Try downloading Rila again before you go offline."
+                "Try downloading ${region.selected.name} again before you go offline."
             MapError.BUSY -> "The map is in use" to
                 "Close map diagnostics and try again."
-            else -> "Rila couldn’t be downloaded" to
+            else -> "${region.selected.name} couldn’t be downloaded" to
                 "Check your internet connection and try again."
         }
         showPanel(
             title, detail,
-            if (state.reason == MapError.CANCELLED) "Download Rila" else "Try again",
+            if (state.reason == MapError.CANCELLED) "Download ${region.selected.name}" else "Try again",
             action = region::download,
         )
+        if (region.catalog.any { it != region.selected && region.saved(it) }) {
+            val browse = atlas.secondaryButton("Browse offline maps") { showOfflineMaps() }
+            content.addView(browse, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL))
+        }
     }
 
     private fun showDownload(progress: RegionInstallProgress?) {
-        val panel = emptyPanel("Downloading Rila")
+        val panel = emptyPanel("Downloading ${region.selected.name}")
         progressText = label("", 16f, MUTED).also {
             it.accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
             panel.addView(it, itemParams(top = 12))
@@ -604,8 +609,9 @@ class MainActivity : Activity() {
         val width = (content.width.takeIf { it > 0 } ?: metrics.widthPixels) / metrics.density
         val height = (content.height.takeIf { it > 0 } ?: metrics.heightPixels) / metrics.density
         val scale = minOf((width - 132) / 355, (height - 240) / 714).coerceIn(.16f, 1f)
+        val mountain = region.selected
         val initial = restoredCamera ?: CameraPosition.Builder()
-            .target(LatLng(42.178752 + .0001628 / scale, 23.3689014))
+            .target(LatLng(mountain.latitude + .0001628 / scale, mountain.longitude))
             .zoom(12 + kotlin.math.log2(2400.0 * scale / 512))
             .build()
         restoredCamera = null
@@ -693,7 +699,7 @@ class MainActivity : Activity() {
         content.removeAllViews()
         header.visibility = View.VISIBLE
         updateInsets()
-        showPanel("The map didn’t open", "Rila is saved on this phone.", "Try again") { render(state) }
+        showPanel("The map didn’t open", "${region.selected.name} is saved on this phone.", "Try again") { render(state) }
     }
 
     private fun constrainMapCamera(map: MapLibreMap, viewport: OfflineMapViewport?): Boolean {
@@ -1115,10 +1121,10 @@ class MainActivity : Activity() {
             ExploreRegionState.Cancelling -> "Cancelling download"
             ExploreRegionState.Checking -> "Checking download"
             ExploreRegionState.Damaged -> "Needs replacement"
-            else -> "64 MB download"
+            else -> "${region.selected.megabytes} MB download"
         }
         val name = (state as? ExploreRegionState.Ready)?.region?.manifest?.displayRegionName()
-            ?: "Rila National Park"
+            ?: region.selected.name
         sheet.section(if (state is ExploreRegionState.Ready) "Downloaded maps" else "Available regions")
         val subtitle = when (state) {
             is ExploreRegionState.Ready -> "Available offline"
@@ -1134,14 +1140,48 @@ class MainActivity : Activity() {
                 else -> showMapDownload(reopen)
             }
         }
+        if (region.canSwitch) {
+            sheet.section("Other regions")
+            for (mountain in region.catalog.filterNot { it == region.selected }) {
+                val status = if (region.saved(mountain)) "Open saved map" else "View download · ${mountain.megabytes} MB"
+                sheet.setting(mountain.name, subtitle = status, icon = R.drawable.cairn_map) {
+                    if (!region.canSwitch) return@setting
+                    sheet.dialog.dismiss()
+                    fun openRegion() {
+                        if (!region.canSwitch) return
+                        destroyMap()
+                        restoredCamera = null
+                        nearbyArea = null
+                        region.select(mountain)
+                        scope.launch {
+                            val checked = region.state.first { it !is ExploreRegionState.Checking }
+                            if (checked is ExploreRegionState.Available) region.download()
+                            else if (checked is ExploreRegionState.Damaged && resumed && !isDestroyed) reopen()
+                        }
+                    }
+                    if (region.saved(mountain)) openRegion()
+                    else {
+                        val download = atlas.sheet(mountain.name, back = reopen)
+                        download.note("Download trails, places and offline routing. Your other maps stay on this phone.")
+                        download.primary("Download ${mountain.name} · ${mountain.megabytes} MB") {
+                            download.dialog.dismiss()
+                            openRegion()
+                        }
+                        download.show()
+                    }
+                }
+            }
+        } else if (region.fieldRouteSession.following) {
+            sheet.note("End your hike before changing regions.")
+        }
         sheet.row("Map data and licences") { sheet.dialog.dismiss(); showMapCredits(reopen) }
         sheet.show()
     }
 
     private fun showMapDownload(back: () -> Unit) {
-        val sheet = atlas.sheet("Rila National Park", back = back)
+        val sheet = atlas.sheet(region.selected.name, back = back)
         sheet.note("Download the trails, huts, and summits in this region to use them offline.")
-        sheet.primary("Download Rila") {
+        sheet.primary("Download ${region.selected.name}") {
             sheet.dialog.dismiss()
             region.download()
         }
@@ -1179,7 +1219,7 @@ class MainActivity : Activity() {
                     destroyMap()
                     region.removeMap(routeClosed) { removed ->
                         if (!removed && resumed && !isFinishing) AlertDialog.Builder(this)
-                            .setMessage("Rila could not be removed. Try again.")
+                            .setMessage("${region.selected.name} could not be removed. Try again.")
                             .setPositiveButton("Close", null).show()
                     }
                 }.show()

@@ -196,7 +196,7 @@ internal class AtlasUi(
         val sheet = sheet("Settings", 0.80f, translucent = false)
         sheet.settingsGroup("Maps")
         sheet.setting("Offline maps", icon = R.drawable.cairn_map,
-            subtitle = if (hasDownloadedMap()) "Rila · Downloaded" else "No downloaded maps") {
+            subtitle = if (hasDownloadedMap()) "Map available offline" else "Browse regions") {
             sheet.dialog.dismiss()
             openMaps(::showSettings)
         }

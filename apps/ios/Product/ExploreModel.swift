@@ -2,6 +2,30 @@ import Foundation
 import Observation
 import TrailMeshMaps
 
+struct MountainRegion: Decodable, Identifiable, Sendable {
+    let id: String
+    let name: String
+    let revision: String
+    let hash: String
+    let latitude: Double
+    let longitude: Double
+    let megabytes: Int
+
+    static let rila = MountainRegion(id: RilaRegion.id, name: "Rila National Park",
+                                     revision: RilaRegion.revision, hash: RilaRegion.manifestHash,
+                                     latitude: 42.178752, longitude: 23.3689014, megabytes: 64)
+    static let catalog: [MountainRegion] = {
+        guard let file = Bundle.main.url(forResource: "regions", withExtension: "json", subdirectory: "guides"),
+              let data = try? Data(contentsOf: file),
+              let entries = try? JSONDecoder().decode([MountainRegion].self, from: data) else { return [.rila] }
+        return entries
+    }()
+
+    var directory: URL {
+        URL(string: "https://github.com/DarianGanev/TrailMesh/releases/download/maps-\(id)-\(revision)/")!
+    }
+}
+
 enum RilaRegion {
     static let releaseDirectory = URL(string: "https://github.com/DarianGanev/TrailMesh/releases/download/maps-rila-osm-2026-11-16-v1/")!
     static let manifestHash = "862f354fa7ee81ba88c841767773607efc91f5c875c564e9faedcb196ac2c10f"
@@ -9,8 +33,9 @@ enum RilaRegion {
     static let revision = "osm-2026-11-16-v1"
     static let attribution = "© OpenStreetMap contributors, ODbL 1.0. Terrain: Mapzen Terrain Tiles, EU-DEM and USGS."
 
+    static let root = URL.applicationSupportDirectory.appendingPathComponent("OfflineRegions")
+
     static func makeStore() -> RegionStore {
-        let root = URL.applicationSupportDirectory.appendingPathComponent("OfflineRegions")
         return RegionStore(root: root)
     }
 }
@@ -149,8 +174,34 @@ final class ExploreModel {
     }
 
     private let store: RegionStore
-    private let revision: String
-    private let manifestHash: String
+    private(set) var selected: MountainRegion
+    private var revision: String { selected.revision }
+    private var manifestHash: String { selected.hash }
+    private let root: URL
+    private let rememberSelection: Bool
+
+    func saved(_ region: MountainRegion) -> Bool {
+        let file = root.appendingPathComponent("\(region.id)/\(region.revision)/manifest.json")
+        return FileManager.default.fileExists(atPath: file.path)
+    }
+
+    var hasOtherMaps: Bool {
+        MountainRegion.catalog.contains { $0.id != selected.id && saved($0) }
+    }
+
+    var canSwitch: Bool {
+        switch state {
+        case .checking, .downloading, .removing: false
+        default: true
+        }
+    }
+
+    func select(_ region: MountainRegion) async {
+        guard canSwitch, operation == nil, !opening, region.id != selected.id else { return }
+        storageNotice = nil
+        selected = region
+        await reopen()
+    }
     private(set) var state: State = .checking
     private(set) var storageNotice: String?
     var hasDownloadedMap: Bool {
@@ -191,8 +242,16 @@ final class ExploreModel {
         manifestHash: String = RilaRegion.manifestHash
     ) {
         self.store = store
-        self.revision = revision
-        self.manifestHash = manifestHash
+        root = RilaRegion.root
+        let production = revision == RilaRegion.revision && manifestHash == RilaRegion.manifestHash
+        rememberSelection = production
+        if production {
+            let previous = UserDefaults.standard.string(forKey: "offline.region")
+            selected = MountainRegion.catalog.first { $0.id == previous } ?? .rila
+        } else {
+            selected = MountainRegion(id: "rila", name: "Rila National Park", revision: revision,
+                                      hash: manifestHash, latitude: 42.178752, longitude: 23.3689014, megabytes: 64)
+        }
     }
 
     func reopen() async {
@@ -202,7 +261,7 @@ final class ExploreModel {
         state = .checking
         do {
             let region = try await store.openInstalled(
-                id: RilaRegion.id, revision: revision, expectedSHA256: manifestHash
+                id: selected.id, revision: revision, expectedSHA256: manifestHash
             )
             await prepareMap(region)
         } catch MapFailure.unavailable {
@@ -226,17 +285,18 @@ final class ExploreModel {
             defer { operation = nil; cancellation = nil }
             var needsReplacement = replacing
             do {
-                let manifest = try await HTTPSPackTransport().fetchManifest(from: RilaRegion.releaseDirectory, cancellation: token)
-                _ = try RegionManifest.parse(manifest, expectedSHA256: manifestHash)
+                let manifest = try await HTTPSPackTransport().fetchManifest(from: selected.directory, cancellation: token)
+                let parsed = try RegionManifest.parse(manifest, expectedSHA256: manifestHash)
+                guard parsed.id == selected.id, parsed.revision == revision else { throw MapFailure.corrupt }
                 try token.check()
                 if replacing {
-                    do { try await store.remove(id: RilaRegion.id, revision: revision) }
+                    do { try await store.remove(id: selected.id, revision: revision) }
                     catch MapFailure.unavailable {}
                     needsReplacement = false
                 }
                 let region = try await store.install(
                     manifestData: manifest, expectedSHA256: manifestHash,
-                    releaseDirectory: RilaRegion.releaseDirectory, cancellation: token
+                    releaseDirectory: selected.directory, cancellation: token
                 )
                 await prepareMap(region)
             } catch MapFailure.space {
@@ -244,7 +304,7 @@ final class ExploreModel {
             } catch MapFailure.corrupt {
                 downloadDidFail("The download couldn’t be verified. Try again.", needsReplacement: needsReplacement)
             } catch MapFailure.busy {
-                downloadDidFail("Close other views using Rila, then try again.", needsReplacement: needsReplacement)
+                downloadDidFail("Close other views using this map, then try again.", needsReplacement: needsReplacement)
             } catch {
                 if Task.isCancelled || (error as? MapFailure) == .cancelled {
                     state = needsReplacement ? .needsRepair("The saved map couldn’t be verified.") : .needsDownload
@@ -269,7 +329,7 @@ final class ExploreModel {
             // A busy store never deletes files that a renderer or another consumer still holds.
             for attempt in 0..<12 {
                 do {
-                    try await store.remove(id: RilaRegion.id, revision: revision)
+                    try await store.remove(id: selected.id, revision: revision)
                     state = .needsDownload
                     break
                 } catch MapFailure.unavailable {
@@ -303,6 +363,7 @@ final class ExploreModel {
             let resources = try await Task.detached(priority: .userInitiated) { [store] in
                 try ExploreMapResources(region: region, store: store, lease: lease)
             }.value
+            if rememberSelection { UserDefaults.standard.set(selected.id, forKey: "offline.region") }
             state = .ready(resources)
         } catch {
             state = .mapFailed

@@ -33,6 +33,11 @@ final class AtlasUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Clear search"].waitForExistence(timeout: 8))
         capture("atlas-search")
         try choosePlace("Мальовица", in: app)
+        let showOnMap = app.buttons["Show on map"]
+        XCTAssertTrue(showOnMap.waitForExistence(timeout: 8))
+        if !showOnMap.isHittable { app.scrollViews.firstMatch.swipeUp() }
+        showOnMap.tap()
+        XCTAssertTrue(showOnMap.waitForNonExistence(timeout: 8))
         XCTAssertTrue(summit.waitForExistence(timeout: 8))
         XCTAssertLessThan(park.frame.maxY, summit.frame.minY)
         XCTAssertLessThan(park.frame.height, summit.frame.height)
@@ -162,6 +167,10 @@ final class AtlasUITests: XCTestCase {
         XCTAssertTrue(offline.waitForExistence(timeout: 8))
         offline.tap()
         XCTAssertTrue(app.staticTexts["Downloaded maps"].waitForExistence(timeout: 8))
+        for mountain in ["Pirin", "Vitosha"] {
+            let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", mountain)).firstMatch
+            XCTAssertTrue(row.waitForExistence(timeout: 5))
+        }
         capture("atlas-offline-maps")
         let region = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Rila National Park")).firstMatch
         XCTAssertTrue(region.waitForExistence(timeout: 8))
