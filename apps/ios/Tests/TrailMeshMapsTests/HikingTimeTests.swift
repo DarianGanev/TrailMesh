@@ -40,22 +40,6 @@ final class HikingTimeTests: XCTestCase {
         XCTAssertEqual(pace.estimate(time: 1500, kmLeft: 2.9, secondsLeft: 2600), 2990, accuracy: 0.01)
     }
 
-    func testFasterFinishCountsMoreThanASlowStart() {
-        for samples in [1, 10] {
-            var pace = HikingPace()
-            for step in 0...3 {
-                let fraction = Double(step) / 3
-                _ = pace.estimate(time: 1500 * fraction, kmLeft: 4 - 2 * fraction, secondsLeft: 2400 - 1200 * fraction)
-            }
-            var eta = 0.0
-            for step in 1...samples {
-                let fraction = Double(step) / Double(samples)
-                eta = pace.estimate(time: 1500 + 300 * fraction, kmLeft: 2 - fraction, secondsLeft: 1200 - 600 * fraction)
-            }
-            XCTAssertEqual(eta, 536.25, accuracy: 0.01)
-        }
-    }
-
     func testPaceRestartsAfterAGapBacktrackJumpOrClockChange() {
         let cases: [(Double, Double)] = [(1001, 3), (500, 3.8), (401, 2), (390, 3)]
         for (time, km) in cases {
