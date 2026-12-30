@@ -9,11 +9,17 @@ import java.nio.ByteOrder
 import java.util.zip.GZIPInputStream
 import kotlin.math.*
 
-// Midpoint altitude slows only the high sections. Cap the adjustment above 2,750 m.
 internal fun hikingSeconds(km: Double, from: Double, to: Double): Double {
     val rise = to - from
-    val highKm = (((from + to) / 2 - 1500) / 1000).coerceIn(0.0, 1.25)
-    return (690 * km + max(7.5 * rise, -4 * rise)) * (1 + 0.15 * highKm)
+    val altitude = (from + to) / 2
+    val highKm = ((altitude - 1500) / 1000).coerceIn(0.0, 1.25)
+    val alpine = ((altitude - 1900) / 600).coerceIn(0.0, 1.0)
+
+    // Charge only the vertical metres beyond a 15% grade, in either direction.
+    val steepMetres = max(0.0, abs(rise) - 150 * km)
+    val walking = 690 * km + max(6 * rise, -3 * rise)
+    val terrain = 3 * steepMetres + alpine * (100 * km + abs(rise))
+    return (walking + terrain) * (1 + 0.15 * highKm)
 }
 
 private fun List<Double>.profileSeconds(km: Double, fractionLeft: Double): Double {

@@ -2,11 +2,17 @@ import Foundation
 import CoreGraphics
 import ImageIO
 
-// Midpoint altitude slows only the high sections. Cap the adjustment above 2,750 m.
 func hikingSeconds(km: Double, from: Double, to: Double) -> Double {
     let rise = to - from
-    let highKm = min(1.25, max(0, ((from + to) / 2 - 1500) / 1000))
-    return (690 * km + max(7.5 * rise, -4 * rise)) * (1 + 0.15 * highKm)
+    let altitude = (from + to) / 2
+    let highKm = min(1.25, max(0, (altitude - 1500) / 1000))
+    let alpine = min(1, max(0, (altitude - 1900) / 600))
+
+    // Charge only the vertical metres beyond a 15% grade, in either direction.
+    let steepMetres = max(0, abs(rise) - 150 * km)
+    let walking = 690 * km + max(6 * rise, -3 * rise)
+    let terrain = 3 * steepMetres + alpine * (100 * km + abs(rise))
+    return (walking + terrain) * (1 + 0.15 * highKm)
 }
 
 private func profileSeconds(_ heights: [Double], km: Double, fractionLeft: Double) -> Double {
