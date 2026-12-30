@@ -19,6 +19,21 @@ class MountainRegionTest {
     private val catalog = ApplicationProvider.getApplicationContext<Context>().assets.open("guides/regions.json")
         .bufferedReader().use { Gson().fromJson(it, Array<MountainRegion>::class.java) }
 
+    @Test fun longRouteKeepsItsBendAndEndpointsWithoutChangingNavigation() {
+        val points = (0..6000).map { i ->
+            MapPoint(420000000L + minOf(i, 3000) * 50, 230000000L + maxOf(i - 3000, 0) * 50)
+        }
+        val route = HikingRoute(points, 30.0, 30000.0)
+        val path = route.relevance().route!!.points
+        assertTrue(path.size in 3..2048)
+        assertEquals(points.first().latE7, path.first().latE7)
+        assertEquals(points.last().lonE7, path.last().lonE7)
+        assertTrue(path.any { it.latE7 == points[3000].latE7 && it.lonE7 == points[3000].lonE7 })
+        assertEquals(6001, route.points.size)
+        val zigzag = List(3000) { MapPoint(420000000L + it * 10000, 230000000L + it % 2 * 10000) }
+        assertThrows(MapFailure::class.java) { reportPath(zigzag) }
+    }
+
     @Test fun regionDownloadsAreIndependent() {
         assertEquals("rila", catalog.first().id)
         assertEquals(catalog.size, catalog.map { it.releaseDirectory }.distinct().size)

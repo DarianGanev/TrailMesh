@@ -51,16 +51,10 @@ final class ExploreMapResources: Sendable {
     let maps: [InstalledRegion]
     private let leases: [PackLease]
 
-    var extent: [Int64] {
-        maps.dropFirst().reduce(region.manifest.boundsE7) { extent, map in
-            let b = map.manifest.boundsE7
-            return [min(extent[0], b[0]), min(extent[1], b[1]), max(extent[2], b[2]), max(extent[3], b[3])]
-        }
-    }
+    let coverage: DownloadedCoverage
+    var extent: [Int64] { coverage.boundsE7 }
 
-    func contains(_ point: MapPoint) -> Bool {
-        maps.contains { $0.manifest.contains(point) }
-    }
+    func contains(_ point: MapPoint) -> Bool { coverage.contains(point) }
 
     func layerIDs(_ ids: [String]) -> [String] {
         ids + maps.dropFirst().flatMap { map in ids.map { $0 + ":" + map.manifest.id } }
@@ -69,6 +63,7 @@ final class ExploreMapResources: Sendable {
     init(region: InstalledRegion, store: RegionStore, lease: PackLease, neighbors: [(InstalledRegion, PackLease)]) throws {
         let installed = [region] + neighbors.map { $0.0 }
         maps = installed
+        coverage = DownloadedCoverage(primary: region.manifest, neighbors: neighbors.map { $0.0.manifest })
         leases = [lease] + neighbors.map { $0.1 }
         var facts = [String: PlaceFacts]()
         var styles = [[String: Any]]()

@@ -129,7 +129,7 @@ struct ExploreView: View {
                     markerRevision = UUID()
                     reportClock = .now
                     if case .list? = reportDestination {
-                        Task { await reports.page(in: activeManifest) }
+                        Task { await reports.page(in: reportCoverage) }
                     }
                 }
             }
@@ -272,8 +272,8 @@ struct ExploreView: View {
         return resources.contains(point)
     }
 
-    private var activeManifest: RegionManifest? {
-        if case .ready(let resources) = model.state { return resources.region.manifest }
+    private var reportCoverage: DownloadedCoverage? {
+        if case .ready(let resources) = model.state { return resources.coverage }
         return nil
     }
 
@@ -286,23 +286,23 @@ struct ExploreView: View {
     private func reportSheet(_ destination: ReportDestination) -> some View {
         switch destination {
         case .list:
-            let manifest = activeManifest
-            let compose: (() -> Void)? = manifest.map { _ in
+            let coverage = reportCoverage
+            let compose: (() -> Void)? = coverage.map { _ in
                 {
                     reportDraft = ExploreReportDraft()
                     reportDestination = .compose
                 }
             }
-            let showOnMap: ((StoredReport) -> Void)? = manifest.map { _ in
+            let showOnMap: ((StoredReport) -> Void)? = coverage.map { _ in
                 { report in showReportOnMap(report) }
             }
-            ExploreReportsList(entries: reports, manifest: manifest, compose: compose, onMap: showOnMap) {
+            ExploreReportsList(entries: reports, coverage: coverage, compose: compose, onMap: showOnMap) {
                 markerRevision = UUID()
             }
             .atlasPresentation(0.56)
         case .compose:
-            if let manifest = activeManifest {
-                ExploreReportComposer(form: reportDraft, reports: reports, location: location, manifest: manifest) {
+            if let coverage = reportCoverage {
+                ExploreReportComposer(form: reportDraft, reports: reports, location: location, coverage: coverage) {
                     reportDestination = nil
                     pickerNotice = nil
                     pickingReportLocation = true
@@ -319,9 +319,9 @@ struct ExploreView: View {
         case .details(let report):
             ExploreReportDetails(report: report).atlasPresentation(0.53)
         case .routeReports:
-            if let manifest = activeManifest, let result = route.result {
+            if let coverage = reportCoverage, let result = route.result {
                 ExploreScopedReports(
-                    title: "Reports along the route", manifest: manifest,
+                    title: "Reports along the route", coverage: coverage,
                     context: (try? result.reportRelevance()).map { RelevanceContext(route: $0) },
                     receiptRevision: nearby.receiptRevision,
                     onMap: showReportOnMap
@@ -381,7 +381,7 @@ struct ExploreView: View {
                     resources: resources, viewport: mapViewport, cameraRequest: cameraRequest,
                     route: route.result, routeID: route.geometryID,
                     currentPosition: location.recentFix.flatMap { MapPoint(coordinate: $0.coordinate) },
-                    reports: reports.mapReports(in: resources.region.manifest, at: reportClock),
+                    reports: reports.mapReports(in: resources.coverage, at: reportClock),
                     selectedReportID: selectedReportID,
                     pickingReportLocation: pickingMapPoint,
                     pickCenterRequest: pickCenterRequest,
@@ -536,7 +536,7 @@ struct ExploreView: View {
         .task(id: MarkerRefresh(styleURL: resources.styleURL, revision: markerRevision,
                                 foreground: scenePhase != .background)) {
             guard scenePhase != .background else { return }
-            await reports.refreshMapReports(in: resources.region.manifest)
+            await reports.refreshMapReports(in: resources.coverage)
         }
         .task(id: resources.styleURL) {
             while !Task.isCancelled {
@@ -552,7 +552,7 @@ struct ExploreView: View {
                 try await Task.sleep(for: .milliseconds(350))
                 markerRevision = UUID()
                 reportClock = .now
-                if case .list? = reportDestination { await reports.page(in: resources.region.manifest) }
+                if case .list? = reportDestination { await reports.page(in: resources.coverage) }
             } catch {}
         }
         .sheet(isPresented: $showingNearby) {
@@ -585,7 +585,7 @@ struct ExploreView: View {
         .sheet(isPresented: $showingPlaceDetails, onDismiss: openPlannerAfterPlaceDetails) {
             if let place = selectedPlace {
                 ExplorePlaceDetails(
-                    place: place, manifest: resources.region.manifest,
+                    place: place, coverage: resources.coverage,
                     facts: resources.details[place.id].flatMap { $0.kind == place.kind ? $0 : nil },
                     distance: location.recentFix.map {
                         $0.distance(from: CLLocation(latitude: Double(place.latE7) / 1e7, longitude: Double(place.lonE7) / 1e7))
@@ -665,7 +665,7 @@ struct ExploreView: View {
 
     private func nearbyCount(_ place: Place, _ resources: ExploreMapResources) -> Int {
         let center = CLLocation(latitude: Double(place.latE7) / 1e7, longitude: Double(place.lonE7) / 1e7)
-        return reports.mapReports(in: resources.region.manifest, at: reportClock).filter {
+        return reports.mapReports(in: resources.coverage, at: reportClock).filter {
             center.distance(from: CLLocation(latitude: Double($0.latitude) / 1e7, longitude: Double($0.longitude) / 1e7)) <= 1000
         }.count
     }
@@ -1060,7 +1060,7 @@ struct ExploreView: View {
                 .id(route.geometryID)
                 .padding(.bottom, route.navigating ? 12 : 10)
             AtlasDivider()
-            let current = activeManifest.map { reports.mapReports(in: $0, at: reportClock) } ?? []
+            let current = reportCoverage.map { reports.mapReports(in: $0, at: reportClock) } ?? []
             CairnRouteReports(route: result, reports: current, hiking: route.navigating) {
                 reportDestination = .routeReports
             }

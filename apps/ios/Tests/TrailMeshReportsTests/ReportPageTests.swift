@@ -81,6 +81,10 @@ final class ReportPageTests: XCTestCase {
         let first = try await repository.currentMapReports(bounds: world, clock: { now })
         XCTAssertEqual(first.count, 96)
         XCTAssertFalse(first.contains { $0.bundleID == olderID })
+        let inCoverage = try await repository.currentMapReports(bounds: world, clock: { now }) {
+            $0.bundleID == olderID
+        }
+        XCTAssertEqual(inCoverage.map { $0.bundleID }, [olderID])
         let refreshed = try await repository.currentMapReports(bounds: world, clock: { now + 10_000 })
         XCTAssertEqual(refreshed.map(\.bundleID), [olderID])
     }

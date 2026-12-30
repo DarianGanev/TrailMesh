@@ -57,6 +57,7 @@ internal class FieldSessionPanel(
     private val atlas: AtlasUi,
     private val scope: CoroutineScope,
     private val options: () -> List<FieldSessionPlan>,
+    private val hasRoute: Boolean,
     private val canChooseArea: () -> Boolean,
     private val chooseArea: () -> Unit,
     private val closed: () -> Unit,
@@ -226,6 +227,7 @@ internal class FieldSessionPanel(
         gravity = Gravity.START or Gravity.CENTER_VERTICAL
         val icon = if (plan?.context?.manualArea != null) R.drawable.ic_report_pin else R.drawable.ic_atlas_route
         text = when {
+            plan == null && hasRoute -> "$label\nRoute too detailed. Choose an area."
             plan == null -> "$label\nPlan a route first"
             plan.context.manualArea != null -> "$label\n5 km radius"
             else -> "$label\nAlong this hike"

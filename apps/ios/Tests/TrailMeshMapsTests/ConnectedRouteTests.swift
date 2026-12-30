@@ -27,6 +27,38 @@ final class ConnectedRouteTests: XCTestCase {
         XCTAssertEqual(direct.first?.count, 1)
     }
 
+    func testReportsExcludeGapsUntilTheConnectingMapIsInstalled() {
+        let south = region("pirin", 0, 40)
+        let north = region("vitosha", 60, 100)
+        let separate = DownloadedCoverage(primary: south, neighbors: [north])
+        XCTAssertTrue(separate.contains(point(10)))
+        XCTAssertTrue(separate.contains(point(90)))
+        XCTAssertFalse(separate.contains(point(50)))
+        let joined = DownloadedCoverage(primary: south, neighbors: [north, region("rila", 30, 70)])
+        XCTAssertTrue(joined.contains(point(50)))
+        XCTAssertNotEqual(separate.key, joined.key)
+    }
+
+    func testLongReportPathPreservesTheTurnWithoutChangingNavigation() throws {
+        let points = (0...6000).map { i -> MapPoint in
+            let lat = 420_000_000 + min(i, 3000) * 50
+            let lon = 230_000_000 + max(i - 3000, 0) * 50
+            return MapPoint(latE7: Int64(lat), lonE7: Int64(lon))
+        }
+        let route = HikingRoute(points: points, distanceKm: 30, timeSeconds: 30_000)
+        let path = try route.relevancePoints()
+        XCTAssertLessThanOrEqual(path.count, 2048)
+        XCTAssertEqual(path.first, points.first)
+        XCTAssertTrue(path.contains(points[3000]))
+        XCTAssertEqual(path.last, points.last)
+        XCTAssertEqual(route.points, points)
+
+        let zigzag = (0..<3000).map { i -> MapPoint in
+            MapPoint(latE7: 420_000_000 + Int64(i) * 10000, lonE7: 230_000_000 + Int64(i % 2) * 10000)
+        }
+        XCTAssertThrowsError(try HikingRoute(points: zigzag, distanceKm: 3000, timeSeconds: 1).relevancePoints())
+    }
+
     func testOnlyMatchingEndpointsJoin() throws {
         func leg(_ a: Int64, _ b: Int64) -> HikingRoute {
             HikingRoute(points: [point(a), point(b)], distanceKm: 2, timeSeconds: 1800,

@@ -24,10 +24,11 @@ data class HikingRoute(
     val maneuvers: List<HikingManeuver> = emptyList(),
     val elevation: List<Double> = emptyList(),
 ) {
-    fun relevance(): RelevanceContext {
-        need(points.size in 2..2048, MapError.RELEVANCE_TOO_COMPLEX)
-        return RelevanceContext(route = Route(points.map { GeoPoint(it.latE7, it.lonE7) }))
+    private val corridor by lazy {
+        Route(reportPath(points).map { GeoPoint(it.latE7, it.lonE7) })
     }
+
+    fun relevance() = RelevanceContext(route = corridor)
 }
 
 object RouteParser {

@@ -77,7 +77,7 @@ struct ExplorePlaceDetails: View {
     }()
 
     let place: Place
-    let manifest: RegionManifest
+    let coverage: DownloadedCoverage
     let facts: PlaceFacts?
     let distance: Double?
     let canPlan: Bool
@@ -211,7 +211,7 @@ struct ExplorePlaceDetails: View {
             }
         case .reports:
             let point = RelevancePoint(latitude: place.latE7, longitude: place.lonE7)
-            ExploreScopedReports(title: reportsTitle, manifest: manifest,
+            ExploreScopedReports(title: reportsTitle, coverage: coverage,
                                  context: RelevanceContext(manualArea: RelevanceArea(center: point, radius: 1000)),
                                  receiptRevision: receiptRevision,
                                  back: { page = .place }, onMap: showReportOnMap)
@@ -276,7 +276,7 @@ struct ExplorePlaceDetails: View {
         case "shelter": kind = "Shelter"
         case "trailhead": kind = "Trailhead"
         case "water": kind = "Water"
-        default: kind = manifest.name
+        default: kind = coverage.name(at: MapPoint(latE7: place.latE7, lonE7: place.lonE7)) ?? "Place"
         }
         let elevation: Int? = switch place.id {
         case Self.hutID: 1976
@@ -433,7 +433,7 @@ private struct PlaceWeatherPanel: View {
 
 struct ExploreScopedReports: View {
     let title: String
-    let manifest: RegionManifest
+    let coverage: DownloadedCoverage
     let context: RelevanceContext?
     let receiptRevision: UInt64
     var back: (() -> Void)? = nil
@@ -517,7 +517,7 @@ struct ExploreScopedReports: View {
         loading = true
         failed = false
         defer { if request == loadRequest { loading = false } }
-        let bounds = manifest.boundsE7
+        let bounds = coverage.boundsE7
         let reportBounds = ReportBounds(south: bounds[1], north: bounds[3], west: bounds[0], east: bounds[2])
         do {
             let repository = try await ProductReportStorage.shared.repository()
@@ -529,6 +529,7 @@ struct ExploreScopedReports: View {
                 try Task.checkCancellation()
                 guard request == loadRequest else { return }
                 let matching = page.reports.filter { report in
+                    guard coverage.includes(report) else { return false }
                     let candidate = RelevanceReport(id: report.bundleID, observedAt: report.observedAt,
                         expiresAt: report.effectiveExpiresAt, latitude: report.latitude, longitude: report.longitude)
                     return RelevancePolicy.evaluate(candidate, context: context, now: now) == .eligible

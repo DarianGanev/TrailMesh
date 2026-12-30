@@ -58,7 +58,7 @@ struct MapDevelopmentView: View {
                     }.disabled(busy)
                     Button("Calculate new route offline") { operation = Task { await route(installed) } }.disabled(start == nil || finish == nil || busy)
                     Button("Snapshot region center offline") { operation = Task { await snapshot(installed) } }.disabled(busy)
-                    Text("Full geometry remains local. The relevance bridge explicitly rejects routes above 2048 points instead of truncating them.")
+                    Text("Navigation keeps the full route. Nearby uses a local copy with up to 2,048 points.")
                 }
             }
             if let image { Image(uiImage: image).resizable().scaledToFit() }

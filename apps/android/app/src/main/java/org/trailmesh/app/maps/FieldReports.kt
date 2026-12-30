@@ -56,6 +56,7 @@ internal class FieldReports(
     private val currentLocation: ((ReportPoint?) -> Unit) -> Unit,
     private val centerOn: (MapPoint) -> Unit,
     private val saved: () -> Unit,
+    private val covered: (MapPoint) -> Boolean,
 ) {
     private val palette = AtlasPalette(activity)
     private val INK get() = palette.ink
@@ -97,12 +98,12 @@ internal class FieldReports(
         withRepository { it.reportPage(System::currentTimeMillis, bounds, history, cursor, limit = 32) }
 
     fun fieldRows(rows: List<StoredReport>): List<StoredReport> = rows.filterNot {
-        DiagnosticReportFixture.matches(it)
+        DiagnosticReportFixture.matches(it) || !covered(MapPoint(it.latE7, it.lonE7))
     }
 
     suspend fun mapRows(bounds: ReportBounds): List<StoredReport> =
         withRepository { repository ->
-            collectCurrentMapReports { cursor ->
+            collectCurrentMapReports(covered = covered) { cursor ->
                 repository.reportPage(System::currentTimeMillis, bounds, after = cursor, limit = 32)
             }
         }
@@ -740,6 +741,7 @@ private fun isDiagnosticReportNote(note: String) = note.startsWith(ReportSession
 // while its raw cursor still reaches older, relevant reports.
 internal suspend fun collectCurrentMapReports(
     clock: () -> Long = System::currentTimeMillis,
+    covered: (MapPoint) -> Boolean = { true },
     load: suspend (ReportPageCursor?) -> ReportPage,
 ): List<StoredReport> {
     val reports = mutableListOf<StoredReport>()
@@ -749,6 +751,7 @@ internal suspend fun collectCurrentMapReports(
         val now = clock()
         reports += page.reports.asSequence()
             .filter { it.isCurrentAt(now) && !DiagnosticReportFixture.matches(it) }
+            .filter { covered(MapPoint(it.latE7, it.lonE7)) }
             .take(96 - reports.size)
             .toList()
         cursor = page.nextCursor.takeIf { page.hasMore }

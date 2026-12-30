@@ -131,12 +131,15 @@ class MainActivity : Activity() {
         }, { result ->
             requestReportLocation { point ->
                 val installed = region.state.value as? ExploreRegionState.Ready
-                result(point?.takeIf { installed?.region?.manifest?.bounds?.contains(it.point) == true })
+                result(point?.takeIf { installed?.contains(it.point) == true })
             }
         }, { point ->
             fieldRoutes?.pauseCentering()
             centerOn(point)
-        }, ::refreshFieldReports)
+        }, ::refreshFieldReports) { point ->
+            val maps = region.state.value as? ExploreRegionState.Ready
+            maps?.contains(point) ?: true
+        }
     }
     private val fieldPlaces by lazy {
         FieldPlaceDetails(this, atlas, ::showPlaceReports, { place ->
@@ -1062,6 +1065,7 @@ class MainActivity : Activity() {
     private fun showNearby() {
         if (nearbyPanel != null) return
         nearbyPanel = FieldSessionPanel(this, atlas, scope, ::nearbyPlans,
+            hasRoute = region.fieldRouteSession.route != null,
             canChooseArea = { nativeMap != null && fieldLayers != null },
             chooseArea = ::chooseNearbyArea,
         ) {
@@ -1434,7 +1438,10 @@ class MainActivity : Activity() {
 
     private fun publishMapReports(reports: List<StoredReport>) {
         val now = System.currentTimeMillis()
-        mapReports = reports.filter { it.isCurrentAt(now) }
+        val maps = region.state.value as? ExploreRegionState.Ready
+        mapReports = reports.filter {
+            it.isCurrentAt(now) && maps?.contains(MapPoint(it.latE7, it.lonE7)) == true
+        }
         fieldLayers?.showReports(mapReports)
         fieldRoutes?.refreshReports(mapReports)
         reportExpiry?.cancel()

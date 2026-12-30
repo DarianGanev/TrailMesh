@@ -68,8 +68,8 @@ final class ExploreReports {
     private var requestID: UUID?
     private var pageRegion: String?
 
-    func mapReports(in manifest: RegionManifest, at date: Date) -> [StoredReport] {
-        guard markerRegion == manifest.key else { return [] }
+    func mapReports(in coverage: DownloadedCoverage, at date: Date) -> [StoredReport] {
+        guard markerRegion == coverage.key else { return [] }
         return mapEntries.filter { Self.current($0, at: date) }
     }
 
@@ -79,17 +79,19 @@ final class ExploreReports {
         return true
     }
 
-    func refreshMapReports(in manifest: RegionManifest) async {
+    func refreshMapReports(in coverage: DownloadedCoverage) async {
         let id = UUID()
         markerRequestID = id
-        if markerRegion != manifest.key {
-            markerRegion = manifest.key
+        if markerRegion != coverage.key {
+            markerRegion = coverage.key
             mapEntries = []
         }
         do {
             let repository = try await ProductReportStorage.shared.repository()
-            let bounds = Self.reportBounds(in: manifest)
-            let markers = try await repository.currentMapReports(bounds: bounds, clock: { Self.now() })
+            let bounds = Self.reportBounds(in: coverage)
+            let markers = try await repository.currentMapReports(bounds: bounds, clock: { Self.now() }) { report in
+                coverage.includes(report)
+            }
             guard markerRequestID == id, !Task.isCancelled else { return }
             mapEntries = markers
         } catch {
@@ -98,15 +100,15 @@ final class ExploreReports {
         }
     }
 
-    private static func reportBounds(in manifest: RegionManifest) -> ReportBounds {
-        let bounds = manifest.boundsE7
+    private static func reportBounds(in coverage: DownloadedCoverage) -> ReportBounds {
+        let bounds = coverage.boundsE7
         return ReportBounds(south: bounds[1], north: bounds[3], west: bounds[0], east: bounds[2])
     }
 
-    func page(in manifest: RegionManifest?, more: Bool = false) async {
-        if more, loading || !hasMore || pageRegion != manifest?.key { return }
-        if pageRegion != manifest?.key {
-            pageRegion = manifest?.key
+    func page(in coverage: DownloadedCoverage?, more: Bool = false) async {
+        if more, loading || !hasMore || pageRegion != coverage?.key { return }
+        if pageRegion != coverage?.key {
+            pageRegion = coverage?.key
             entries = []
             cursor = nil
             hasMore = false
@@ -120,7 +122,7 @@ final class ExploreReports {
         do {
             let repository = try await ProductReportStorage.shared.repository()
             // With no downloaded map, show all verified history kept on this phone.
-            let queryBounds = manifest.map { Self.reportBounds(in: $0) } ?? ReportBounds(
+            let queryBounds = coverage.map { Self.reportBounds(in: $0) } ?? ReportBounds(
                 south: -900_000_000, north: 900_000_000, west: -1_800_000_000, east: 1_800_000_000
             )
             var next = more ? cursor : nil
@@ -134,7 +136,7 @@ final class ExploreReports {
                                                            includeExpired: true, after: next, limit: 32)
                 next = page.nextCursor
                 remaining = page.hasMore
-                batch += page.reports
+                batch += page.reports.filter { coverage?.includes($0) ?? true }
                 if !remaining || (more ? !batch.isEmpty : batch.contains(where: { Self.current($0) })) { break }
             }
             try Task.checkCancellation()
@@ -332,7 +334,7 @@ enum ReportCategory: String, CaseIterable, Identifiable {
 
 struct ExploreReportsList: View {
     let entries: ExploreReports
-    let manifest: RegionManifest?
+    let coverage: DownloadedCoverage?
     let compose: (() -> Void)?
     let onMap: ((StoredReport) -> Void)?
     let refreshMarkers: () -> Void
@@ -342,7 +344,7 @@ struct ExploreReportsList: View {
 
     var body: some View {
         ZStack {
-            AtlasSheet(title: manifest == nil ? "Saved reports" : "Trail reports") {
+            AtlasSheet(title: coverage == nil ? "Saved reports" : "Trail reports") {
                 TimelineView(.periodic(from: .now, by: 30)) { context in
                     reportList(at: context.date)
                 }
@@ -355,7 +357,7 @@ struct ExploreReportsList: View {
                     }
                 }
             }
-            .refreshable { await entries.page(in: manifest) }
+            .refreshable { await entries.page(in: coverage) }
             .opacity(selectedReport == nil ? 1 : 0)
             .transformPreference(AtlasSheetHeight.self) { [hidden = selectedReport != nil] height in
                 if hidden { height = 0 }
@@ -369,7 +371,7 @@ struct ExploreReportsList: View {
                                      back: { self.selectedReport = nil })
             }
         }
-        .task(id: manifest?.key) { await entries.page(in: manifest) }
+        .task(id: coverage?.key) { await entries.page(in: coverage) }
     }
 
     private func reportList(at date: Date) -> some View {
@@ -391,17 +393,17 @@ struct ExploreReportsList: View {
             let matching = entries.entries.filter { ExploreReports.current($0, at: date) != expired }
             if let error = entries.error {
                 Text(error).foregroundStyle(AtlasStyle.muted)
-                Button("Try again") { Task { await entries.page(in: manifest, more: entries.appendFailed) } }
+                Button("Try again") { Task { await entries.page(in: coverage, more: entries.appendFailed) } }
                     .frame(minHeight: 44)
             } else if matching.isEmpty, !entries.loading {
                 Text(entries.hasMore ? "More reports are available to check."
                      : (expired ? "No expired reports." : "No recent reports here yet."))
-                if !expired, !entries.hasMore, manifest != nil {
+                if !expired, !entries.hasMore, coverage != nil {
                     Text("Share trail or water conditions when you have something to add.")
                         .font(.subheadline).foregroundStyle(AtlasStyle.muted)
                 }
             }
-            if manifest != nil {
+            if coverage != nil {
                 reportRows(matching)
             } else {
                 let months = Dictionary(grouping: matching) { report in
@@ -416,21 +418,21 @@ struct ExploreReportsList: View {
             }
             if entries.loading { ProgressView("Loading reports…") }
             if entries.hasMore, !entries.loading, !entries.appendFailed {
-                Button("Load more reports") { Task { await entries.page(in: manifest, more: true) } }
+                Button("Load more reports") { Task { await entries.page(in: coverage, more: true) } }
                     .frame(minHeight: 44)
             }
             AtlasDivider()
             DisclosureGroup("Online reports") {
                 OnlineReports(refresh: {
                     refreshMarkers()
-                    await entries.page(in: manifest)
+                    await entries.page(in: coverage)
                 })
             }
             .frame(minHeight: 44)
             DisclosureGroup("Report storage") {
                 ExploreReportStorageActions(reports: entries) {
                     refreshMarkers()
-                    await entries.page(in: manifest)
+                    await entries.page(in: coverage)
                 }
             }
             .frame(minHeight: 44)
@@ -582,7 +584,7 @@ struct ExploreReportComposer: View {
     @Bindable var form: ExploreReportDraft
     let reports: ExploreReports
     let location: ExploreLocation
-    let manifest: RegionManifest
+    let coverage: DownloadedCoverage
     let pickPin: () -> Void
     let saved: (MapPoint) -> Void
     let refreshMarkers: () -> Void
@@ -646,7 +648,7 @@ struct ExploreReportComposer: View {
                 .font(.subheadline).foregroundStyle(AtlasStyle.muted)
             if storageNeedsAttention {
                 ExploreReportStorageActions(reports: reports) {
-                    if reports.needsClockRecovery { await reports.page(in: manifest) }
+                    if reports.needsClockRecovery { await reports.page(in: coverage) }
                     if !reports.needsClockRecovery { error = nil }
                     refreshMarkers()
                 }
@@ -696,7 +698,7 @@ struct ExploreReportComposer: View {
             error = "Couldn’t get a precise location. Choose a point on the map."
             return
         }
-        guard manifest.contains(point) else {
+        guard coverage.contains(point) else {
             error = "Your location is outside the downloaded map."
             return
         }
@@ -857,5 +859,12 @@ private struct OnlineReports: View {
                 "Publication unconfirmed. Retry to check."
         }
         if publishID == nil { await refresh() }
+    }
+}
+
+
+extension DownloadedCoverage {
+    nonisolated func includes(_ report: StoredReport) -> Bool {
+        contains(MapPoint(latE7: report.latitude, lonE7: report.longitude))
     }
 }

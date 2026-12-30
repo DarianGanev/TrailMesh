@@ -320,6 +320,10 @@ abstract class RepositoryContract {
             val reports = collectCurrentMapReports({ now }) { cursor ->
                 repo.reportPage(now, bounds, after = cursor, limit = 1)
             }
+            val onMaps = collectCurrentMapReports({ now }, covered = { it.latE7 !in 1L..15_000_000L }) { cursor ->
+                repo.reportPage(now, after = cursor, limit = 1)
+            }
+            assertEquals("inside", onMaps.single().note)
             val report = reports.single()
             assertEquals("inside", report.note)
             assertTrue(report.isLocal)

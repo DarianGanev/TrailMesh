@@ -160,6 +160,8 @@ struct FieldNearbyView: View {
     @Environment(\.openURL) private var openURL
 
     var body: some View {
+        let routeAvailable = (try? route?.relevancePoints()) != nil
+        let routeHint = route == nil ? "Plan a route first" : "Route too detailed. Choose an area."
         AtlasSheet(title: "Nearby", largeTitle: true) {
             if nearby.intended {
                 AtlasRow(title: status,
@@ -187,13 +189,13 @@ struct FieldNearbyView: View {
                 Text("Exchange public reports with hikers nearby. Your route and live location stay private.").font(.subheadline).foregroundStyle(AtlasStyle.muted)
                 VStack(spacing: 0) {
                     Button { nearby.selectRoute() } label: {
-                        scopeRow("Your planned route", detail: route == nil ? "Plan a route first" : "Along this hike",
+                        scopeRow("Your planned route", detail: routeAvailable ? "Along this hike" : routeHint,
                                  icon: "point.topleft.down.to.point.bottomright.curvepath",
-                                 selected: nearby.scope == .route && route != nil)
+                                 selected: nearby.scope == .route && routeAvailable)
                     }
                     .buttonStyle(.plain)
-                    .disabled(route == nil)
-                    .accessibilityAddTraits(nearby.scope == .route && route != nil ? .isSelected : [])
+                    .disabled(!routeAvailable)
+                    .accessibilityAddTraits(nearby.scope == .route && routeAvailable ? .isSelected : [])
                     AtlasDivider()
                     Button(action: pickArea) {
                         scopeRow("An area on the map", detail: nearby.area == nil ? "5 km radius" : "Area selected",

@@ -8,7 +8,7 @@ TrailMesh is a hiking app for iPhone and Android. Download a map before leaving,
 
 1. Open **Offline maps** and download Rila, Pirin or Vitosha. You can keep all three on the phone. Search and route across downloaded maps. For Pirin to Vitosha, download Rila too. The planner tries up to three connections at shared trail points and keeps the fastest continuous route it finds at your chosen grade. End your hike before switching maps.
 2. Return to **Explore** and tap **Plan a hike**, or tap a hut or summit to plan a route. The downloaded map supports search and routing with internet access off.
-3. Open **Reports** to leave an observation. Open **Nearby** to choose a route or area and start sharing public reports. Keep the app open on iPhone. On Android, you can stop the session from its notification when notifications are allowed.
+3. Open **Reports** to leave an observation. Open **Nearby** to choose a route or area and start sharing public reports. Reports cover all downloaded maps. For long hikes, Nearby uses a simplified route on your phone and keeps the full path for navigation. If the route is too detailed, choose a 5 km area instead. Keep the app open on iPhone. On Android, you can stop the session from its notification when notifications are allowed.
 
 For optional online sharing, see the [public report gateway setup](gateway/README.md). You need a configured HTTPS server. Reports stay offline by default.
 
