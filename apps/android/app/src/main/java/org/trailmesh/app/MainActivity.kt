@@ -661,7 +661,7 @@ class MainActivity : Activity() {
                         if (mapView !== view || view.width == 0 || view.height == 0) return
                         val density = resources.displayMetrics.density.toDouble()
                         val resizedViewport = OfflineMapViewport(
-                            state.region.manifest.bounds, view.width / density, view.height / density,
+                            state.extent, view.width / density, view.height / density,
                         )
                         viewport = resizedViewport
                         map.setMinZoomPreference(resizedViewport.minimumZoom.coerceIn(0.0, map.maxZoomLevel))
@@ -1096,7 +1096,7 @@ class MainActivity : Activity() {
                 }
             }
             val point = nearbyArea
-            if (point != null && installed.region.manifest.bounds.contains(point)) {
+            if (point != null && installed.contains(point)) {
                 add(FieldSessionPlan(
                     RelevanceContext(manualArea = Area(GeoPoint(point.latE7, point.lonE7), 5_000)),
                     "Selected map area",
@@ -1282,7 +1282,8 @@ class MainActivity : Activity() {
         val style = nativeMap?.style ?: return
         fun toggle(key: String, vararg ids: String) {
             val value = if (atlasPreferences.getBoolean(key, true)) "visible" else "none"
-            ids.forEach { id ->
+            val extras = (region.state.value as? ExploreRegionState.Ready)?.maps.orEmpty().drop(1)
+            ids.flatMap { base -> listOf(base) + extras.map { "$base:${it.manifest.id}" } }.forEach { id ->
                 style.getLayer(id)?.setProperties(org.maplibre.android.style.layers.PropertyFactory.visibility(value))
             }
         }
@@ -1303,7 +1304,10 @@ class MainActivity : Activity() {
         fieldRoutes = FieldRoutes(this, scope, RegionRouter(
             RegionStore(File(filesDir, "offline-regions")), manifest.id, manifest.revision,
             NativeValhallaFactory(cacheDir),
-        ), region.fieldRouteSession, atlas, { heading, back, select -> showPlaceSearch(state, heading, back, select) },
+        ).apply {
+            catalog = region.catalog
+            coverage = state.coverage
+        }, region.fieldRouteSession, atlas, { heading, back, select -> showPlaceSearch(state, heading, back, select) },
             { result -> requestReportLocation { result(it?.point?.takeIf(::isInsideDownloadedMap)) } },
             ::showHikingRoute, ::showGuidance,
             ::startFieldLocation, ::releaseUnusedLocation, { showPanel?.invoke(it) }, ::showRouteReports, fieldReports::newReport,
@@ -1313,7 +1317,7 @@ class MainActivity : Activity() {
             val select = chooseReportPoint
             if (select != null) {
                 val point = coordinate.mapPoint()
-                if (manifest.bounds.contains(point)) {
+                if (state.contains(point)) {
                     finishMapPointSelection()
                     select(ReportPoint(point, 0))
                 }
@@ -1324,7 +1328,7 @@ class MainActivity : Activity() {
             val matches = mapReports.filter { it.bundleID in ids && it.isCurrentAt(now) }
             when (matches.size) {
                 0 -> {
-                    val rendered = FieldMapLayers.tappedPlace(map, coordinate, dp(20).toFloat(), manifest.bounds)
+                    val rendered = FieldMapLayers.tappedPlace(map, coordinate, dp(20).toFloat(), state.coverage)
                         ?: return@addOnMapClickListener false
                     placeTap = scope.launch {
                         val place = withContext(Dispatchers.Default) {
@@ -1377,7 +1381,7 @@ class MainActivity : Activity() {
     }
 
     private fun reportBounds(state: ExploreRegionState.Ready) =
-        state.region.manifest.bounds.let { ReportBounds(it.south, it.north, it.west, it.east) }
+        state.extent.let { ReportBounds(it.south, it.north, it.west, it.east) }
 
     private fun showPlaceReports(place: MountainPlace, back: () -> Unit) {
         val installed = region.state.value as? ExploreRegionState.Ready ?: return
@@ -1670,7 +1674,7 @@ class MainActivity : Activity() {
     }
 
     private fun isInsideDownloadedMap(point: MapPoint): Boolean =
-        (region.state.value as? ExploreRegionState.Ready)?.region?.manifest?.bounds?.contains(point) == true
+        (region.state.value as? ExploreRegionState.Ready)?.contains(point) == true
 
     private fun mapIcon(icon: Int, description: String, group: Boolean = false, action: (View) -> Unit) =
         android.widget.ImageButton(this, null, android.R.attr.borderlessButtonStyle).apply {
@@ -1687,7 +1691,7 @@ class MainActivity : Activity() {
 
     private fun loadPlaceIndex(state: ExploreRegionState.Ready): Deferred<PlaceIndex?> = scope.async(Dispatchers.IO) {
         try {
-            state.region.places()
+            state.region.places().merging(state.maps.drop(1).map { it.places() })
         } catch (_: java.io.IOException) {
             null
         } catch (_: MapFailure) {
@@ -1807,7 +1811,7 @@ class MainActivity : Activity() {
         visibility = View.GONE
     }
 
-    private fun bounds(state: ExploreRegionState.Ready) = state.region.manifest.bounds.let {
+    private fun bounds(state: ExploreRegionState.Ready) = state.extent.let {
         LatLngBounds.from(it.north / 1e7, it.east / 1e7, it.south / 1e7, it.west / 1e7)
     }
 

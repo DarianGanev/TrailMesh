@@ -41,9 +41,9 @@ internal class FieldMapLayers(style: Style) {
     private val selected = GeoJsonSource("field-report-selection")
     private val location = GeoJsonSource("field-location")
 
-    private val placeLayers = listOf("huts", "peaks", "hut-caption", "peak-caption").mapNotNull { id ->
-        style.getLayerAs<SymbolLayer>(id)?.let { it to it.filter }
-    }
+    private val placeLayers = style.layers.filterIsInstance<SymbolLayer>()
+        .filter { it.id.substringBefore(":") in setOf("huts", "peaks", "hut-caption", "peak-caption") }
+        .map { it to it.filter }
 
     // Only show place pins in the usable part of the map. Reports remain visible everywhere.
     fun fitPlaceLabels(map: MapLibreMap, width: Int, height: Int, density: Float) {
@@ -140,17 +140,20 @@ internal class FieldMapLayers(style: Style) {
             map: MapLibreMap,
             coordinate: LatLng,
             tolerance: Float,
-            coverage: BoundsE7,
+            coverage: Map<String, BoundsE7>,
         ): MountainPlace? {
             val pixel = map.projection.toScreenLocation(coordinate)
             val box = RectF(pixel.x - tolerance, pixel.y - tolerance, pixel.x + tolerance, pixel.y + tolerance)
             val layers = listOf("huts" to "hut", "peaks" to "peak", "hut-caption" to "hut", "peak-caption" to "peak", "settlements" to "place", "water-names" to "water")
-            return layers.firstNotNullOfOrNull { (layer, kind) ->
+            val targets = layers.flatMap { (id, kind) ->
+                listOf(id to kind) + coverage.keys.drop(1).map { "$id:$it" to kind }
+            }
+            return targets.firstNotNullOfOrNull { (layer, kind) ->
                 (map.queryRenderedFeatures(pixel, layer) + map.queryRenderedFeatures(box, layer))
                     .firstNotNullOfOrNull feature@{ feature ->
                         val geometry = feature.geometry() as? Point ?: return@feature null
                         val point = LatLng(geometry.latitude(), geometry.longitude()).mapPoint()
-                        if (!coverage.contains(point)) return@feature null
+                        if (coverage.values.none { it.contains(point) }) return@feature null
                         val name = sequenceOf("name:bg", "name:latin", "name:en", "name")
                             .mapNotNull(feature::getStringProperty).firstOrNull { it.isNotBlank() }
                             ?: return@feature null

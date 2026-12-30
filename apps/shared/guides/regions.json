@@ -6,7 +6,8 @@
     "hash": "862f354fa7ee81ba88c841767773607efc91f5c875c564e9faedcb196ac2c10f",
     "megabytes": 64,
     "latitude": 42.178752,
-    "longitude": 23.3689014
+    "longitude": 23.3689014,
+    "rilaCrossings": []
   },
   {
     "id": "pirin",
@@ -15,7 +16,33 @@
     "hash": "779c9c963944990dfebd5ff2c275deb57216e26a8fb80dd2aa77570ac8a1a496",
     "megabytes": 29,
     "latitude": 41.762,
-    "longitude": 23.409
+    "longitude": 23.409,
+    "rilaCrossings": [
+      {
+        "latE7": 418625378,
+        "lonE7": 231997186
+      },
+      {
+        "latE7": 418613130,
+        "lonE7": 233400170
+      },
+      {
+        "latE7": 418612673,
+        "lonE7": 234194572
+      },
+      {
+        "latE7": 418606699,
+        "lonE7": 235104158
+      },
+      {
+        "latE7": 418608378,
+        "lonE7": 236086643
+      },
+      {
+        "latE7": 418684492,
+        "lonE7": 237093087
+      }
+    ]
   },
   {
     "id": "vitosha",
@@ -24,6 +51,28 @@
     "hash": "3be636a336493fc679e72a7801a212a680b5c3954b60fdacf65b57771c1ba6d9",
     "megabytes": 17,
     "latitude": 42.573,
-    "longitude": 23.287
+    "longitude": 23.287,
+    "rilaCrossings": [
+      {
+        "latE7": 424663839,
+        "lonE7": 231493794
+      },
+      {
+        "latE7": 424603285,
+        "lonE7": 232369418
+      },
+      {
+        "latE7": 424620369,
+        "lonE7": 233216773
+      },
+      {
+        "latE7": 424599267,
+        "lonE7": 233974357
+      },
+      {
+        "latE7": 424608510,
+        "lonE7": 234634553
+      }
+    ]
   }
 ]

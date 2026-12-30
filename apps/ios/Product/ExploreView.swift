@@ -267,6 +267,11 @@ struct ExploreView: View {
         showingOfflineMaps = true
     }
 
+    private func covered(_ point: MapPoint) -> Bool {
+        guard case .ready(let resources) = model.state else { return false }
+        return resources.contains(point)
+    }
+
     private var activeManifest: RegionManifest? {
         if case .ready(let resources) = model.state { return resources.region.manifest }
         return nil
@@ -390,7 +395,7 @@ struct ExploreView: View {
                     onReport: { reportDestination = .details($0) },
                     onPickReportLocation: { point in
                         guard pickingMapPoint else { return }
-                        guard resources.region.manifest.contains(point) else {
+                        guard resources.contains(point) else {
                             pickerNotice = "Pick a point within the downloaded map."
                             return
                         }
@@ -566,7 +571,7 @@ struct ExploreView: View {
             guard !pickingMapPoint, locating || (route.navigating && followsHikePosition),
                   let fix, location.recentFix != nil,
                   let point = MapPoint(coordinate: fix.coordinate) else { return }
-            if resources.region.manifest.contains(point) {
+            if resources.contains(point) {
                 centerMap(on: point)
             } else if locating {
                 locationNotice = "Your location is outside this downloaded map."
@@ -935,7 +940,7 @@ struct ExploreView: View {
     private func locateOnMap() {
         locationNotice = nil
         if let fix = location.recentFix, let point = MapPoint(coordinate: fix.coordinate) {
-            guard activeManifest?.contains(point) == true else {
+            guard covered(point) else {
                 locationNotice = "Your location is outside this downloaded map."
                 return
             }
@@ -972,7 +977,7 @@ struct ExploreView: View {
     private var hikeInstruction: String {
         if location.issue == .denied { return "Location access is off" }
         guard let fix = location.recentFix else { return "Waiting for your location" }
-        if let point = MapPoint(coordinate: fix.coordinate), activeManifest?.contains(point) == false {
+        if let point = MapPoint(coordinate: fix.coordinate), !covered(point) {
             return "You’re outside this downloaded map"
         }
         return route.turnInstruction ?? "Follow the trail shown on the map"
@@ -1193,7 +1198,7 @@ struct ExploreView: View {
     private func centerOnHikePosition() {
         guard followsHikePosition, let fix = location.recentFix,
               let point = MapPoint(coordinate: fix.coordinate),
-              activeManifest?.contains(point) == true else { return }
+              covered(point) else { return }
         centerMap(on: point)
     }
 
@@ -1477,7 +1482,7 @@ private struct InteractiveRilaMap: UIViewRepresentable {
         context.coordinator.updateRoute(route, id: routeID, on: map)
         context.coordinator.updatePosition(currentPosition, on: map)
         context.coordinator.updateReports(showReports ? reports : [], on: map)
-        for id in ["mountain-relief", "malyovitsa-contours", "peaks", "peak-caption"] {
+        for id in resources.layerIDs(["mountain-relief", "malyovitsa-contours", "peaks", "peak-caption"]) {
             let enabled = id.hasPrefix("peak") ? peaks : terrain
             if let layer = map.style?.layer(withIdentifier: id), layer.isVisible != enabled {
                 layer.isVisible = enabled
@@ -1518,7 +1523,7 @@ private struct InteractiveRilaMap: UIViewRepresentable {
                 animated: !UIAccessibility.isReduceMotionEnabled
             )
         case .location(let point, let abovePanel):
-            guard resources.region.manifest.contains(point) else { return }
+            guard resources.contains(point) else { return }
             map.setCenter(point.coordinate, zoomLevel: max(map.zoomLevel, 14),
                           animated: !abovePanel && !UIAccessibility.isReduceMotionEnabled)
             if abovePanel {
@@ -1542,7 +1547,7 @@ private struct InteractiveRilaMap: UIViewRepresentable {
     }
 
     private var regionBounds: MLNCoordinateBounds {
-        let bounds = resources.region.manifest.boundsE7.map { Double($0) / 1e7 }
+        let bounds = resources.extent.map { Double($0) / 1e7 }
         return MLNCoordinateBounds(
             sw: CLLocationCoordinate2D(latitude: bounds[1], longitude: bounds[0]),
             ne: CLLocationCoordinate2D(latitude: bounds[3], longitude: bounds[2])
@@ -1672,12 +1677,12 @@ private struct InteractiveRilaMap: UIViewRepresentable {
             }
             guard !hitsReport else { return }
 
-            let layers: Set<String> = ["hut-caption", "peak-caption", "huts", "peaks", "settlements", "water-names"]
+            let layers = Set(resources.layerIDs(["hut-caption", "peak-caption", "huts", "peaks", "settlements", "water-names"]))
             let features = map.visibleFeatures(at: pixel, styleLayerIdentifiers: layers)
                 + map.visibleFeatures(in: box, styleLayerIdentifiers: layers)
             for case let feature as MLNPointFeature in features {
                 guard let point = MapPoint(coordinate: feature.coordinate),
-                      resources.region.manifest.contains(point),
+                      resources.contains(point),
                       let name = ["name:bg", "name:latin", "name:en", "name"].lazy
                         .compactMap({ feature.attribute(forKey: $0) as? String })
                         .first(where: { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }) else { continue }
@@ -1799,7 +1804,7 @@ private struct InteractiveRilaMap: UIViewRepresentable {
         }
 
         func mapView(_ mapView: MLNMapView, didFinishLoading style: MLNStyle) {
-            placeLayers = ["huts", "peaks", "hut-caption", "peak-caption"].compactMap { id in
+            placeLayers = resources.layerIDs(["huts", "peaks", "hut-caption", "peak-caption"]).compactMap { id in
                 guard let layer = style.layer(withIdentifier: id) as? MLNSymbolStyleLayer else { return nil }
                 return (layer, layer.predicate)
             }

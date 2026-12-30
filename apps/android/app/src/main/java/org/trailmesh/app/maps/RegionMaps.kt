@@ -385,6 +385,9 @@ class PlaceIndex private constructor(private val places: List<MountainPlace>) {
     fun suggestions() = (listOfNotNull(byId("way/91744897"), byId("node/274078291")) +
         places.filter { it.kind == "hut" || it.kind == "peak" }.take(12)).distinctBy { it.id }
 
+    internal fun merging(others: List<PlaceIndex>): PlaceIndex =
+        PlaceIndex((places + others.flatMap { it.places }).distinctBy { it.id })
+
     fun byId(id: String) = places.firstOrNull { it.id == id }
 
     fun search(q: String): List<MountainPlace> {

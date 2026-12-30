@@ -145,21 +145,54 @@ final class ExploreRoute {
     private var lastMatch: (fixAt: Date, match: HikingRoute.Progress)?
     private var requestID: UUID?
 
+    private func connectedRoute(_ resources: ExploreMapResources, from: MapPoint, to: MapPoint,
+                                grade: Int, request: UUID) async throws -> HikingRoute {
+        let links = Dictionary(uniqueKeysWithValues: MountainRegion.catalog.map { ($0.id, $0.rilaCrossings) })
+        let options = try RegionalLeg.options(maps: resources.maps.map(\.manifest), crossings: links, from: from, to: to)
+        var routers = [String: OfflineHikingRouter]()
+        var best: HikingRoute?
+        var failure: Error = MapFailure.noRoute
+        for option in options {
+            var legs: [HikingRoute] = []
+            do {
+                for leg in option {
+                    guard !Task.isCancelled, requestID == request else { throw CancellationError() }
+                    let router: OfflineHikingRouter
+                    if let existing = routers[leg.id] {
+                        router = existing
+                    } else {
+                        guard let region = resources.maps.first(where: { $0.manifest.id == leg.id }) else {
+                            throw MapFailure.outsideCoverage
+                        }
+                        let lease = try await resources.routingLease(for: region)
+                        router = OfflineHikingRouter()
+                        try await router.open(region, lease: lease)
+                        routers[leg.id] = router
+                    }
+                    legs.append(try await router.route(from: leg.from, to: leg.to, maximumHikingDifficulty: grade))
+                }
+                guard let combined = HikingRoute.joined(legs) else { continue }
+                if combined.timeSeconds < (best?.timeSeconds ?? .infinity) { best = combined }
+                if option.count == 1 { break }
+            } catch {
+                failure = error
+                if error is CancellationError { break }
+            }
+        }
+        for router in routers.values { await router.close() }
+        guard let best else { throw failure }
+        return best
+    }
+
     func calculate(resources: ExploreMapResources, from: MapPoint, to: MapPoint,
                    destination: String, grade: Int) async -> Bool {
         let id = UUID()
         requestID = id
         error = nil
 
-        let router = OfflineHikingRouter()
         do {
             try Task.checkCancellation()
-            let lease = try await resources.routingLease()
-            guard requestID == id, !Task.isCancelled else { lease.close(); return false }
-            try await router.open(resources.region, lease: lease)
-            guard requestID == id, !Task.isCancelled else { await router.close(); return false }
-            let route = try await router.route(from: from, to: to, maximumHikingDifficulty: grade)
-            await router.close()
+            let route = try await connectedRoute(resources, from: from, to: to, grade: grade, request: id)
             try Task.checkCancellation()
             guard requestID == id else { return false }
             result = route
@@ -168,10 +201,9 @@ final class ExploreRoute {
             maximumTrailGrade = grade
             return true
         } catch {
-            await router.close()
             guard requestID == id, !Task.isCancelled else { return false }
             switch error {
-            case MapFailure.outsideCoverage: self.error = "Both places must be within the downloaded map."
+            case MapFailure.outsideCoverage: self.error = "Download the maps for both places, including Rila between Pirin and Vitosha."
             case MapFailure.noRoute: self.error = "No route at grade \(grade). Check the endpoints and trail grade."
             default: self.error = "The route couldn’t be calculated. Try again."
             }

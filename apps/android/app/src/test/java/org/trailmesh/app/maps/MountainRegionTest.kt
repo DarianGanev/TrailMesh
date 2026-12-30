@@ -29,6 +29,36 @@ class MountainRegionTest {
         }
     }
 
+    @Test fun crossRegionRoutesNeedTheMiddleMapAndExactJoins() {
+        val west = MapPoint(416317831, 234970950)
+        val north = MapPoint(425630927, 232793407)
+        val bounds = mapOf(
+            "pirin" to BoundsE7(231000000, 414000000, 237500000, 419600000),
+            "rila" to BoundsE7(229500000, 417500000, 240500000, 425000000),
+            "vitosha" to BoundsE7(230900000, 424200000, 234800000, 426500000),
+        )
+        val links = catalog.associate { it.id to it.rilaCrossings }
+        val missing = assertThrows(MapFailure::class.java) {
+            routeOptions(bounds - "rila", links, west, north)
+        }
+        assertEquals(MapError.OUTSIDE_COVERAGE, missing.reason)
+        val plan = routeOptions(bounds, links, west, north).first()
+        assertEquals(listOf("pirin", "rila", "vitosha"), plan.map { it.id })
+        assertEquals(plan.map { it.id }.reversed(), routeOptions(bounds, links, north, west).first().map { it.id })
+        val legs = plan.map {
+            HikingRoute(listOf(it.from, it.to), 1.0, 900.0,
+                listOf(HikingManeuver(0, 1, "Walk"), HikingManeuver(1, 1, "Arrive", true)),
+                listOf(100.0, 110.0))
+        }
+        val route = requireNotNull(joinRoute(legs))
+        assertEquals(4, route.points.size)
+        assertEquals(2700.0, route.seconds, 0.0)
+        assertEquals(3.0, route.distanceKm, 0.0)
+        assertEquals(listOf(0, 1, 2, 3), route.maneuvers.map { it.beginIndex })
+        assertEquals(1, route.maneuvers.count { it.arrival })
+        assertNull(joinRoute(listOf(legs.first(), legs.last())))
+    }
+
     @get:Rule val temporary = TemporaryFolder()
 
     @Test fun openLocalPacks() {

@@ -20,7 +20,13 @@ internal sealed interface ExploreRegionState {
     data class Installing(val progress: RegionInstallProgress? = null) : ExploreRegionState
     data object Cancelling : ExploreRegionState
     data class Failed(val reason: MapError, val replace: Boolean) : ExploreRegionState
-    data class Ready(val region: InstalledRegion, val style: String) : ExploreRegionState
+    data class Ready(val region: InstalledRegion, val style: String, val maps: List<InstalledRegion>) : ExploreRegionState {
+        val coverage = maps.associate { it.manifest.id to it.manifest.bounds }
+        val extent = coverage.values.run {
+            BoundsE7(minOf { it.west }, minOf { it.south }, maxOf { it.east }, maxOf { it.north })
+        }
+        fun contains(point: MapPoint) = coverage.values.any { it.contains(point) }
+    }
 }
 
 /** Survives configuration changes. The activity destroys its renderer before releasing this owner. */
@@ -42,8 +48,8 @@ internal class MountainRegions(context: android.content.Context) {
 
     fun select(next: MountainRegion) {
         if (!canSwitch || next == selected) return
-        lease?.close()
-        lease = null
+        leases.forEach { it.close() }
+        leases = emptyList()
         fieldRouteSession.clear()
         selected = next
         mutableState.value = ExploreRegionState.Checking
@@ -54,7 +60,7 @@ internal class MountainRegions(context: android.content.Context) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val mutableState = MutableStateFlow<ExploreRegionState>(ExploreRegionState.Checking)
     val state: StateFlow<ExploreRegionState> = mutableState
-    private var lease: RegionLease? = null
+    private var leases = emptyList<RegionLease>()
     private var install: InstallCancellation? = null
 
     init {
@@ -94,7 +100,7 @@ internal class MountainRegions(context: android.content.Context) {
         val (id, _, revision, hash) = selected
         val directory = selected.releaseDirectory
         scope.launch {
-            var opened: RegionLease? = null
+            val opened = mutableListOf<RegionLease>()
             try {
                 val ready = withContext(Dispatchers.IO) {
                     val store = RegionStore(root)
@@ -117,11 +123,22 @@ internal class MountainRegions(context: android.content.Context) {
                         }
                     }
                     val acquired = store.acquire(id, revision, hash)
-                    opened = acquired
-                    ExploreRegionState.Ready(acquired.region, exploreStyle(acquired.region.style()))
+                    opened += acquired
+                    for (other in catalog) {
+                        if (other.id == id || !saved(other)) continue
+                        try {
+                            opened += store.acquire(other.id, other.revision, other.hash)
+                        } catch (_: MapFailure) {
+                            // A damaged neighbor stays available for repair from Offline maps.
+                        } catch (_: java.io.IOException) {
+                            continue
+                        }
+                    }
+                    val maps = opened.map { it.region }
+                    ExploreRegionState.Ready(acquired.region, connectedStyle(maps), maps)
                 }
-                lease = opened
-                opened = null
+                leases = opened.toList()
+                opened.clear()
                 prefs.edit().putString("selected", id).apply()
                 mutableState.value = ready
             } catch (cancelled: kotlinx.coroutines.CancellationException) {
@@ -134,7 +151,7 @@ internal class MountainRegions(context: android.content.Context) {
                     else -> ExploreRegionState.Available
                 }
             } finally {
-                opened?.close()
+                opened.forEach { it.close() }
                 install = null
             }
         }
@@ -148,7 +165,7 @@ internal class MountainRegions(context: android.content.Context) {
             val removed = withContext(Dispatchers.IO) {
                 try {
                     routeClosed?.get()
-                    lease?.close()
+                    leases.forEach { it.close() }
                     RegionStore(root).remove(selected.id, selected.revision)
                     true
                 } catch (_: Exception) {
@@ -157,11 +174,11 @@ internal class MountainRegions(context: android.content.Context) {
             }
             if (removed) {
                 fieldRouteSession.clear()
-                lease = null
+                leases = emptyList()
                 mutableState.value = ExploreRegionState.Available
             } else {
-                lease?.close()
-                lease = null
+                leases.forEach { it.close() }
+                leases = emptyList()
                 prepare(null, false)
             }
             complete(removed)
@@ -171,8 +188,8 @@ internal class MountainRegions(context: android.content.Context) {
     fun close() {
         install?.cancel()
         scope.cancel()
-        lease?.close()
-        lease = null
+        leases.forEach { it.close() }
+        leases = emptyList()
     }
 
     private fun java.io.InputStream.readNBytesBounded(
@@ -201,6 +218,7 @@ internal data class MountainRegion(
     val latitude: Double,
     val longitude: Double,
     val megabytes: Int,
+    val rilaCrossings: List<MapPoint>,
 ) {
     val releaseDirectory get() = "https://github.com/DarianGanev/TrailMesh/releases/download/maps-$id-$revision/"
 }
@@ -289,4 +307,27 @@ private fun exploreStyle(resolved: String): String {
         "layout":{"icon-image":"lake-caption","icon-offset":[0,-49],"icon-ignore-placement":true}
     }"""))
     return style.toString()
+}
+
+private fun connectedStyle(maps: List<InstalledRegion>): String {
+    val styles = maps.map { JSONObject(exploreStyle(it.style())) }
+    val base = styles.first()
+    if (styles.size == 1) return base.toString()
+    val sources = base.getJSONObject("sources")
+    val layers = JSONArray()
+    val originals = base.getJSONArray("layers")
+    for (index in 0 until originals.length()) {
+        val layer = originals.getJSONObject(index)
+        val source = layer.optString("source")
+        if (source == "osm" || source == "terrain") {
+            for (i in 1 until maps.size) {
+                val suffix = ":${maps[i].manifest.id}"
+                val extra = styles[i].getJSONObject("sources").optJSONObject(source) ?: continue
+                sources.put(source + suffix, extra)
+                layers.put(JSONObject(layer.toString()).put("source", source + suffix).put("id", layer.getString("id") + suffix))
+            }
+        }
+        layers.put(layer)
+    }
+    return base.put("layers", layers).toString()
 }

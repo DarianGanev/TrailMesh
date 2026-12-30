@@ -180,8 +180,10 @@ class RegionRouter(
     private val worker: ExecutorService = Executors.newSingleThreadExecutor { r ->
         Thread(r, "trailmesh-offline-router")
     }
-    private var lease: RegionLease? = null
-    private var engine: LocalRoutingEngine? = null
+    private val leases = mutableMapOf<String, RegionLease>()
+    private val engines = mutableMapOf<String, LocalRoutingEngine>()
+    internal var catalog: List<MountainRegion> = emptyList()
+    internal var coverage: Map<String, BoundsE7> = emptyMap()
     private var closed = false
 
     @Synchronized
@@ -195,25 +197,47 @@ class RegionRouter(
                 completeExceptionally(MapFailure(MapError.UNAVAILABLE))
             }
         return worker.submit<HikingRoute> {
-            val l = lease ?: store.acquire(id, revision).also { lease = it }
-            val request = RouteParser.request(start, end, l.region.manifest.bounds, maximumHikingDifficulty)
-            try {
-                val e =
-                    engine
-                        ?: factory.open(File(l.region.directory, "routing.tar")).also {
-                            engine = it
-                        }
-                val result = RouteParser.parse(e.route(request), start, end)
-                need(
-                    result.points.all { l.region.manifest.bounds.contains(it) },
-                    MapError.OUTSIDE_COVERAGE,
-                )
-                result
-            } catch (e: MapFailure) {
-                throw e
-            } catch (_: Exception) {
-                throw MapFailure(MapError.INVALID_ENGINE)
+            val current = acquire(id)
+            val bounds = coverage.ifEmpty { mapOf(id to current.manifest.bounds) }
+            val options = routeOptions(bounds, catalog.associate { it.id to it.rilaCrossings }, start, end)
+            var best: HikingRoute? = null
+            var failure: MapFailure? = null
+            for (option in options) {
+                try {
+                    val legs = option.map { leg ->
+                        if (Thread.currentThread().isInterrupted) throw InterruptedException()
+                        calculate(leg, maximumHikingDifficulty)
+                    }
+                    val route = joinRoute(legs) ?: continue
+                    if (best == null || route.seconds < best.seconds) best = route
+                    if (option.size == 1) break
+                } catch (error: MapFailure) {
+                    failure = error
+                }
             }
+            best ?: throw (failure ?: MapFailure(MapError.NO_ROUTE))
+        }
+    }
+
+    private fun acquire(key: String): InstalledRegion {
+        val entry = catalog.firstOrNull { it.id == key }
+        val version = if (key == id) revision else requireNotNull(entry).revision
+        return leases.getOrPut(key) { store.acquire(key, version, entry?.hash) }.region
+    }
+
+    private fun calculate(leg: RouteLeg, grade: Int): HikingRoute {
+        val region = acquire(leg.id)
+        val bounds = region.manifest.bounds
+        val request = RouteParser.request(leg.from, leg.to, bounds, grade)
+        try {
+            val engine = engines.getOrPut(leg.id) { factory.open(File(region.directory, "routing.tar")) }
+            val route = RouteParser.parse(engine.route(request), leg.from, leg.to)
+            need(route.points.all(bounds::contains), MapError.OUTSIDE_COVERAGE)
+            return route
+        } catch (error: MapFailure) {
+            throw error
+        } catch (_: Exception) {
+            throw MapFailure(MapError.INVALID_ENGINE)
         }
     }
 
@@ -223,11 +247,11 @@ class RegionRouter(
         closed = true
         val result = worker.submit {
             try {
-                engine?.close()
+                engines.values.forEach { it.close() }
             } finally {
-                engine = null
-                lease?.close()
-                lease = null
+                engines.clear()
+                leases.values.forEach { it.close() }
+                leases.clear()
             }
         }
         worker.shutdown()

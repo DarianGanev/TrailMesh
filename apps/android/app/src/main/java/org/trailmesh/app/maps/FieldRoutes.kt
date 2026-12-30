@@ -423,7 +423,7 @@ internal class FieldRoutes(
                 updateGuidance(null)
                 val message = when (reason) {
                     MapError.NO_ROUTE -> "No route at grade ${draft.grade}. Check the endpoints and trail grade."
-                    MapError.OUTSIDE_COVERAGE -> "Both places need to be inside the offline map."
+                    MapError.OUTSIDE_COVERAGE -> "Download the maps for both places, including Rila between Pirin and Vitosha."
                     else -> "Could not calculate an offline route. Try again."
                 }
                 showPlanner(draft, editing, message)
