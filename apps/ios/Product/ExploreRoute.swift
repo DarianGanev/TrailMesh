@@ -274,14 +274,14 @@ struct ExploreRoutePlanner: View {
     @State private var managingStops = false
     @State private var opened = false
     private let reopen: Bool
-    private let markStops: ([Place]) -> Void
+    private let markStops: ([Place], [MapPoint]) -> Void
     @State private var selecting: Endpoint?
     @State private var request: Task<Void, Never>?
     @State private var grade: Int
     @State private var calculationError: String?
 
     init(resources: ExploreMapResources, initialStart: Place?, initialStops: [Place], initialDestination: Place?, initialGrade: Int? = nil, editing: Bool,
-         route: ExploreRoute, location: ExploreLocation, reopen: Bool, markStops: @escaping ([Place]) -> Void,
+         route: ExploreRoute, location: ExploreLocation, reopen: Bool, markStops: @escaping ([Place], [MapPoint]) -> Void,
          showRoute: @escaping (Place?, [Place], Place) -> Void) {
         self.resources = resources
         self.editing = editing
@@ -358,12 +358,12 @@ struct ExploreRoutePlanner: View {
         .onAppear {
             guard !opened else { return }
             opened = true
-            markStops(stops)
+            refreshMarkers()
             if reopen, start != nil || location.recentFix != nil { calculate() }
         }
-        .onChange(of: stops.map(\.id)) { _, _ in
+        .onChange(of: itinerary.map(\.id)) { _, _ in
             calculationError = nil
-            markStops(stops)
+            refreshMarkers()
         }
         .sheet(item: Binding(get: { managingStops ? nil : selecting }, set: { selecting = $0 })) { endpoint in
             placePicker(for: endpoint)
@@ -373,6 +373,15 @@ struct ExploreRoutePlanner: View {
             request?.cancel()
             location.cancelFix(for: .planner)
         }
+    }
+
+    private var itinerary: [Place] {
+        [start].compactMap { $0 } + stops + [destination].compactMap { $0 }
+    }
+
+    private func refreshMarkers() {
+        let points = itinerary.map { MapPoint(latE7: $0.latE7, lonE7: $0.lonE7) }
+        markStops(stops, points)
     }
 
     private var calculating: Bool { request != nil }
@@ -405,6 +414,7 @@ struct ExploreRoutePlanner: View {
                         .frame(minHeight: 58).contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
+                    .accessibilityIdentifier("planner.stops")
                     AtlasDivider()
                 }
                 endpointButton("Destination", place: destination, fallback: "Choose a destination") {
@@ -560,8 +570,7 @@ struct ExploreRoutePlanner: View {
     }
 
     private var sameEndpoint: Bool {
-        let places = [start].compactMap { $0 } + stops + [destination].compactMap { $0 }
-        return zip(places, places.dropFirst()).contains { a, b in
+        zip(itinerary, itinerary.dropFirst()).contains { a, b in
             a.latE7 == b.latE7 && a.lonE7 == b.lonE7
         }
     }

@@ -27,6 +27,7 @@ struct ExploreView: View {
     @State private var plannerStops: [Place] = []
     @State private var draftMarkers: [Place] = []
     @State private var namingPlan: SavedPlan?
+    @State private var showLibraryAfterNaming = false
     @State private var routeName = ""
     @AppStorage("savedRouteTitles") private var routeTitles = Data()
     @State private var routeStops: [Place] = []
@@ -524,7 +525,7 @@ struct ExploreView: View {
                             .padding(.bottom, 22)
                         mapTabs
                             .disabled(!mapLoaded)
-                    } else if route.navigating {
+                    } else if route.navigating && !showingHikePanel {
                         mapTabs
                             .padding(.top, -6)
                             .frame(maxWidth: .infinity, alignment: .trailing)
@@ -619,12 +620,18 @@ struct ExploreView: View {
         }
         .allowsHitTesting(!showingRoutes)
         .accessibilityHidden(showingRoutes)
-        .sheet(isPresented: $showingRoutes, onDismiss: { savedGrade = nil; draftMarkers = [] }) {
+        .sheet(isPresented: $showingRoutes, onDismiss: {
+            savedGrade = nil
+            draftMarkers = []
+        }) {
             ExploreRoutePlanner(
                 resources: resources, initialStart: plannerStart, initialStops: plannerStops,
                 initialDestination: plannerDestination, initialGrade: savedGrade,
                 editing: editingRoute, route: route, location: location,
-                reopen: savedGrade != nil, markStops: { draftMarkers = $0 }
+                reopen: savedGrade != nil, markStops: { stops, points in
+                    draftMarkers = stops
+                    if points.count > 1 { cameraRequest = ExploreCameraRequest(command: .route(points)) }
+                }
             ) { start, stops, destination in
                 routeStart = start
                 routeStops = stops
@@ -635,7 +642,12 @@ struct ExploreView: View {
             }
             .atlasPresentation(0.48, interactiveMap: true)
         }
-        .sheet(item: $namingPlan) { plan in
+        .sheet(item: $namingPlan, onDismiss: {
+            if showLibraryAfterNaming {
+                showLibraryAfterNaming = false
+                showingSaved = true
+            }
+        }) { plan in
             nameSheet(plan).atlasPresentation(0.33)
         }
         .sheet(isPresented: $showingSaved, onDismiss: {
@@ -722,6 +734,7 @@ struct ExploreView: View {
                     routeTitles = (try? JSONEncoder().encode(names)) ?? routeTitles
                     let others = SavedPlan.read(savedRoute).filter { $0 != plan }
                     savedRoute = ([plan] + others).map(\.id).joined(separator: "\n")
+                    showLibraryAfterNaming = true
                     namingPlan = nil
                 }.buttonStyle(AtlasActionStyle())
             }
@@ -782,9 +795,16 @@ struct ExploreView: View {
             savedGrade = plan.grade
             showingSaved = false
         } label: {
-            AtlasRow(title: planTitle(plan, end: end, stops: stops), subtitle: route.navigating ? "End your hike to reopen" : summary,
-                     icon: "point.topleft.down.to.point.bottomright.curvepath")
+            HStack {
+                AtlasRow(title: planTitle(plan, end: end, stops: stops),
+                         subtitle: route.navigating ? "End your hike to reopen" : summary,
+                         icon: "point.topleft.down.to.point.bottomright.curvepath")
+                if !missing && !route.navigating {
+                    Image(systemName: "chevron.right").font(.caption).foregroundStyle(AtlasStyle.accent)
+                }
+            }
         }
+        .buttonStyle(.plain)
         .disabled(route.navigating || missing)
     }
 
@@ -830,7 +850,7 @@ struct ExploreView: View {
                     searchAfterSaved = true
                     showingSaved = false
                 } label: {
-                    Label("Find a place", systemImage: "magnifyingglass")
+                    Text("Find a place").frame(maxWidth: .infinity)
                 }.buttonStyle(CairnSecondaryAction())
                     .accessibilityIdentifier("saved.search")
             }
@@ -846,24 +866,16 @@ struct ExploreView: View {
 
     private var hikeNavigation: some View {
         HStack(alignment: .top) {
-            Group {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(routeEnd?.displayName ?? route.destination)
-                        .font(.subheadline.weight(.medium)).foregroundStyle(AtlasStyle.muted)
-                    Text(hikeInstruction).font(.title3.bold())
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(14)
-                .background(AtlasStyle.surface, in: RoundedRectangle(cornerRadius: 20))
+            VStack(alignment: .leading, spacing: 4) {
+                Text(routeEnd?.displayName ?? route.destination)
+                    .font(.subheadline.weight(.medium)).foregroundStyle(AtlasStyle.muted)
+                Text(hikeInstruction).font(.title3.bold())
             }
-            VStack {
-                mapTool("Settings", icon: "slider.horizontal.3") { showingSettings = true }
-                    .exploreGlass(in: Circle())
-                if showingHikePanel {
-                    mapTool("Find a place", icon: "magnifyingglass") { showingSearch = true }
-                        .exploreGlass(in: Circle())
-                }
-            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(14)
+            .background(AtlasStyle.surface, in: RoundedRectangle(cornerRadius: 20))
+            mapTool("Settings", icon: "slider.horizontal.3") { showingSettings = true }
+                .exploreGlass(in: Circle())
         }
         .padding(.horizontal, 16)
         .padding(.top, 4)
@@ -1137,10 +1149,14 @@ struct ExploreView: View {
             }
             routeMetrics(result).padding(.vertical, route.navigating ? 13 : 16)
             if !route.navigating {
-                Text("Grade limit \(route.maximumTrailGrade)").font(.subheadline).foregroundStyle(AtlasStyle.muted)
-                CairnProfile(route: result, hiking: false, remaining: nil)
-                    .id(route.geometryID)
-                    .padding(.bottom, 10)
+                let suffix = result.elevationMeters.count > 1 ? "" : " · Elevation profile unavailable"
+                Text("Grade limit \(route.maximumTrailGrade)\(suffix)").font(.subheadline)
+                    .foregroundStyle(AtlasStyle.muted).padding(.bottom, 10)
+                if result.elevationMeters.count > 1 {
+                    CairnProfile(route: result, hiking: false, remaining: nil)
+                        .id(route.geometryID)
+                        .padding(.bottom, 10)
+                }
             }
             AtlasDivider()
             let current = reportCoverage.map { reports.mapReports(in: $0, at: reportClock) } ?? []
@@ -1160,13 +1176,15 @@ struct ExploreView: View {
                     centerOnHikePosition()
                 }.buttonStyle(AtlasActionStyle())
                 Button(role: .destructive) { confirmingEndHike = true } label: {
-                    Text("End hike").frame(minWidth: 90)
+                    Text("End hike").frame(maxWidth: .infinity)
                 }
                     .buttonStyle(CairnSecondaryAction(danger: true))
             }
         } else {
             HStack(spacing: 12) {
-                Button("Edit route", action: editRoute).buttonStyle(CairnSecondaryAction())
+                Button(action: editRoute) {
+                    Text("Edit route").frame(maxWidth: .infinity)
+                }.buttonStyle(CairnSecondaryAction())
                 Button(action: startHike) {
                     Label("Start hike", systemImage: "location")
                 }.buttonStyle(AtlasActionStyle())

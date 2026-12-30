@@ -104,10 +104,16 @@ final class AtlasUITests: XCTestCase {
             XCTAssertTrue(app.frame.contains(metric.frame), "\(identifier) should appear without scrolling")
         }
         XCTAssertTrue(app.buttons["Clear route"].isHittable)
-        XCTAssertTrue(app.buttons["Save route"].isHittable || app.buttons["Rename route"].isHittable)
+        let bookmark = app.buttons["Rename route"].exists ? app.buttons["Rename route"] : app.buttons["Save route"]
+        XCTAssertTrue(bookmark.isHittable)
         XCTAssertTrue(app.buttons["Edit route"].isHittable)
         XCTAssertTrue(startHike.isHittable)
         capture("atlas-route-preview")
+        bookmark.tap()
+        XCTAssertTrue(plannerTitle.waitForExistence(timeout: 8))
+        XCTAssertEqual(plannerTitle.label, "Name this hike")
+        capture("compact-name-route")
+        try closeSheet(app)
         let profile = app.descendants(matching: .any)["atlas.route.profile"]
         XCTAssertTrue(profile.waitForExistence(timeout: 8))
         XCTAssertTrue(app.buttons["Fit route"].isHittable)
@@ -126,6 +132,20 @@ final class AtlasUITests: XCTestCase {
         XCTAssertEqual(app.buttons["Start"].value as? String, "Мальовица")
         XCTAssertEqual(app.buttons["Destination"].value as? String, "Хижа Мальовица")
         capture("atlas-route-edit")
+        let addStop = app.buttons["Add stop"]
+        XCTAssertTrue(addStop.isHittable)
+        addStop.tap()
+        try findPlace("Malyovitsa Hut", selecting: "Хижа Мальовица", in: app)
+        let stops = app.buttons["planner.stops"]
+        XCTAssertTrue(stops.waitForExistence(timeout: 8))
+        capture("compact-planner-stop")
+        stops.tap()
+        let removeStop = app.buttons["Remove stop"]
+        XCTAssertTrue(removeStop.waitForExistence(timeout: 8))
+        capture("compact-route-stops")
+        removeStop.tap()
+        XCTAssertTrue(removeStop.waitForNonExistence(timeout: 8))
+        XCTAssertFalse(stops.exists)
         try closeSheet(app)
         XCTAssertTrue(startHike.exists, "Closing edits keeps the previous route")
         let hut = CLLocation(coordinate: CLLocationCoordinate2D(latitude: 42.1887569, longitude: 23.3742538),
@@ -140,8 +160,8 @@ final class AtlasUITests: XCTestCase {
         XCTAssertTrue(hideHike.waitForExistence(timeout: 8))
         XCTAssertTrue(app.buttons["Pause centering"].isHittable)
         XCTAssertTrue(app.buttons["End hike"].isHittable)
-        XCTAssertTrue(reports.isHittable && app.buttons["Nearby"].isHittable)
-        XCTAssertTrue(settings.isHittable && search.isHittable)
+        XCTAssertTrue(settings.isHittable)
+        XCTAssertTrue(app.staticTexts["Active hike"].exists)
         capture("atlas-active-hike")
         app.buttons["Pause centering"].tap()
         XCTAssertTrue(app.buttons["Follow location"].waitForExistence(timeout: 5))
