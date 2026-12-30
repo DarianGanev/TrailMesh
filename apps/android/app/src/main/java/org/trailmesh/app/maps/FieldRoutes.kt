@@ -94,8 +94,7 @@ internal class FieldRoutes(
 
     private fun startHike() {
         if (session.route == null || following) return
-        remainingKm = null
-        altitude = null
+        resetProgress()
         session.following = true
         centersOnLocation = true
         updateGuidance("Waiting for GPS. Follow the highlighted trail.")
@@ -392,6 +391,9 @@ internal class FieldRoutes(
     private var currentPanel: CairnRoutePanel? = null
     private var followButton: android.widget.Button? = null
     private var remainingKm: Double? = null
+    private var remainingSeconds: Double? = null
+    private var pace = HikingPace()
+
     private var altitude: Int? = null
     private var instruction: String? = null
     private var matching: Job? = null
@@ -460,7 +462,7 @@ internal class FieldRoutes(
 
     private fun updateGuidance(text: String?) {
         instruction = text
-        if (following) currentPanel?.progress(remainingKm, altitude)
+        if (following) currentPanel?.progress(remainingKm, altitude, remainingSeconds)
         mapGuidance(text)
     }
 
@@ -470,7 +472,7 @@ internal class FieldRoutes(
         val view = CairnRoutePanel(activity, atlas, route, session, { openReports(route) {} },
             title, canSave, bookmarked, ::nameRoute, ::closePanel, buttons)
         currentPanel = view
-        if (following) view.progress(remainingKm, altitude)
+        if (following) view.progress(remainingKm, altitude, remainingSeconds)
         present(view)
         if (following) mapGuidance(instruction)
         refreshReports(currentReports)
@@ -572,6 +574,7 @@ internal class FieldRoutes(
                 session.origin = draft.start
                 session.destination = draft.destination
                 session.maximumGrade = draft.grade
+                resetProgress()
                 session.route = result
                 session.resolvedStart = from
                 updateMap(result, true)
@@ -595,9 +598,15 @@ internal class FieldRoutes(
         }
     }
 
-    fun locationUnavailable() {
+    private fun resetProgress() {
+        pace = HikingPace()
         remainingKm = null
+        remainingSeconds = null
         altitude = null
+    }
+
+    fun locationUnavailable() {
+        resetProgress()
         guidanceJob?.cancel()
         if (following) {
             updateGuidance("Location unavailable · Follow the highlighted trail")
@@ -607,8 +616,7 @@ internal class FieldRoutes(
     fun locationPaused() {
         guidanceJob?.cancel()
         if (following) {
-            remainingKm = null
-            altitude = null
+            resetProgress()
             updateGuidance("Waiting for GPS · Follow the highlighted trail")
         }
     }
@@ -617,8 +625,7 @@ internal class FieldRoutes(
         val current = session.route ?: return
         if (!following || guidanceJob?.isActive == true) return
         if (fix.accuracy > 60f) {
-            remainingKm = null
-            altitude = null
+            resetProgress()
             updateGuidance("GPS is imprecise · Follow the highlighted trail")
             return
         }
@@ -627,18 +634,21 @@ internal class FieldRoutes(
             val match = withContext(Dispatchers.Default) { current.matchPosition(point) }
             if (session.route !== current || !following) return@launch
             if (match.distanceM > maxOf(35.0, fix.accuracy.toDouble())) {
-                remainingKm = null
-                altitude = null
+                resetProgress()
                 updateGuidance("Off the highlighted trail · Check the map")
                 return@launch
             }
             altitude = if (fix.hasAltitude()) fix.altitude.roundToInt() else null
-            remainingKm = run {
+            val kmLeft = run {
                 val index = match.shapePosition.toInt().coerceAtMost(current.points.lastIndex - 1)
                 var meters = (1 - (match.shapePosition - index)) * RouteParser.distance(current.points[index], current.points[index + 1])
                 for (j in index + 1 until current.points.lastIndex) meters += RouteParser.distance(current.points[j], current.points[j + 1])
                 meters / 1000
             }
+            remainingKm = kmLeft
+            remainingSeconds = pace.estimate(
+                fix.elapsedRealtimeNanos / 1e9, kmLeft, current.remainingSeconds(kmLeft)
+            )
             val lastPoint = current.points.last()
             when {
                 RouteParser.distance(point, lastPoint) <= maxOf(15.0, fix.accuracy.toDouble()) &&
@@ -655,6 +665,7 @@ internal class FieldRoutes(
     private fun stopHike() {
         guidanceJob?.cancel()
         session.following = false
+        resetProgress()
         centersOnLocation = true
         stopLocation()
         updateGuidance(null)

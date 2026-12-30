@@ -142,6 +142,8 @@ final class ExploreRoute {
         guard let lastMatch, let result else { return nil }
         return max(0, result.distanceKm - lastMatch.match.distanceAlong / 1000)
     }
+    private(set) var remainingSeconds: Double?
+    private var pace = HikingPace()
     private var lastMatch: (fixAt: Date, match: HikingRoute.Progress)?
     private var requestID: UUID?
 
@@ -202,6 +204,7 @@ final class ExploreRoute {
             guard let route = HikingRoute.joined(legs) else { throw MapFailure.noRoute }
             try Task.checkCancellation()
             guard requestID == id else { return false }
+            resetProgress()
             result = route
             geometryID = id
             self.destination = destination
@@ -220,6 +223,7 @@ final class ExploreRoute {
 
     func start(using fix: CLLocation?) {
         guard result != nil else { return }
+        resetProgress()
         navigating = true
         updateGuidance(using: fix)
     }
@@ -235,21 +239,38 @@ final class ExploreRoute {
     func stop() {
         navigating = false
         turnInstruction = nil
+        resetProgress()
+    }
+
+    func resetProgress() {
+        pace = HikingPace()
+        remainingSeconds = nil
         lastMatch = nil
     }
 
     func updateGuidance(using fix: CLLocation?) {
-        guard navigating, let result, let fix, let point = MapPoint(coordinate: fix.coordinate) else { return }
+        guard navigating, let result else { return }
+        guard let fix, (0...60).contains(fix.horizontalAccuracy),
+              let point = MapPoint(coordinate: fix.coordinate) else {
+            resetProgress()
+            turnInstruction = "Waiting for GPS. Follow the highlighted trail."
+            return
+        }
         let age = lastMatch.map { fix.timestamp.timeIntervalSince($0.fixAt) } ?? -1
         let previous = age >= 0 ? lastMatch?.match : nil
         let threshold = max(30, fix.horizontalAccuracy)
         guard let match = result.match(point, following: previous, useMovement: age <= 30,
                                        offRouteThreshold: threshold), match.offset <= threshold else {
-            lastMatch = nil
+            resetProgress()
             turnInstruction = "You’re away from the planned trail. Check the map."
             return
         }
         lastMatch = (fix.timestamp, match)
+        if let remainingKm {
+            remainingSeconds = pace.estimate(time: fix.timestamp.timeIntervalSinceReferenceDate,
+                                             kmLeft: remainingKm,
+                                             secondsLeft: result.remainingSeconds(km: remainingKm))
+        }
         if result.isAtDestination(match, tolerance: max(12, fix.horizontalAccuracy)) {
             turnInstruction = "You’re near \(destination)"
         } else {

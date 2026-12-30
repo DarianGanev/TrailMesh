@@ -132,6 +132,7 @@ struct ExploreView: View {
             .onChange(of: scenePhase, initial: true) { _, phase in
                 synchronizeNearbyForeground()
                 location.setForeground(phase != .background)
+                if phase == .background { route.resetProgress() }
                 if phase == .active {
                     markerRevision = UUID()
                     reportClock = .now
@@ -1202,8 +1203,7 @@ struct ExploreView: View {
             if route.navigating {
                 metric("Remaining", kilometres(route.remainingKm))
                 metricRule
-                let remaining = route.remainingKm.map { result.remainingSeconds(km: $0) }
-                metric("Est. time", remaining.map { durationText($0) } ?? "—")
+                metric("Est. time", route.remainingSeconds.map { durationText($0) } ?? "—")
                 metricRule
                 let altitude = location.recentFix.flatMap { $0.verticalAccuracy >= 0 ? Int($0.altitude.rounded()) : nil }
                 metric("Elevation", altitude.map { "\($0.formatted()) m" } ?? "—")

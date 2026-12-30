@@ -31,6 +31,26 @@ final class HikingTimeTests: XCTestCase {
         XCTAssertEqual(hikingSeconds(km: 1, from: 3100, to: 3100), 938.125, accuracy: 0.01)
     }
 
+    func testPaceUsesTerrainTimeSinceJoiningAndLimitsTheCorrection() {
+        var pace = HikingPace()
+        _ = pace.estimate(time: 0, kmLeft: 4, secondsLeft: 3600)
+        XCTAssertEqual(pace.estimate(time: 200, kmLeft: 3.7, secondsLeft: 3000), 3000, accuracy: 0.01)
+        XCTAssertEqual(pace.estimate(time: 300, kmLeft: 3.5, secondsLeft: 3000), 2550, accuracy: 0.01)
+        XCTAssertEqual(pace.estimate(time: 900, kmLeft: 3, secondsLeft: 2700), 2902.5, accuracy: 0.01)
+        XCTAssertEqual(pace.estimate(time: 1500, kmLeft: 2.9, secondsLeft: 2600), 2990, accuracy: 0.01)
+    }
+
+    func testPaceRestartsAfterAGapBacktrackJumpOrClockChange() {
+        let cases: [(Double, Double)] = [(1001, 3), (500, 3.8), (401, 2), (390, 3)]
+        for (time, km) in cases {
+            var pace = HikingPace()
+            _ = pace.estimate(time: 0, kmLeft: 4, secondsLeft: 3600)
+            XCTAssertEqual(pace.estimate(time: 400, kmLeft: 3.4, secondsLeft: 3100), 3100, accuracy: 0.01)
+            XCTAssertEqual(pace.estimate(time: time, kmLeft: km, secondsLeft: 2400), 2400, accuracy: 0.01)
+            XCTAssertEqual(pace.estimate(time: time + 60, kmLeft: km - 0.1, secondsLeft: 2200), 2200, accuracy: 0.01)
+        }
+    }
+
     func testUnavailableTerrainKeepsTheRouterEstimate() {
         let result = estimate([0, 0])
         XCTAssertTrue(result.elevationMeters.isEmpty)

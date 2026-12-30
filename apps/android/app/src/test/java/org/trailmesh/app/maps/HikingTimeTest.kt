@@ -32,6 +32,25 @@ class HikingTimeTest {
         assertEquals(938.125, hikingSeconds(1.0, 3100.0, 3100.0), 0.01)
     }
 
+    @Test fun paceUsesTerrainTimeSinceJoiningAndLimitsTheCorrection() {
+        val pace = HikingPace()
+        pace.estimate(0.0, 4.0, 3600.0)
+        assertEquals(3000.0, pace.estimate(200.0, 3.7, 3000.0), 0.01)
+        assertEquals(2550.0, pace.estimate(300.0, 3.5, 3000.0), 0.01)
+        assertEquals(2902.5, pace.estimate(900.0, 3.0, 2700.0), 0.01)
+        assertEquals(2990.0, pace.estimate(1500.0, 2.9, 2600.0), 0.01)
+    }
+
+    @Test fun paceRestartsAfterAGapBacktrackJumpOrClockChange() {
+        for ((time, km) in listOf(1001.0 to 3.0, 500.0 to 3.8, 401.0 to 2.0, 390.0 to 3.0)) {
+            val pace = HikingPace()
+            pace.estimate(0.0, 4.0, 3600.0)
+            assertEquals(3100.0, pace.estimate(400.0, 3.4, 3100.0), 0.01)
+            assertEquals(2400.0, pace.estimate(time, km, 2400.0), 0.01)
+            assertEquals(2200.0, pace.estimate(time + 60, km - 0.1, 2200.0), 0.01)
+        }
+    }
+
     @Test fun unavailableTerrainKeepsTheRouterEstimate() {
         val result = route.copy(elevation = listOf(0.0, 0.0)).withHikingTime(terrain)
         assertTrue(result.elevation.isEmpty())
