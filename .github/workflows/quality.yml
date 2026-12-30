@@ -185,7 +185,11 @@ jobs:
           for version in 1 2 3 4 5; do
             test -s "app/schemas/org.trailmesh.app.persistence.ReportDatabase/$version.json"
           done
+      - name: Prepare published mountain maps for the offline store test
+        run: bash ../../tools/maps/test_regions.sh "$RUNNER_TEMP/regions"
       - name: Test repository and build product and instrumentation APKs
+        env:
+          TRAILMESH_TEST_REGIONS: ${{ runner.temp }}/regions
         run: bash ../../tools/ci/run_gradle.sh --no-daemon testDebugUnitTest assembleDebug assembleDebugAndroidTest
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
