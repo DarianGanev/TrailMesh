@@ -41,6 +41,21 @@ class HikingTimeTest {
         assertEquals(2990.0, pace.estimate(1500.0, 2.9, 2600.0), 0.01)
     }
 
+    @Test fun fasterFinishCountsMoreThanASlowStart() {
+        for (samples in listOf(1, 10)) {
+            val pace = HikingPace()
+            for (step in 0..3) {
+                pace.estimate(step * 500.0, 4 - step * 2.0 / 3, 2400 - step * 400.0)
+            }
+            var eta = 0.0
+            for (step in 1..samples) {
+                val fraction = step.toDouble() / samples
+                eta = pace.estimate(1500 + 300 * fraction, 2 - fraction, 1200 - 600 * fraction)
+            }
+            assertEquals(536.25, eta, 0.01)
+        }
+    }
+
     @Test fun paceRestartsAfterAGapBacktrackJumpOrClockChange() {
         for ((time, km) in listOf(1001.0 to 3.0, 500.0 to 3.8, 401.0 to 2.0, 390.0 to 3.0)) {
             val pace = HikingPace()
