@@ -173,7 +173,7 @@ internal class CairnRoutePanel(
 
     fun progress(km: Double?, metres: Int?) {
         estimate.text = km?.takeIf { route.distanceKm > 0 }?.let {
-            val minutes = (route.seconds * it / route.distanceKm / 60).roundToInt().coerceAtLeast(1)
+            val minutes = (route.remainingSeconds(it) / 60).roundToInt().coerceAtLeast(1)
             if (minutes < 60) "$minutes min" else "%dh %02dm".format(minutes / 60, minutes % 60)
         } ?: "—"
         remaining.text = km?.let { "%.1f km".format(it) } ?: "—"

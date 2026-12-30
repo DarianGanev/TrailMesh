@@ -234,7 +234,7 @@ class RegionRouter(
             val engine = engines.getOrPut(leg.id) { factory.open(File(region.directory, "routing.tar")) }
             val route = RouteParser.parse(engine.route(request), leg.from, leg.to)
             need(route.points.all(bounds::contains), MapError.OUTSIDE_COVERAGE)
-            return route
+            return route.withHikingTime(File(region.directory, "terrain.pmtiles"))
         } catch (error: MapFailure) {
             throw error
         } catch (_: Exception) {

@@ -1202,7 +1202,7 @@ struct ExploreView: View {
             if route.navigating {
                 metric("Remaining", kilometres(route.remainingKm))
                 metricRule
-                let remaining = route.remainingKm.map { $0 / max(result.distanceKm, 0.001) * result.timeSeconds }
+                let remaining = route.remainingKm.map { result.remainingSeconds(km: $0) }
                 metric("Est. time", remaining.map { durationText($0) } ?? "—")
                 metricRule
                 let altitude = location.recentFix.flatMap { $0.verticalAccuracy >= 0 ? Int($0.altitude.rounded()) : nil }

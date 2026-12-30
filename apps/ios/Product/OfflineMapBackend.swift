@@ -67,7 +67,8 @@ final class OfflineHikingRouter: @unchecked Sendable {
                     catch { throw MapFailure.invalidEngine }
                     let route = try HikingRoute.parse(response, from: from, to: to)
                     try route.validateCoverage(region.manifest)
-                    continuation.resume(returning: route)
+                    let terrain = region.root.appendingPathComponent("terrain.pmtiles")
+                    continuation.resume(returning: route.withHikingTime(terrain: terrain))
                 } catch { continuation.resume(throwing: error) }
             }
         }

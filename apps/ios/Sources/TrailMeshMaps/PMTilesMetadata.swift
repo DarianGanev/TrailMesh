@@ -17,7 +17,7 @@ public enum PMTilesMetadata {
         let data = header[97] == 2 ? try gunzip(encoded) : encoded
         guard let metadata = try JSONSerialization.jsonObject(with: data) as? [String: Any], metadata["tiles"] == nil else { throw MapFailure.corrupt }
     }
-    private static func gunzip(_ data: Data) throws -> Data {
+    static func gunzip(_ data: Data) throws -> Data {
         var stream = z_stream()
         guard inflateInit2_(&stream, 31, ZLIB_VERSION, Int32(MemoryLayout<z_stream>.size)) == Z_OK else { throw MapFailure.corrupt }
         defer { inflateEnd(&stream) }
