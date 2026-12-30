@@ -115,6 +115,8 @@ class MainActivity : Activity() {
     private lateinit var header: LinearLayout
     private lateinit var content: FrameLayout
     private val systemInsets = Rect()
+    private var stopOverlay: FrameLayout? = null
+    private var openSaved: (() -> Unit)? = null
     private var mapControls: FrameLayout? = null
     private var mapView: MapView? = null
     private var nativeMap: MapLibreMap? = null
@@ -409,6 +411,8 @@ class MainActivity : Activity() {
         hikeButton = null
         selectedPlace = null
         pickLocation = null
+        stopOverlay = null
+        openSaved = null
         mapControls = null
         val view = mapView ?: return
         mapView = null
@@ -637,6 +641,7 @@ class MainActivity : Activity() {
             mapView = view
             canvas.addView(view, FrameLayout.LayoutParams(-1, -1))
             canvas.addView(wash, FrameLayout.LayoutParams(-1, dp(154), Gravity.TOP))
+            stopOverlay = FrameLayout(this).also { canvas.addView(it, FrameLayout.LayoutParams(-1, -1)) }
             canvas.addView(controls, FrameLayout.LayoutParams(-1, -1))
             view.onCreate(null)
             if (started) view.onStart()
@@ -673,6 +678,7 @@ class MainActivity : Activity() {
                     view.addOnLayoutChangeListener { _, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom ->
                         if (right - left != oldRight - oldLeft || bottom - top != oldBottom - oldTop) updateViewport()
                     }
+                    map.addOnCameraMoveListener { if (mapView === view) positionStops(map) }
                     map.addOnCameraIdleListener {
                         if (mapView === view && !constrainMapCamera(map, viewport)) {
                             fieldLayers?.fitPlaceLabels(map, view.width, view.height, resources.displayMetrics.density)
@@ -861,13 +867,14 @@ class MainActivity : Activity() {
         }
         val reports = tab("Reports", R.drawable.cairn_message) { fieldReports.show(reportBounds(state)) }
         tab("Nearby", R.drawable.ic_atlas_nearby) { showNearby() }
-        val saved = tab("Saved", R.drawable.cairn_bookmark) {
+        fun showSaved() {
             scope.launch {
                 val index = fieldPlaceIndex?.await() ?: return@launch
                 val sheet = atlas.sheet("Saved")
                 val ids = fieldPlaces.saved
                 val savedPlans = fieldRoutes?.savedPlans(index).orEmpty()
                 if (ids.isEmpty() && savedPlans.isEmpty()) sheet.note("Use the bookmark on a place or route to find it here.")
+                if (savedPlans.isNotEmpty()) sheet.section("Routes")
                 for (plan in savedPlans) {
                     val hiking = fieldRoutes?.following == true
                     sheet.setting(plan.title, icon = R.drawable.ic_atlas_route,
@@ -889,14 +896,18 @@ class MainActivity : Activity() {
                         fieldPlaces.show(place)
                     }
                 }
-                ids.mapNotNull(index::byId).forEach(::entry)
-                val suggestions = listOf("way/91744897", "node/274078291").filterNot(ids::contains).mapNotNull(index::byId)
-                if (suggestions.isNotEmpty()) sheet.section("Places to explore")
-                suggestions.forEach(::entry)
-                sheet.footer(atlas.button("Find a place", primary = true) { sheet.dialog.dismiss(); search.performClick() })
+                val places = ids.mapNotNull(index::byId)
+                if (places.isNotEmpty()) sheet.section("Places")
+                places.forEach(::entry)
+                sheet.footer(atlas.secondaryButton("Find a place") {
+                    sheet.dialog.dismiss()
+                    search.performClick()
+                })
                 sheet.show()
             }
         }
+        openSaved = ::showSaved
+        val saved = tab("Saved", R.drawable.cairn_bookmark, action = ::showSaved)
         val pills = object : LinearLayout(this@MainActivity) {
             private var compact: Boolean? = null
 
@@ -952,47 +963,16 @@ class MainActivity : Activity() {
             addView(panelHost, LinearLayout.LayoutParams(-1, -2))
             addView(tabs, itemParams(top = 12).apply { height = dp(60) })
         }
-        fun topControl(icon: Int, label: String, edge: Int, margin: Int = 16, click: () -> Unit) =
-            mapIcon(icon, label, group = true) { click() }.apply {
-                background = shape(glass, 22)
-                elevation = dp(4).toFloat()
-                visibility = View.GONE
-                overlay.addView(this, FrameLayout.LayoutParams(dp(44), dp(44), Gravity.TOP or edge).apply {
-                    topMargin = dp(6)
-                    marginStart = dp(margin)
-                    marginEnd = dp(margin)
-                })
-            }
-        val exit = topControl(R.drawable.ic_atlas_back, "Clear route", Gravity.START) { fieldRoutes?.closePanel() }
-        val find = topControl(R.drawable.ic_map_search, "Search", Gravity.END, 68) { search.performClick() }
-        fun refreshBookmark(view: android.widget.ImageButton) {
-            val marked = fieldRoutes?.bookmarked == true
-            view.contentDescription = if (marked) "Remove saved route" else "Save route"
-            view.isSelected = marked
-            view.setColorFilter(if (marked) ACCENT else INK)
-        }
-        val bookmark = topControl(R.drawable.cairn_bookmark, "Save route", Gravity.END) {}
-        bookmark.setOnClickListener {
-            fieldRoutes?.toggleBookmark()
-            refreshBookmark(bookmark)
-        }
         showPanel = { panel ->
             val preview = panel != null && !panel.hiking
-            val hiking = panel?.hiking == true
             panelHost.removeAllViews()
             if (panel != null) panelHost.addView(panel, -1, -2)
             pills.visibility = if (panel == null) View.VISIBLE else View.INVISIBLE
-            (tabs.layoutParams as LinearLayout.LayoutParams).topMargin = dp(if (hiking) 4 else 12)
             actions.setPadding(dp(4), dp(8), dp(4), dp(if (panel == null) 10 else if (preview) 32 else 28))
-            tabs.visibility = if (preview) View.GONE else View.VISIBLE
+            tabs.visibility = if (panel != null) View.GONE else View.VISIBLE
             mapTitleBlock?.visibility = if (panel == null && fieldRoutes?.following != true) View.VISIBLE else View.GONE
-            if (panel != null) trailState.visibility = View.GONE
-            exit.visibility = if (panel != null) View.VISIBLE else View.GONE
-            exit.contentDescription = if (hiking) "Hide active hike panel" else "Clear route"
-            find.visibility = if (hiking) View.VISIBLE else View.GONE
-            settings.visibility = if (preview) View.GONE else View.VISIBLE
-            bookmark.visibility = if (preview && fieldRoutes?.canSave == true) View.VISIBLE else View.GONE
-            refreshBookmark(bookmark)
+            if (panel?.hiking != true) trailState.visibility = View.GONE
+            settings.visibility = View.VISIBLE
             fit.visibility = if (preview) View.VISIBLE else View.GONE
             fitRule.visibility = fit.visibility
             actions.visibility = if (panel != null && resources.configuration.screenHeightDp < 640) View.GONE else View.VISIBLE
@@ -1311,10 +1291,11 @@ class MainActivity : Activity() {
         ).apply {
             catalog = region.catalog
             coverage = state.coverage
-        }, region.fieldRouteSession, atlas, { heading, back, select -> showPlaceSearch(state, heading, back, select) },
+        }, region.fieldRouteSession, atlas, { heading, back, current, select -> showPlaceSearch(state, heading, back, current, select) },
             { result -> requestReportLocation { result(it?.point?.takeIf(::isInsideDownloadedMap)) } },
             ::showHikingRoute, ::showGuidance,
-            ::startFieldLocation, ::releaseUnusedLocation, { showPanel?.invoke(it) }, ::showRouteReports, fieldReports::newReport,
+            ::startFieldLocation, ::releaseUnusedLocation, { showPanel?.invoke(it) }, ::showRouteReports, ::markStops,
+            { frameRoute(it, 510) }, { openSaved?.invoke() },
         )
         map.addOnMapClickListener { coordinate ->
             placeTap?.cancel()
@@ -1503,17 +1484,46 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun markStops(stops: List<MountainPlace>) {
+        val overlay = stopOverlay ?: return
+        overlay.removeAllViews()
+        stops.forEachIndexed { index, place ->
+            val pin = atlas.text((index + 1).toString(), 15f, Color.WHITE, true).apply {
+                tag = place.point.latLng()
+                contentDescription = "Stop " + (index + 1) + ", " + place.displayName
+                gravity = Gravity.CENTER
+                background = atlas.surface(ACCENT, 16).apply { setStroke(dp(2), Color.WHITE) }
+                elevation = dp(3).toFloat()
+            }
+            overlay.addView(pin, dp(32), dp(32))
+        }
+        nativeMap?.let(::positionStops)
+    }
+
+    private fun positionStops(map: MapLibreMap) {
+        val overlay = stopOverlay ?: return
+        for (index in 0 until overlay.childCount) {
+            val pin = overlay.getChildAt(index)
+            val point = map.projection.toScreenLocation(pin.tag as LatLng)
+            pin.translationX = point.x - dp(16)
+            pin.translationY = point.y - dp(16)
+        }
+    }
+
     private fun showHikingRoute(route: HikingRoute?, fit: Boolean) {
         fieldLayers?.showRoute(route)
-        if (fit && route != null && chooseReportPoint == null) {
-            val positions = route.points.map { it.latLng() }
-            val bounds = LatLngBounds.Builder().includes(positions).build()
-            val viewport = mapView?.height ?: 0
-            nativeMap?.moveCamera(CameraUpdateFactory.newLatLngBounds(
-                bounds, dp(40), minOf(dp(122), viewport / 5), dp(40),
-                minOf(dp(if (route.elevation.size > 1) 486 else 360), viewport * 2 / 3),
-            ))
-        }
+        markStops(if (route == null) emptyList() else region.fieldRouteSession.stops)
+        if (fit && route != null) frameRoute(route.points, if (route.elevation.size > 1) 510 else 405)
+    }
+
+    private fun frameRoute(points: List<MapPoint>, bottom: Int) {
+        if (chooseReportPoint != null || points.isEmpty() || points.all { it == points.first() }) return
+        val viewport = mapView?.height ?: return
+        if (viewport == 0) return
+        val bounds = LatLngBounds.Builder().includes(points.map { it.latLng() }).build()
+        nativeMap?.moveCamera(CameraUpdateFactory.newLatLngBounds(
+            bounds, dp(40), minOf(dp(106), viewport / 5), dp(40), minOf(dp(bottom), viewport * 2 / 3),
+        ))
     }
 
     private fun showGuidance(text: String?) {
@@ -1522,7 +1532,7 @@ class MainActivity : Activity() {
         val instruction = text.orEmpty()
         val panelOpen = fieldRoutes?.panelOpen == true
         mapTitleBlock?.visibility = if (following || panelOpen) View.GONE else View.VISIBLE
-        guidancePanel?.visibility = if (!panelOpen && (following || instruction.isNotEmpty())) View.VISIBLE else View.GONE
+        guidancePanel?.visibility = if (following || (!panelOpen && instruction.isNotEmpty())) View.VISIBLE else View.GONE
         guidanceDestination?.apply {
             this.text = region.fieldRouteSession.destination?.displayName.orEmpty()
             visibility = if (following) View.VISIBLE else View.GONE
@@ -1710,6 +1720,7 @@ class MainActivity : Activity() {
         state: ExploreRegionState.Ready,
         title: String = "Find a place",
         back: (() -> Unit)? = null,
+        current: (() -> Unit)? = null,
         select: (MountainPlace) -> Unit,
     ) {
         placeTap?.cancel()
@@ -1739,6 +1750,10 @@ class MainActivity : Activity() {
             addView(clear, LinearLayout.LayoutParams(dp(44), dp(44)))
         }
         sheet.content(searchBox)
+        if (current != null) sheet.setting("Use current location", icon = R.drawable.ic_atlas_locate) {
+            sheet.dialog.dismiss()
+            current()
+        }
         val results = column()
         sheet.content(results)
         var request: Job? = null

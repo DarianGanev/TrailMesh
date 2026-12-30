@@ -28,12 +28,16 @@ internal class CairnRoutePanel(
     private val route: HikingRoute,
     private val session: FieldRouteSession,
     private val openReports: () -> Unit,
-    leaveReport: () -> Unit,
+    title: String,
+    canSave: Boolean,
+    saved: Boolean,
+    nameRoute: () -> Unit,
+    close: () -> Unit,
     actions: View,
 ) : LinearLayout(activity) {
     val hiking = session.following
     private val body = column()
-    private val status = atlas.text("", 14f, atlas.muted)
+    private val estimate = atlas.text("—", 22f, atlas.ink, true)
     private val reportRow = column()
     private val remaining = atlas.text("—", 24f, atlas.ink, true)
     private val altitude = atlas.text("—", 24f, atlas.ink, true)
@@ -50,47 +54,47 @@ internal class CairnRoutePanel(
         setPadding(dp(20), dp(if (hiking) 20 else 16), dp(20), dp(if (hiking) 16 else 20))
         addView(ScrollView(context).apply { addView(body, -1, -2) }, LayoutParams(-1, -2, 1f))
         val heading = LinearLayout(context).apply { gravity = Gravity.CENTER_VERTICAL }
-        val destination = session.destination
-        heading.addView(column().apply {
-            addView(atlas.text(destination?.displayName ?: "Route preview", if (hiking) 22f else 26f, atlas.ink, true).apply {
-                letterSpacing = -0.025f
-                if (android.os.Build.VERSION.SDK_INT >= 28) isAccessibilityHeading = true
-            })
-            if (!hiking) {
-                val start = session.origin?.displayName ?: "Current location"
-                status.text = (listOf("From $start") + session.stops.map { it.displayName }).joinToString(" → ")
-            }
-            addView(status, space(3))
-        }, LayoutParams(0, -2, 1f))
-        val photo = when (destination?.id) {
-            "node/274078291" -> R.drawable.malyovitsa_peak
-            "way/91744897" -> R.drawable.hut_malyovitsa_autumn
-            else -> null
+        fun control(label: String, icon: Int, click: () -> Unit) {
+            heading.addView(android.widget.ImageButton(context).apply {
+                contentDescription = label
+                background = atlas.surface(atlas.palette.tinted, 22)
+                setImageResource(icon)
+                setColorFilter(if (saved && icon == R.drawable.cairn_bookmark) atlas.action else atlas.ink)
+                setPadding(dp(11), dp(11), dp(11), dp(11))
+                setOnClickListener { click() }
+            }, dp(44), dp(44))
         }
-        if (photo != null && !hiking) heading.addView(ImageView(context).apply {
-            setImageResource(photo)
-            scaleType = ImageView.ScaleType.CENTER_CROP
-            background = atlas.surface(atlas.palette.tinted, 12)
-            clipToOutline = true
-        }, dp(64), dp(54))
+        if (!hiking) control("Clear route", R.drawable.ic_atlas_back, close)
+        heading.addView(atlas.text(if (hiking) "Active hike" else title, 23f, atlas.ink, true).apply {
+            letterSpacing = -0.025f
+            if (android.os.Build.VERSION.SDK_INT >= 28) isAccessibilityHeading = true
+        }, LayoutParams(0, -2, 1f).apply {
+            if (!hiking) marginStart = dp(10)
+            marginEnd = dp(10)
+        })
+        if (hiking) control("Hide active hike panel", R.drawable.ic_map_close, close)
+        else if (canSave) control(if (saved) "Rename route" else "Save route", R.drawable.cairn_bookmark, nameRoute)
         body.addView(heading)
+        if (!hiking) {
+            val places = listOf(session.origin?.displayName ?: "Current location") +
+                session.stops.map { it.displayName } + session.destination?.displayName.orEmpty()
+            body.addView(atlas.text(places.joinToString(" → "), 14f, atlas.muted), space(8))
+        }
         body.addView(metrics(), space(if (hiking) 14 else 16))
-        if (route.elevation.size > 1) {
-            if (!hiking) body.addView(LinearLayout(context).apply {
+        if (!hiking) {
+            val suffix = if (route.elevation.size > 1) "" else " · Elevation profile unavailable"
+            body.addView(atlas.text("Grade limit ${session.maximumGrade}$suffix", 14f, atlas.muted), space(12))
+        }
+        if (!hiking && route.elevation.size > 1) {
+            body.addView(LinearLayout(context).apply {
                 addView(atlas.text("Elevation", 15f, atlas.ink, true), LayoutParams(0, -2, 1f))
                 addView(readout)
             }, space(16))
             body.addView(graph, space(8))
-        } else if (!hiking) {
-            body.addView(atlas.text("Elevation profile unavailable for this map.", 14f, atlas.muted), space(16))
         }
         divider(10)
         body.addView(reportRow)
         reports(emptyList())
-        if (hiking) {
-            divider(0)
-            body.addView(actionRow("Leave a report", R.drawable.cairn_compose, click = leaveReport))
-        }
         addView(actions, space(if (hiking) 10 else 4))
     }
 
@@ -137,7 +141,7 @@ internal class CairnRoutePanel(
     private fun metrics() = LinearLayout(context).apply {
         gravity = Gravity.CENTER_VERTICAL
         fun metric(label: String, value: TextView) {
-            if (childCount > 0 && !hiking) {
+            if (childCount > 0) {
                 addView(View(context).apply { setBackgroundColor(atlas.line) },
                     LayoutParams(dp(1), dp(50)).apply { setMargins(dp(10), 0, dp(10), 0) })
             }
@@ -153,6 +157,7 @@ internal class CairnRoutePanel(
         }
         if (hiking) {
             metric("Remaining", remaining)
+            metric("Est. time", estimate)
             metric("Elevation", altitude)
         } else {
             val minutes = (route.seconds / 60).roundToInt().coerceAtLeast(1)
@@ -166,8 +171,11 @@ internal class CairnRoutePanel(
         }
     }
 
-    fun progress(km: Double?, metres: Int?, guidance: String) {
-        status.text = if (guidance.isBlank()) "Active hike" else "Active hike · $guidance"
+    fun progress(km: Double?, metres: Int?) {
+        estimate.text = km?.takeIf { route.distanceKm > 0 }?.let {
+            val minutes = (route.seconds * it / route.distanceKm / 60).roundToInt().coerceAtLeast(1)
+            if (minutes < 60) "$minutes min" else "%dh %02dm".format(minutes / 60, minutes % 60)
+        } ?: "—"
         remaining.text = km?.let { "%.1f km".format(it) } ?: "—"
         altitude.text = metres?.let { "%,d m".format(it) } ?: "—"
         graph.position = km?.takeIf { route.distanceKm > 0 }?.let {

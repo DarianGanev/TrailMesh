@@ -338,7 +338,7 @@ internal class AtlasUi(
     fun sheet(title: String, fraction: Float? = null, back: (() -> Unit)? = null, translucent: Boolean = true) =
         Sheet(title, fraction, back, translucent)
 
-    fun mapActions(primary: View, sharing: View, spread: Boolean = true, gapDp: Int = 8): LinearLayout = object : LinearLayout(activity) {
+    fun mapActions(primary: View, sharing: View, spread: Boolean = true, gapDp: Int = 8, equal: Boolean = false): LinearLayout = object : LinearLayout(activity) {
         private val gap = View(activity)
 
         init {
@@ -364,7 +364,11 @@ internal class AtlasUi(
             if (spread) {
                 for (button in listOf(primary, sharing)) {
                     val params = button.layoutParams as LayoutParams
-                    params.width = if (horizontal) WRAP_CONTENT else MATCH_PARENT
+                    params.width = when {
+                        !horizontal -> MATCH_PARENT
+                        equal -> 0
+                        else -> WRAP_CONTENT
+                    }
                     params.weight = if (horizontal) 1f else 0f
                 }
             }
@@ -580,6 +584,10 @@ internal class AtlasUi(
                     importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
                     addView(if (emphasizeLabel) text(label, 17f, bold = true) else text(label, 13f, muted))
                     addView(when {
+                        emphasizeLabel && endpoint -> text(value, 13f, muted).apply {
+                            maxLines = 1
+                            ellipsize = android.text.TextUtils.TruncateAt.END
+                        }
                         emphasizeLabel -> text(value, 13f, muted)
                         endpoint -> text(value, 16f).apply {
                             typeface = Typeface.create("sans-serif-medium", 0)

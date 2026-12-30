@@ -24,10 +24,20 @@ internal class SavedPlans(private val prefs: SharedPreferences) {
             prefs.getInt("grade", RouteParser.DEFAULT_HIKING_DIFFICULTY)))
     }
 
+    fun title(plan: SavedPlan) = prefs.getString("title:" + plan.key, null)
+
+    fun save(plan: SavedPlan, name: String) {
+        write(listOf(plan) + (all() - plan), plan, name.trim().take(42).ifEmpty { null })
+    }
+
     fun toggle(plan: SavedPlan) {
         val current = all()
-        val updated = if (plan in current) current - plan else listOf(plan) + current
+        write(if (plan in current) current - plan else listOf(plan) + current, plan, null)
+    }
+
+    private fun write(updated: List<SavedPlan>, plan: SavedPlan, name: String?) {
         prefs.edit().remove("origin").remove("destination").remove("grade")
+            .putString("title:" + plan.key, name)
             .putString("routes", updated.joinToString("\n") { it.key }).apply()
     }
 }
