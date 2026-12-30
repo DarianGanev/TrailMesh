@@ -9,9 +9,22 @@ import java.nio.ByteOrder
 import java.util.zip.GZIPInputStream
 import kotlin.math.*
 
-// Moving time: 12 min/km plus 8.25 s per metre climbed and 4.5 s per metre descended.
-internal fun hikingSeconds(km: Double, rise: Double): Double =
-    720 * km + max(8.25 * rise, -4.5 * rise)
+// Midpoint altitude slows only the high sections. Cap the adjustment above 2,750 m.
+internal fun hikingSeconds(km: Double, from: Double, to: Double): Double {
+    val rise = to - from
+    val highKm = (((from + to) / 2 - 1500) / 1000).coerceIn(0.0, 1.25)
+    return (690 * km + max(7.5 * rise, -4 * rise)) * (1 + 0.15 * highKm)
+}
+
+private fun List<Double>.profileSeconds(km: Double, fractionLeft: Double): Double {
+    val stepKm = km / lastIndex
+    val start = (1 - fractionLeft) * lastIndex
+    var time = 0.0
+    for (i in start.toInt() + 1..lastIndex) {
+        time += hikingSeconds(stepKm, this[i - 1], this[i]) * min(1.0, i - start)
+    }
+    return time
+}
 
 internal fun HikingRoute.withHikingTime(terrain: File): HikingRoute {
     val heights = if (elevation.size >= 2 && elevation.any { it != elevation.first() }) elevation else {
@@ -28,21 +41,14 @@ internal fun HikingRoute.withHikingTime(terrain: File): HikingRoute {
         if (i == 0 || i == heights.lastIndex) h
         else h.coerceIn(min(heights[i - 1], heights[i + 1]), max(heights[i - 1], heights[i + 1]))
     }
-    var time = hikingSeconds(distanceKm, 0.0)
-    for (i in 1..smooth.lastIndex) time += hikingSeconds(0.0, smooth[i] - smooth[i - 1])
-    return copy(seconds = time, elevation = smooth)
+    return copy(seconds = smooth.profileSeconds(distanceKm, 1.0), elevation = smooth)
 }
 
 internal fun HikingRoute.remainingSeconds(km: Double): Double {
     if (distanceKm <= 0 || !km.isFinite()) return 0.0
     val fraction = (km / distanceKm).coerceIn(0.0, 1.0)
     if (elevation.size < 2) return seconds * fraction
-    val start = (1 - fraction) * elevation.lastIndex
-    var time = 720 * km.coerceIn(0.0, distanceKm)
-    for (i in start.toInt() + 1..elevation.lastIndex) {
-        time += hikingSeconds(0.0, elevation[i] - elevation[i - 1]) * min(1.0, i - start)
-    }
-    return time
+    return elevation.profileSeconds(distanceKm, fraction)
 }
 
 // The region builder writes a flat PMTiles v3 directory of Terrarium PNGs.

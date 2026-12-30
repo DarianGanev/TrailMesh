@@ -2,9 +2,22 @@ import Foundation
 import CoreGraphics
 import ImageIO
 
-// Moving time: 12 min/km plus 8.25 s per metre climbed and 4.5 s per metre descended.
-func hikingSeconds(km: Double, rise: Double) -> Double {
-    720 * km + max(8.25 * rise, -4.5 * rise)
+// Midpoint altitude slows only the high sections. Cap the adjustment above 2,750 m.
+func hikingSeconds(km: Double, from: Double, to: Double) -> Double {
+    let rise = to - from
+    let highKm = min(1.25, max(0, ((from + to) / 2 - 1500) / 1000))
+    return (690 * km + max(7.5 * rise, -4 * rise)) * (1 + 0.15 * highKm)
+}
+
+private func profileSeconds(_ heights: [Double], km: Double, fractionLeft: Double) -> Double {
+    let stepKm = km / Double(heights.count - 1)
+    let start = (1 - fractionLeft) * Double(heights.count - 1)
+    var time = 0.0
+    for i in (Int(start) + 1)..<heights.count {
+        let seconds = hikingSeconds(km: stepKm, from: heights[i - 1], to: heights[i])
+        time += seconds * min(1, Double(i) - start)
+    }
+    return time
 }
 
 extension HikingRoute {
@@ -16,17 +29,13 @@ extension HikingRoute {
             heights = (try? Terrain(terrain).profile(points)) ?? []
         }
         var smooth = heights
-        var time = timeSeconds
-        if heights.count >= 2 {
-            time = hikingSeconds(km: distanceKm, rise: 0)
-            for i in 1..<heights.count {
-                if i + 1 < heights.count {
-                    let a = heights[i - 1], b = heights[i + 1]
-                    smooth[i] = max(min(a, b), min(max(a, b), heights[i]))
-                }
-                time += hikingSeconds(km: 0, rise: smooth[i] - smooth[i - 1])
+        if heights.count > 2 {
+            for i in 1..<(heights.count - 1) {
+                let a = heights[i - 1], b = heights[i + 1]
+                smooth[i] = max(min(a, b), min(max(a, b), heights[i]))
             }
         }
+        let time = smooth.count < 2 ? timeSeconds : profileSeconds(smooth, km: distanceKm, fractionLeft: 1)
         return HikingRoute(points: points, distanceKm: distanceKm, timeSeconds: time,
                            maneuvers: maneuvers, elevationMeters: smooth)
     }
@@ -35,13 +44,7 @@ extension HikingRoute {
         guard distanceKm > 0, km.isFinite else { return 0 }
         let fraction = min(1, max(0, km / distanceKm))
         guard elevationMeters.count >= 2 else { return timeSeconds * fraction }
-        let start = (1 - fraction) * Double(elevationMeters.count - 1)
-        var time = 720 * distanceKm * fraction
-        for i in (Int(start) + 1)..<elevationMeters.count {
-            let rise = elevationMeters[i] - elevationMeters[i - 1]
-            time += hikingSeconds(km: 0, rise: rise) * min(1, Double(i) - start)
-        }
-        return time
+        return profileSeconds(elevationMeters, km: distanceKm, fractionLeft: fraction)
     }
 }
 

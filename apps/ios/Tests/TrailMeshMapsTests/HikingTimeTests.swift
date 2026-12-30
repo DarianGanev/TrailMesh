@@ -10,11 +10,17 @@ final class HikingTimeTests: XCTestCase {
 
     func testClimbingAndDescendingCostDifferentAmounts() {
         let climb = estimate([1900, 2300, 2600])
-        XCTAssertEqual(climb.timeSeconds, 8655, accuracy: 0.01)
-        XCTAssertEqual(climb.remainingSeconds(km: 2), 3915, accuracy: 0.01)
-        XCTAssertEqual(climb.remainingSeconds(km: 1), 1957.5, accuracy: 0.01)
+        XCTAssertEqual(climb.timeSeconds, 8921.475, accuracy: 0.01)
+        XCTAssertEqual(climb.remainingSeconds(km: 2), 4147.275, accuracy: 0.01)
+        XCTAssertEqual(climb.remainingSeconds(km: 1), 2073.6375, accuracy: 0.01)
         XCTAssertEqual(climb.remainingSeconds(km: 0), 0, accuracy: 0.01)
-        XCTAssertEqual(estimate([2600, 2300, 1900]).timeSeconds, 6030, accuracy: 0.01)
+        XCTAssertEqual(estimate([2600, 2300, 1900]).timeSeconds, 6195.85, accuracy: 0.01)
+    }
+
+    func testAltitudeAdjustmentOnlyAppliesToHighSectionsAndHasACap() {
+        XCTAssertEqual(hikingSeconds(km: 1, from: 800, to: 800), 690, accuracy: 0.01)
+        XCTAssertEqual(hikingSeconds(km: 1, from: 2500, to: 2500), 793.5, accuracy: 0.01)
+        XCTAssertEqual(hikingSeconds(km: 1, from: 3100, to: 3100), 819.375, accuracy: 0.01)
     }
 
     func testUnavailableTerrainKeepsTheRouterEstimate() {
