@@ -38,10 +38,10 @@ def label_warnings(shared, seed, percent):
     return replace(shared, attributes=attrs), urgent
 
 
-def compare(job):
+def compare(job, *, profiles=PROFILES):
     config, routes, seed = job
     rows = []
-    for profile, overrides in PROFILES.items():
+    for profile, overrides in profiles.items():
         settings = config | overrides
         items, links, shared = walk_inputs((settings, routes, seed))
         shared, urgent = label_warnings(shared, seed, settings["warning_pct"])
