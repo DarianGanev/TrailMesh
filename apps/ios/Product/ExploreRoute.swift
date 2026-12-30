@@ -270,17 +270,25 @@ struct ExploreRoutePlanner: View {
     @State private var start: Place?
     @State private var destination: Place?
     @State private var stops: [Place]
+    @State private var showingGrade = false
+    @State private var managingStops = false
+    @State private var opened = false
+    private let reopen: Bool
+    private let markStops: ([Place]) -> Void
     @State private var selecting: Endpoint?
     @State private var request: Task<Void, Never>?
     @State private var grade: Int
     @State private var calculationError: String?
 
     init(resources: ExploreMapResources, initialStart: Place?, initialStops: [Place], initialDestination: Place?, initialGrade: Int? = nil, editing: Bool,
-         route: ExploreRoute, location: ExploreLocation, showRoute: @escaping (Place?, [Place], Place) -> Void) {
+         route: ExploreRoute, location: ExploreLocation, reopen: Bool, markStops: @escaping ([Place]) -> Void,
+         showRoute: @escaping (Place?, [Place], Place) -> Void) {
         self.resources = resources
         self.editing = editing
         self.route = route
         self.location = location
+        self.reopen = reopen
+        self.markStops = markStops
         self.showRoute = showRoute
         _start = State(initialValue: initialStart)
         _stops = State(initialValue: initialStops)
@@ -296,14 +304,30 @@ struct ExploreRoutePlanner: View {
     var body: some View {
         AtlasSheet(title: editing ? "Edit route" : "Plan a hike", back: backToPreview, largeTitle: true) {
             endpoints
-            Button { selecting = .stop(stops.count) } label: {
-                Label("Add stop", systemImage: "plus.circle").frame(minHeight: 44)
+            if destination != nil {
+                Button { selecting = .stop(stops.count) } label: {
+                    Label("Add stop", systemImage: "plus").font(.callout.bold()).frame(minHeight: 44)
+                }
+                .disabled(calculating)
             }
+            Button { showingGrade.toggle() } label: {
+                HStack(spacing: 10) {
+                    Image(systemName: "mountain.2").foregroundStyle(AtlasStyle.accent)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("Maximum trail grade").font(.callout.bold())
+                        Text(gradeDescription).font(.subheadline).foregroundStyle(AtlasStyle.muted)
+                    }
+                    Spacer()
+                    Image(systemName: showingGrade ? "chevron.up" : "chevron.down")
+                        .font(.caption).foregroundStyle(AtlasStyle.accent)
+                }
+                .frame(minHeight: 54).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Maximum trail grade")
+            .accessibilityValue(gradeDescription)
             .disabled(calculating)
-            Text("Maximum trail grade").font(.headline)
-            gradePicker
-            Text(gradeDescription)
-                .font(.subheadline).foregroundStyle(AtlasStyle.muted)
+            if showingGrade { gradePicker }
             if start == nil, let issue = location.issue, location.recentFix == nil {
                 Text(issue == .denied ? "Location access is off. Choose a starting place or enable access in Settings." : "Location isn’t precise enough. Try again or choose a place.")
                     .font(.subheadline).foregroundStyle(AtlasStyle.muted)
@@ -331,7 +355,17 @@ struct ExploreRoutePlanner: View {
                 }
             }
         }
-        .sheet(item: $selecting) { endpoint in
+        .onAppear {
+            guard !opened else { return }
+            opened = true
+            markStops(stops)
+            if reopen, start != nil || location.recentFix != nil { calculate() }
+        }
+        .onChange(of: stops.map(\.id)) { _, _ in
+            calculationError = nil
+            markStops(stops)
+        }
+        .sheet(item: Binding(get: { managingStops ? nil : selecting }, set: { selecting = $0 })) { endpoint in
             placePicker(for: endpoint)
         }
         .onChange(of: grade) { _, _ in calculationError = nil }
@@ -355,47 +389,30 @@ struct ExploreRoutePlanner: View {
                     selecting = .start
                 }
                 AtlasDivider().padding(.leading, 34)
-                ForEach(stops.indices, id: \.self) { index in
-                    HStack {
-                        endpointButton("Stop \(index + 1)", place: stops[index], fallback: "") {
-                            selecting = .stop(index)
+                if !stops.isEmpty {
+                    Button { managingStops = true } label: {
+                        HStack(spacing: 10) {
+                            Image(systemName: "point.topleft.down.to.point.bottomright.curvepath")
+                                .foregroundStyle(AtlasStyle.accent)
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(stops.count == 1 ? "1 stop" : "\(stops.count) stops").font(.callout.bold())
+                                Text(stops.map(\.displayName).joined(separator: " · "))
+                                    .lineLimit(1).font(.subheadline).foregroundStyle(AtlasStyle.muted)
+                            }
+                            Spacer(minLength: 0)
+                            Image(systemName: "chevron.down").font(.caption)
                         }
-                        Menu {
-                            if index > 0 {
-                                Button("Move up", systemImage: "arrow.up") {
-                                    stops.swapAt(index, index - 1)
-                                    calculationError = nil
-                                }
-                            }
-                            if index + 1 < stops.count {
-                                Button("Move down", systemImage: "arrow.down") {
-                                    stops.swapAt(index, index + 1)
-                                    calculationError = nil
-                                }
-                            }
-                            Button("Remove stop", systemImage: "trash", role: .destructive) {
-                                stops.remove(at: index)
-                                calculationError = nil
-                            }
-                        } label: {
-                            Image(systemName: "ellipsis.circle").frame(width: 44, height: 44)
-                        }
-                        .accessibilityLabel("Options for stop \(index + 1)")
+                        .frame(minHeight: 58).contentShape(Rectangle())
                     }
-                    AtlasDivider().padding(.leading, 34)
+                    .buttonStyle(.plain)
+                    AtlasDivider()
                 }
                 endpointButton("Destination", place: destination, fallback: "Choose a destination") {
                     selecting = .destination
                 }
             }
-            .overlay(alignment: .leading) {
-                SwiftUI.Path { line in
-                    line.move(to: CGPoint(x: 11, y: 0))
-                    line.addLine(to: CGPoint(x: 11, y: 44))
-                }
-                .stroke(AtlasStyle.muted, style: StrokeStyle(lineWidth: 1.5, dash: [2, 2]))
-                .frame(width: 22, height: 44)
-                .allowsHitTesting(false)
+            .sheet(isPresented: $managingStops) {
+                stopEditor.atlasPresentation(0.42)
             }
             if start != nil, destination != nil, !sameEndpoint {
                 Button {
@@ -417,11 +434,56 @@ struct ExploreRoutePlanner: View {
         .disabled(calculating)
     }
 
+    private var stopEditor: some View {
+        AtlasSheet(title: "Route stops", back: { managingStops = false }) {
+            ForEach(stops.indices, id: \.self) { index in
+                HStack(spacing: 4) {
+                    Button { selecting = .stop(index) } label: {
+                        HStack {
+                            Text(String(index + 1)).font(.caption.bold())
+                                .frame(width: 24, height: 24).foregroundStyle(AtlasStyle.onAccent)
+                                .background(AtlasStyle.accent, in: Circle())
+                            Text(stops[index].displayName).font(.callout.bold())
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        }.frame(minHeight: 44)
+                    }
+                    if index > 0 {
+                        stopAction("Move up", "chevron.up") { stops.swapAt(index, index - 1) }
+                    }
+                    if index + 1 < stops.count {
+                        stopAction("Move down", "chevron.down") { stops.swapAt(index, index + 1) }
+                    }
+                    stopAction("Remove stop", "xmark") {
+                        stops.remove(at: index)
+                        if stops.isEmpty { managingStops = false }
+                    }
+                }
+                .buttonStyle(.plain)
+            }
+            Button { selecting = .stop(stops.count) } label: {
+                Label("Add stop", systemImage: "plus").frame(minHeight: 44)
+            }
+        } footer: {
+            AtlasFooter {
+                Button("Done") { managingStops = false }.buttonStyle(AtlasActionStyle())
+            }
+        }
+        .sheet(item: $selecting) { placePicker(for: $0) }
+    }
+
+    private func stopAction(_ name: String, _ symbol: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol).frame(width: 44, height: 44)
+                .background(AtlasStyle.subtle, in: Circle())
+        }.accessibilityLabel(Text(name))
+    }
+
     private var gradePicker: some View {
         HStack(spacing: 0) {
             ForEach(1...6, id: \.self) { value in
                 Button {
                     grade = value
+                    showingGrade = false
                 } label: {
                     Text(String(value)).font(.callout.weight(.semibold))
                         .frame(maxWidth: .infinity, minHeight: 44)
@@ -489,7 +551,7 @@ struct ExploreRoutePlanner: View {
                 Spacer(minLength: 0)
             }
             .padding(.vertical, 8)
-            .frame(minHeight: 74)
+            .frame(minHeight: 58)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

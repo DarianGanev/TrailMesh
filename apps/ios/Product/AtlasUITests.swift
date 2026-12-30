@@ -25,6 +25,15 @@ final class AtlasUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Map"].isSelected)
         capture("atlas-explore")
 
+        settings.tap()
+        let regions = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Offline maps")).firstMatch
+        XCTAssertTrue(regions.waitForExistence(timeout: 8))
+        regions.tap()
+        for mountain in ["Pirin", "Vitosha"] {
+            let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", mountain)).firstMatch
+            XCTAssertTrue(row.waitForExistence(timeout: 5))
+        }
+        try closeSheet(app)
         search.tap()
         let query = app.textFields["Search huts and summits"]
         XCTAssertTrue(query.waitForExistence(timeout: 8))
@@ -61,9 +70,10 @@ final class AtlasUITests: XCTestCase {
         let plannerTitle = app.staticTexts["atlas.sheet.title"]
         XCTAssertTrue(plannerTitle.waitForExistence(timeout: 8))
         XCTAssertEqual(plannerTitle.label, "Plan a hike")
-        XCTAssertTrue(app.staticTexts["Maximum trail grade"].exists)
+        let gradeLimit = app.buttons["Maximum trail grade"]
+        XCTAssertTrue(gradeLimit.isHittable)
         let gradeThree = app.buttons["Grade 3"]
-        XCTAssertTrue(gradeThree.isHittable)
+        XCTAssertFalse(gradeThree.exists)
         let findRoute = app.buttons["Preview route"]
         XCTAssertTrue(findRoute.exists)
         let bottomGap = app.frame.maxY - findRoute.frame.maxY
@@ -78,6 +88,7 @@ final class AtlasUITests: XCTestCase {
         try findPlace("Malyovitsa Hut", selecting: "Хижа Мальовица", in: app)
         app.buttons["Destination"].tap()
         try findPlace("Malyovitsa", selecting: "Мальовица", in: app)
+        gradeLimit.tap()
         XCTAssertTrue(gradeThree.waitForExistence(timeout: 8))
         gradeThree.tap()
         XCTAssertTrue(findRoute.isEnabled)
@@ -93,7 +104,7 @@ final class AtlasUITests: XCTestCase {
             XCTAssertTrue(app.frame.contains(metric.frame), "\(identifier) should appear without scrolling")
         }
         XCTAssertTrue(app.buttons["Clear route"].isHittable)
-        XCTAssertTrue(app.buttons["Save route"].isHittable || app.buttons["Remove saved route"].isHittable)
+        XCTAssertTrue(app.buttons["Save route"].isHittable || app.buttons["Rename route"].isHittable)
         XCTAssertTrue(app.buttons["Edit route"].isHittable)
         XCTAssertTrue(startHike.isHittable)
         capture("atlas-route-preview")
@@ -167,10 +178,7 @@ final class AtlasUITests: XCTestCase {
         XCTAssertTrue(offline.waitForExistence(timeout: 8))
         offline.tap()
         XCTAssertTrue(app.staticTexts["Downloaded maps"].waitForExistence(timeout: 8))
-        for mountain in ["Pirin", "Vitosha"] {
-            let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", mountain)).firstMatch
-            XCTAssertTrue(row.waitForExistence(timeout: 5))
-        }
+        XCTAssertTrue(app.staticTexts["End your hike before changing regions."].waitForExistence(timeout: 5))
         capture("atlas-offline-maps")
         let region = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Rila National Park")).firstMatch
         XCTAssertTrue(region.waitForExistence(timeout: 8))
@@ -239,12 +247,13 @@ final class AtlasUITests: XCTestCase {
         XCTAssertTrue(saved.waitForExistence(timeout: 20))
         let ready = XCTNSPredicateExpectation(predicate: NSPredicate(format: "enabled == true"), object: saved)
         XCTAssertEqual(XCTWaiter.wait(for: [ready], timeout: 20), .completed)
-        for (name, image) in [("Malyovitsa Hut", "hut"), ("Malyovitsa Peak", "peak")] {
+        for image in ["hut", "peak"] {
             saved.tap()
-            let suggestion = app.buttons[name].firstMatch
-            XCTAssertTrue(suggestion.waitForExistence(timeout: 8))
+            let find = app.buttons["saved.search"]
+            XCTAssertTrue(find.waitForExistence(timeout: 8))
             if image == "hut" { capture("cairn-saved") }
-            suggestion.tap()
+            find.tap()
+            try choosePlace(image == "hut" ? "Хижа Мальовица" : "Мальовица", in: app)
             let locate = app.buttons["Show on map"]
             XCTAssertTrue(locate.waitForExistence(timeout: 8))
             capture("cairn-" + image)
