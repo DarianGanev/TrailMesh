@@ -49,13 +49,17 @@ def _evidence(log: dict, peer: dict, event: str, payload_size: int) -> dict[int,
     return evidence
 
 
+def _check_gate(payload_size: int, minimum_successes: int) -> None:
+    if (type(payload_size) is not int or payload_size not in (256, 2048, 8192)
+            or type(minimum_successes) is not int or not 0 <= minimum_successes <= 20):
+        raise ExchangeError("Invalid validation gate")
+
+
 def validate_pair(first: dict, second: dict, *, payload_size: int = 2048,
                   minimum_successes: int = 18) -> dict[str, int]:
     """Reject duplicate, uncorrelated or digest-mismatched success evidence."""
 
-    if (type(payload_size) is not int or payload_size not in (256, 2048, 8192)
-            or type(minimum_successes) is not int or not 0 <= minimum_successes <= 20):
-        raise ExchangeError("Invalid validation gate")
+    _check_gate(payload_size, minimum_successes)
     _header(first)
     _header(second)
     if first["session_id"] == second["session_id"]:
@@ -100,9 +104,7 @@ def validate_group(logs: list[dict], *, payload_size: int = 2048,
 
     if not 2 <= len(logs) <= MAX_GROUP_LOGS:
         raise ExchangeError("A group requires two through nine device exports")
-    if (type(payload_size) is not int or payload_size not in (256, 2048, 8192)
-            or type(minimum_successes) is not int or not 0 <= minimum_successes <= 20):
-        raise ExchangeError("Invalid validation gate")
+    _check_gate(payload_size, minimum_successes)
     sessions = {}
     for index, log in enumerate(logs):
         _header(log)

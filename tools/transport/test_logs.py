@@ -29,6 +29,15 @@ class ProbeLogValidationTests(unittest.TestCase):
                                              "peer_session_id": sender["session_id"]})
         return first, second
 
+    def test_pair_and_group_reject_invalid_thresholds(self):
+        logs = self.pair()
+        for size, minimum in ((255, 18), (2048, True), (8192, -1), (256, 21)):
+            with self.subTest(size=size, minimum=minimum):
+                with self.assertRaisesRegex(ExchangeError, "Invalid validation gate"):
+                    validate_pair(*logs, payload_size=size, minimum_successes=minimum)
+                with self.assertRaisesRegex(ExchangeError, "Invalid validation gate"):
+                    validate_logs.validate_group(logs, payload_size=size, minimum_successes=minimum)
+
     def test_both_directions_require_matching_unique_receiver_evidence(self):
         first, second = self.pair()
         self.assertEqual(validate_pair(first, second), {"ios-to-android": 20, "android-to-ios": 20})
