@@ -289,7 +289,17 @@ public actor ReportRepository {
         return try store(wire, clock: clock, local: false, offeredHops: offeredHops)
     }
 
-    private func store(_ wire: Data, clock: @Sendable () -> Int64, local: Bool, minimumNow: Int64? = nil, offeredHops: Int? = nil) throws -> ReportStoreOutcome {
+    public func ingestOnline(_ wire: Data, now: Int64) throws -> ReportStoreOutcome {
+        try store(wire, clock: { now }, local: false, offeredHops: 1, downloaded: true)
+    }
+
+    public func isLocalReport(_ id: String) throws -> Bool {
+        try database.read { db in
+            try Bool.fetchOne(db, sql: "SELECT is_local FROM bundles WHERE bundle_id = ?", arguments: [id]) == true
+        }
+    }
+
+    private func store(_ wire: Data, clock: @Sendable () -> Int64, local: Bool, minimumNow: Int64? = nil, offeredHops: Int? = nil, downloaded: Bool = false) throws -> ReportStoreOutcome {
         try Task.checkCancellation()
         let validationNow = clock()
         guard (0...9_007_199_254_740_991).contains(validationNow), validationNow >= (minimumNow ?? 0) else { throw ReportStoreError.clock }
@@ -337,7 +347,7 @@ public actor ReportRepository {
                 guard stored.report.bundleID == id, stored.canonical == canonical,
                       stored.signature == signature else { throw ReportStoreError.conflictingStoredBundle }
                 guard !stored.report.isExpired else { return .rejected(.expired) }
-                if let offeredHops {
+                if !downloaded, let offeredHops {
                     let previous = try Self.remainingHops(db, id: id, cap: Int(hops))
                     try db.execute(sql: "INSERT INTO report_forwarding VALUES (?, ?) ON CONFLICT(bundle_id) DO UPDATE SET remaining_hops = excluded.remaining_hops", arguments: [id, min(previous, offeredHops - 1)])
                 }
@@ -354,8 +364,10 @@ public actor ReportRepository {
                   AND ((q.bundle_id IS NULL AND b.admitted_at_ms > ?) OR (q.bundle_id IS NOT NULL AND q.rate_hold_until_ms > ?))
                 """, arguments: [author, now - 3_600_000, now]) ?? 0
             let seenCount = try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM seen_ids") ?? 0
-            guard total + size <= 25 * 1024 * 1024, seenCount < 10_000,
-                  local || (remote + size <= 20 * 1024 * 1024 && authorCount < 20) else {
+            let reserve = !local && !ReportPriority.warning(category, status)
+            let remoteLimit: Int64 = 20 * 1024 * 1024 - (reserve ? ReportPriority.reserveBytes : 0)
+            guard total + size <= 25 * 1024 * 1024, seenCount < (reserve ? 9_999 : 10_000),
+                  local || (remote + size <= remoteLimit && authorCount < 20) else {
                 return .rejected(.quota)
             }
             try db.execute(sql: """

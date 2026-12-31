@@ -1,57 +1,85 @@
-# TrailMesh
+<p align="center">
+  <a href="docs/media/trailmesh.mp4?raw=true"><img src="docs/media/trailmesh.jpg" width="100%" alt="TrailMesh — watch the 16-second offline hiking demo for iPhone and Android"></a>
+</p>
 
-TrailMesh is a hiking app for iPhone and Android. Download a map before leaving, plan a hike without signal, and share trail reports with nearby hikers running the app.
+<p align="center">
+  <strong>Plan hikes in Rila, Pirin and Vitosha. Share trail reports from phone to phone without cell service.</strong>
+</p>
 
-![TrailMesh Explore showing the downloaded Rila map and hiking controls in an Android emulator](docs/explore-android.png)
+<p align="center">
+  <a href="docs/media/trailmesh.mp4?raw=true"><strong>Watch the demo (16s, MP4)</strong></a> ·
+  <a href="#get-a-development-build">Install a build</a> ·
+  <a href="#run-the-simulator">Run the simulator</a> ·
+  <a href="TrailMesh.md">Documentation</a> ·
+  <a href="CHANGELOG.md">Changelog</a>
+</p>
 
-## Try the app
+<details>
+<summary>App screenshots and demo credits</summary>
 
-1. Open **Offline maps** and download Rila.
-2. Return to **Explore** and tap **Plan a hike**, or tap a hut or summit to plan a route. The downloaded map supports search and routing with internet access off.
-3. Open **Reports** to leave an observation. Open **Nearby** to choose a route or area and start sharing public reports. Keep the app open on iPhone. On Android, you can stop the session from its notification when notifications are allowed.
+<p align="center">
+  <img src="docs/images/map.png" width="31%" alt="Offline map of the trail between Malyovitsa Hut and Malyovitsa Peak">
+  <img src="docs/images/hut.png" width="31%" alt="Malyovitsa Hut with photos, elevation and a link to nearby reports">
+  <img src="docs/images/hike.png" width="31%" alt="Active hike showing distance remaining, elevation and a shortcut to report trail conditions">
+</p>
 
-These are development builds. Android APKs and unsigned iPhone IPAs are available from [successful Quality runs](https://github.com/DarianGanev/TrailMesh/actions/workflows/quality.yml). The [install guide](TrailMesh.md#64-build-install-and-test-cycle) covers signing and installing the iPhone build.
+<p align="center"><sub>Rila on the <a href="https://github.com/DarianGanev/TrailMesh/actions/runs/52326088698">iPhone simulator</a> · Map data © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a></sub></p>
 
-The [M1 phone tests](probes/transport/evidence-physical-v1.json) record transfers of test data between an iPhone and an Android phone. The signed-report relay test across three phones, including a restart of the middle phone, is tracked separately in [#4](https://github.com/DarianGanev/TrailMesh/issues/4) and [#54](https://github.com/DarianGanev/TrailMesh/issues/54). Encrypted private messages are planned.
+The demo uses the sample hike to Malyovitsa Peak. The loose rocks warning is an example. The animation shows how a passing hiker could carry it from the lake to the hut. Sound effects by [Kenney](https://kenney.nl/assets/interface-sounds) (CC0).
 
-## Build and test
+</details>
 
-### Android
+## How a report travels without signal
 
-Use JDK 17 and the Android SDK.
+Imagine you spot loose rocks on the path above the lake. You mark it on the map. A hiker heading downhill picks up your report through **Nearby**. At the hut, their phone can pass it to someone about to start the climb. You and that third hiker never have to meet.
 
-```powershell
-cd apps/android
-.\gradlew.bat testDebugUnitTest assembleDebug assembleDebugAndroidTest
-# With an API 26+ emulator or device connected
-.\gradlew.bat connectedDebugAndroidTest
-```
+Each phone stores a copy between encounters. A report can travel only if participating phones meet before it expires. A signature lets the receiving phone check that the report hasn't changed. The observation itself comes from a hiker.
 
-The app APK is at `apps/android/app/build/outputs/apk/debug/app-debug.apk` from the repository root. See the [Android notes](apps/android/README.md) for storage and exchange tests.
+## Try it on the trail
 
-### iPhone
+1. **Before you leave**, download a region under **Offline maps**. The map and walking routes work without cell service. You can also save an hourly forecast while connected.
+2. **Plan a hike** by tapping a hut or summit. Add stops, check the elevation profile and save the route. During the hike, the remaining time adjusts to your pace.
+3. **Open Reports** to see observations or add your own. In **Nearby**, choose your route or a 5 km area and turn on sharing. Keep TrailMesh open on iPhone.
 
-Open `apps/ios/Product/TrailMesh.xcodeproj` on a Mac. The product requires iOS 17 or later. Run the package tests with `swift test` from `apps/ios`. See the [routing framework notes](apps/ios/NativeRouting/README.md) for the local Valhalla build.
+For a private conversation, pair with a friend by QR code. Other phones can relay [encrypted messages](protocol/private-letter-v1.md) without reading them. The optional [online gateway](gateway/README.md) handles public reports only.
 
-### Shared checks
+### Get a development build
 
-Use Python 3.11 or newer. Run the restore command in Git Bash on Windows.
+Choose a [successful Quality run](https://github.com/DarianGanev/TrailMesh/actions/workflows/quality.yml) and download the product artifact for your phone.
+
+| Platform | Artifact | Install |
+| --- | --- | --- |
+| Android 8+ | `TrailMeshProduct-android-debug` | Open `app-debug.apk` on the phone. |
+| iOS 17+ | `TrailMeshProduct-unsigned-iphoneos` | [Sign and install the IPA](docs/build.md#install-a-development-build) with AltStore Classic or AltServer. |
+
+**Field testing is in progress.** The [two-phone tests](probes/transport/evidence-physical-v1.json) used generated data. The [three-phone report relay](docs/testing.md#29-three-device-test) and encrypted message delivery still need physical verification.
+
+## Run the simulator
+
+What happens if two hikers pass each other before their phones finish exchanging reports? Run the same four trail scenarios with connection failures and interrupted transfers. From the root of this checkout, run the command below with Git and Python 3.11 or newer. The baseline uses only the standard library.
 
 ```sh
-bash tools/restore-python-tools.sh
-python -m pip install -r tools/protocol/requirements.txt
-python -m unittest discover -s tools/protocol -p 'test_*.py'
-python -m unittest discover -s tools/transport -p 'test_*.py'
+python -m simulator.run --scenario all --workload reports --failures
 ```
 
-## Repository guide
+Open `simulator/results/metrics.csv` to compare deliveries and radio traffic. Each scenario also saves a trace of who met whom and when.
 
-- `apps/` contains the iPhone and Android apps.
-- `protocol/` contains shared wire formats and test vectors.
-- `probes/transport/` contains separate radio test apps and the physical test records.
-- [Map tools](tools/maps/README.md) explains how to build and verify an offline pack.
-- [TrailMesh.md](TrailMesh.md) describes the design. The [milestones](https://github.com/DarianGanev/TrailMesh/milestones) track what remains.
+One finding from the [full evaluation](simulator/M6.md) illustrates the trade-off. In a simulated crowded hut under heavy traffic, reserving space for one warning and moving it up the queue improved delivery within 15 minutes by **3.08 percentage points** for warnings. Delivery of ordinary reports fell by **7.07 points**.
+
+[Reproduce the experiments](simulator/README.md) · [Public report results](simulator/M6.md) · [Private message results](simulator/M6-private.md) · [Field procedure](simulator/M6-field.md)
+
+## Build and contribute
+
+Start with the [build and test guide](docs/build.md#build-from-source). Both apps use Git tags for versioning, so keep the full history when cloning.
+
+| Area | Source and documentation |
+| --- | --- |
+| Mobile apps | [Android · Kotlin](apps/android/) · [iPhone · SwiftUI](apps/ios/) |
+| Maps and routing | [Build a region](tools/maps/README.md) · [Valhalla on iPhone](apps/ios/NativeRouting/README.md) · [Place guides](tools/maps/guides.md) |
+| Phone-to-phone exchange | [Protocol and test vectors](protocol/) · [Transport probes](probes/transport/) · [Security](docs/security.md) |
+
+[Report a bug](https://github.com/DarianGanev/TrailMesh/issues/new) with your phone model, OS version, app build and steps to reproduce it. Keep private messages, contact codes and personal routes out of public issues.
 
 ## License
 
-The project's code and documentation are under the [MIT License](LICENSE). Map data, icons, and third-party dependencies have their own licenses.
+TrailMesh code and documentation use the [MIT License](LICENSE). See the [map credits](tools/maps/README.md) and [place and photo sources](docs/place-detail-sources.md) for third-party data.

@@ -15,6 +15,11 @@ public struct Place: Codable, Sendable {
 }
 public struct PlaceIndex: Sendable {
     public let places: [Place]
+    public init(combining indexes: [PlaceIndex]) {
+        var seen = Set<String>()
+        places = indexes.flatMap { $0.places }.filter { seen.insert($0.id).inserted }
+    }
+
     private struct Document: Decodable { let format: Int; let places: [Place] }
     public init(data: Data) throws {
         guard data.count <= 8 * 1024 * 1024 else { throw MapFailure.corrupt }

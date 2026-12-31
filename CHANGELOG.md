@@ -1,13 +1,47 @@
 # Changelog
 
-All notable changes to TrailMesh are documented here.
+## Unreleased
 
-## [Unreleased]
+### Hiking
 
-### Added
+- Download Rila, Pirin and Vitosha independently and plan routes across connected regions.
+- Save multiple named hikes and add, reorder or remove stops.
+- Estimate travel time from the slope of each trail segment and adjust the remaining time to the hiker’s pace.
+- Show offline place guides, photos and nearby landmarks where available. Request an hourly forecast and read the last saved forecast offline.
 
-- M2 signed public-report admission profile and Python reference validator with bounded strict parsing, Ed25519/ID verification, immutable projections, and explicit invalid/expired/unsupported outcomes.
-- Shared literal admission vectors and regression tests, included in protocol CI. Native persistent stores and signed-report exchange remain follow-up work.
+### Reports and messaging
+
+- Use reports across downloaded maps. Nearby simplifies long routes for matching while navigation keeps the full route. A 5 km area is available when the route is too detailed.
+- Let one warning about a storm, ice or a blocked trail move ahead in the exchange queue during its first 15 minutes.
+- Download public reports or publish individual observations through an optional [gateway](gateway/README.md).
+
+### Simulation and development
+
+- Add [routing experiments](simulator/README.md) for trail layouts, interrupted transfers, storage limits and recovery. Publish the evaluation of [reports](simulator/M6.md) and [private messages](simulator/M6-private.md).
+- Include the required Python tools in a fresh checkout. Run the M5 and M6 experiments with `--summary` to analyze saved runs without repeating the simulation.
+- Resolve the Android API 28 test runtime through Gradle before running Robolectric tests.
+
+## Application tags
+
+These entries describe Git tags. Some builds are still drafts. Offline map packs and the iPhone routing framework have separate release histories.
+
+| Tag | Change |
+| --- | --- |
+| [v0.10.0-beta.4](https://github.com/DarianGanev/TrailMesh/tree/v0.10.0-beta.4) | Handle lost confirmations and recover delivery receipts for private messages. |
+| [v0.10.0-beta.3](https://github.com/DarianGanev/TrailMesh/tree/v0.10.0-beta.3) | Start exchanges automatically when another phone appears during a private session. |
+| [v0.10.0-beta.2](https://github.com/DarianGanev/TrailMesh/tree/v0.10.0-beta.2) | Relay encrypted messages between phones without internet access. |
+| [v0.10.0-beta.1](https://github.com/DarianGanev/TrailMesh/tree/v0.10.0-beta.1) | Pair contacts by QR code and keep encrypted conversation history on each phone. |
+| [v0.9.0-beta.2](https://github.com/DarianGanev/TrailMesh/tree/v0.9.0-beta.2) | Adjust screen layouts and controls to fit different phone sizes. |
+| [v0.9.0-beta.1](https://github.com/DarianGanev/TrailMesh/tree/v0.9.0-beta.1) | Introduce the sample hike during onboarding and update map navigation. |
+| [v0.8.0](https://github.com/DarianGanev/TrailMesh/tree/v0.8.0) | Show hut and summit details, nearby reports and route previews. |
+| [v0.7.0](https://github.com/DarianGanev/TrailMesh/tree/v0.7.0) | Include elevation changes in hiking time estimates. |
+| [v0.6.2](https://github.com/DarianGanev/TrailMesh/tree/v0.6.2) | Update hike, report and Nearby controls on Android. |
+| [v0.6.1](https://github.com/DarianGanev/TrailMesh/tree/v0.6.1) | Fix map and panel layouts on iPhone. |
+| [v0.6.0](https://github.com/DarianGanev/TrailMesh/tree/v0.6.0) | Redesign the map and active hike controls. |
+| [v0.5.0](https://github.com/DarianGanev/TrailMesh/tree/v0.5.0) | Start Nearby trail sessions on iPhone and Android. |
+| [v0.4.0](https://github.com/DarianGanev/TrailMesh/tree/v0.4.0) | Download maps and plan hiking routes offline. |
+| [v0.3.0](https://github.com/DarianGanev/TrailMesh/tree/v0.3.0) | Store, validate and exchange signed trail reports. |
+| [v0.2.1](https://github.com/DarianGanev/TrailMesh/tree/v0.2.1) | Explain missing Nearby permissions during connection setup. |
 
 ## [0.2.0] - 2026-10-14
 

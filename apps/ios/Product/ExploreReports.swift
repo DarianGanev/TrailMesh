@@ -1,6 +1,7 @@
 import CoreLocation
 import Foundation
 import Observation
+import Network
 import SwiftUI
 import TrailMeshMaps
 import TrailMeshReports
@@ -67,8 +68,8 @@ final class ExploreReports {
     private var requestID: UUID?
     private var pageRegion: String?
 
-    func mapReports(in manifest: RegionManifest, at date: Date) -> [StoredReport] {
-        guard markerRegion == manifest.key else { return [] }
+    func mapReports(in coverage: DownloadedCoverage, at date: Date) -> [StoredReport] {
+        guard markerRegion == coverage.key else { return [] }
         return mapEntries.filter { Self.current($0, at: date) }
     }
 
@@ -78,17 +79,19 @@ final class ExploreReports {
         return true
     }
 
-    func refreshMapReports(in manifest: RegionManifest) async {
+    func refreshMapReports(in coverage: DownloadedCoverage) async {
         let id = UUID()
         markerRequestID = id
-        if markerRegion != manifest.key {
-            markerRegion = manifest.key
+        if markerRegion != coverage.key {
+            markerRegion = coverage.key
             mapEntries = []
         }
         do {
             let repository = try await ProductReportStorage.shared.repository()
-            let bounds = Self.reportBounds(in: manifest)
-            let markers = try await repository.currentMapReports(bounds: bounds, clock: { Self.now() })
+            let bounds = Self.reportBounds(in: coverage)
+            let markers = try await repository.currentMapReports(bounds: bounds, clock: { Self.now() }) { report in
+                coverage.includes(report)
+            }
             guard markerRequestID == id, !Task.isCancelled else { return }
             mapEntries = markers
         } catch {
@@ -97,15 +100,15 @@ final class ExploreReports {
         }
     }
 
-    private static func reportBounds(in manifest: RegionManifest) -> ReportBounds {
-        let bounds = manifest.boundsE7
+    private static func reportBounds(in coverage: DownloadedCoverage) -> ReportBounds {
+        let bounds = coverage.boundsE7
         return ReportBounds(south: bounds[1], north: bounds[3], west: bounds[0], east: bounds[2])
     }
 
-    func page(in manifest: RegionManifest?, more: Bool = false) async {
-        if more, loading || !hasMore || pageRegion != manifest?.key { return }
-        if pageRegion != manifest?.key {
-            pageRegion = manifest?.key
+    func page(in coverage: DownloadedCoverage?, more: Bool = false) async {
+        if more, loading || !hasMore || pageRegion != coverage?.key { return }
+        if pageRegion != coverage?.key {
+            pageRegion = coverage?.key
             entries = []
             cursor = nil
             hasMore = false
@@ -119,7 +122,7 @@ final class ExploreReports {
         do {
             let repository = try await ProductReportStorage.shared.repository()
             // With no downloaded map, show all verified history kept on this phone.
-            let queryBounds = manifest.map { Self.reportBounds(in: $0) } ?? ReportBounds(
+            let queryBounds = coverage.map { Self.reportBounds(in: $0) } ?? ReportBounds(
                 south: -900_000_000, north: 900_000_000, west: -1_800_000_000, east: 1_800_000_000
             )
             var next = more ? cursor : nil
@@ -133,7 +136,7 @@ final class ExploreReports {
                                                            includeExpired: true, after: next, limit: 32)
                 next = page.nextCursor
                 remaining = page.hasMore
-                batch += page.reports
+                batch += page.reports.filter { coverage?.includes($0) ?? true }
                 if !remaining || (more ? !batch.isEmpty : batch.contains(where: { Self.current($0) })) { break }
             }
             try Task.checkCancellation()
@@ -331,7 +334,7 @@ enum ReportCategory: String, CaseIterable, Identifiable {
 
 struct ExploreReportsList: View {
     let entries: ExploreReports
-    let manifest: RegionManifest?
+    let coverage: DownloadedCoverage?
     let compose: (() -> Void)?
     let onMap: ((StoredReport) -> Void)?
     let refreshMarkers: () -> Void
@@ -341,19 +344,24 @@ struct ExploreReportsList: View {
 
     var body: some View {
         ZStack {
-            AtlasSheet(title: manifest == nil ? "Saved reports" : "Trail reports") {
+            AtlasSheet(title: coverage == nil ? "Saved reports" : "Trail reports") {
                 TimelineView(.periodic(from: .now, by: 30)) { context in
                     reportList(at: context.date)
                 }
             } footer: {
                 if let compose {
                     AtlasFooter {
-                        Button("Leave a report", action: compose).buttonStyle(AtlasActionStyle())
+                        Button(action: compose) {
+                            Label("Leave a report", systemImage: "square.and.pencil")
+                        }.buttonStyle(AtlasActionStyle())
                     }
                 }
             }
-            .refreshable { await entries.page(in: manifest) }
+            .refreshable { await entries.page(in: coverage) }
             .opacity(selectedReport == nil ? 1 : 0)
+            .transformPreference(AtlasSheetHeight.self) { [hidden = selectedReport != nil] height in
+                if hidden { height = 0 }
+            }
             .allowsHitTesting(selectedReport == nil)
             .accessibilityHidden(selectedReport != nil)
 
@@ -363,30 +371,39 @@ struct ExploreReportsList: View {
                                      back: { self.selectedReport = nil })
             }
         }
-        .task(id: manifest?.key) { await entries.page(in: manifest) }
+        .task(id: coverage?.key) { await entries.page(in: coverage) }
     }
 
     private func reportList(at date: Date) -> some View {
         VStack(alignment: .leading, spacing: 12) {
-            Picker("Reports", selection: $expired) {
-                Text("Recent").tag(false)
-                Text("Expired").tag(true)
+            HStack(spacing: 0) {
+                ForEach([false, true], id: \.self) { past in
+                    Button { expired = past } label: {
+                        Text(past ? "Expired" : "Recent")
+                            .font(.subheadline.weight(expired == past ? .semibold : .regular))
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                            .background(expired == past ? AtlasStyle.surface : Color.clear, in: Capsule())
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(expired == past ? .isSelected : [])
+                }
             }
-            .pickerStyle(.segmented)
+            .padding(4).background(AtlasStyle.subtle, in: Capsule())
             let matching = entries.entries.filter { ExploreReports.current($0, at: date) != expired }
             if let error = entries.error {
                 Text(error).foregroundStyle(AtlasStyle.muted)
-                Button("Try again") { Task { await entries.page(in: manifest, more: entries.appendFailed) } }
+                Button("Try again") { Task { await entries.page(in: coverage, more: entries.appendFailed) } }
                     .frame(minHeight: 44)
             } else if matching.isEmpty, !entries.loading {
                 Text(entries.hasMore ? "More reports are available to check."
                      : (expired ? "No expired reports." : "No recent reports here yet."))
-                if !expired, !entries.hasMore, manifest != nil {
+                if !expired, !entries.hasMore, coverage != nil {
                     Text("Share trail or water conditions when you have something to add.")
                         .font(.subheadline).foregroundStyle(AtlasStyle.muted)
                 }
             }
-            if manifest != nil {
+            if coverage != nil {
                 reportRows(matching)
             } else {
                 let months = Dictionary(grouping: matching) { report in
@@ -401,14 +418,21 @@ struct ExploreReportsList: View {
             }
             if entries.loading { ProgressView("Loading reports…") }
             if entries.hasMore, !entries.loading, !entries.appendFailed {
-                Button("Load more reports") { Task { await entries.page(in: manifest, more: true) } }
+                Button("Load more reports") { Task { await entries.page(in: coverage, more: true) } }
                     .frame(minHeight: 44)
             }
             AtlasDivider()
+            DisclosureGroup("Online reports") {
+                OnlineReports(refresh: {
+                    refreshMarkers()
+                    await entries.page(in: coverage)
+                })
+            }
+            .frame(minHeight: 44)
             DisclosureGroup("Report storage") {
                 ExploreReportStorageActions(reports: entries) {
                     refreshMarkers()
-                    await entries.page(in: manifest)
+                    await entries.page(in: coverage)
                 }
             }
             .frame(minHeight: 44)
@@ -497,6 +521,7 @@ private struct ExploreReportStorageActions: View {
 }
 
 struct ExploreReportDetails: View {
+    @State private var localID: String?
     let report: StoredReport
     var onMap: (() -> Void)?
 
@@ -534,7 +559,19 @@ struct ExploreReportDetails: View {
                 .padding(.top, 8)
             }
             .frame(minHeight: 44)
-            if let onMap { Button("Show on map", action: onMap).frame(minHeight: 44) }
+            if localID == report.bundleID && ExploreReports.current(report) {
+                DisclosureGroup("Publish online") {
+                    OnlineReports(publishID: report.bundleID)
+                }.frame(minHeight: 44)
+            }
+            if let onMap {
+                Button(action: onMap) { Label("Show on map", systemImage: "mappin.circle") }
+                    .buttonStyle(AtlasActionStyle())
+            }
+        }
+        .task(id: report.bundleID) {
+            guard let db = try? await ProductReportStorage.shared.repository() else { return }
+            if (try? await db.isLocalReport(report.bundleID)) == true { localID = report.bundleID }
         }
     }
 
@@ -547,7 +584,7 @@ struct ExploreReportComposer: View {
     @Bindable var form: ExploreReportDraft
     let reports: ExploreReports
     let location: ExploreLocation
-    let manifest: RegionManifest
+    let coverage: DownloadedCoverage
     let pickPin: () -> Void
     let saved: (MapPoint) -> Void
     let refreshMarkers: () -> Void
@@ -559,27 +596,26 @@ struct ExploreReportComposer: View {
 
     var body: some View {
         AtlasSheet(title: "Leave a report", canClose: !saving) {
+            Text("Report type").font(.subheadline.weight(.semibold))
             Picker("Report type", selection: $form.category) {
                 ForEach(ReportCategory.allCases) { category in
                     Text(category.title).tag(category)
                 }
             }
-            .frame(minHeight: 44)
-            Picker("Status", selection: $form.status) {
+            .pickerStyle(.menu)
+            .frame(maxWidth: .infinity, minHeight: 50, alignment: .leading)
+            .padding(.horizontal, 12)
+            .background(AtlasStyle.subtle, in: RoundedRectangle(cornerRadius: 14))
+            .tint(AtlasStyle.ink)
+            Text("Condition").font(.subheadline.weight(.semibold))
+            Picker("Condition", selection: $form.status) {
                 ForEach(form.category.statuses, id: \.self) { Text($0.capitalized) }
             }
-            .frame(minHeight: 44)
-            VStack(alignment: .leading, spacing: 4) {
-                Text("What did you observe?").font(.subheadline.weight(.semibold))
-                TextField("Describe what you saw", text: $form.note, axis: .vertical)
-                    .lineLimit(2...5)
-                    .padding(10)
-                    .background(AtlasStyle.subtle, in: RoundedRectangle(cornerRadius: 12))
-            }
-            if form.note.unicodeScalars.count > 500 || form.note.utf8.count > 2048 {
-                Text("Shorten the note to 500 characters or fewer. Some characters use more space.")
-                    .font(.subheadline).foregroundStyle(AtlasStyle.muted)
-            }
+            .pickerStyle(.menu)
+            .frame(maxWidth: .infinity, minHeight: 50, alignment: .leading)
+            .padding(.horizontal, 12)
+            .background(AtlasStyle.subtle, in: RoundedRectangle(cornerRadius: 14))
+            .tint(AtlasStyle.ink)
             Text("Report location").font(.subheadline.weight(.semibold)).accessibilityAddTraits(.isHeader)
             VStack(spacing: 0) {
                 Button(action: pickPin) {
@@ -591,16 +627,28 @@ struct ExploreReportComposer: View {
                     AtlasRow(title: "Use current location", subtitle: positionDetail(isGPS: true), icon: "location")
                 }
                 .buttonStyle(.plain)
-                AtlasDivider()
             }
+            .padding(.horizontal, 12)
+            .background(AtlasStyle.subtle, in: RoundedRectangle(cornerRadius: 14))
             if waitingForLocation { ProgressView("Getting your location…") }
             if let error { Text(error).foregroundStyle(AtlasStyle.muted) }
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Note").font(.subheadline.weight(.semibold))
+                TextField("Describe what you saw", text: $form.note, axis: .vertical)
+                    .lineLimit(2...5)
+                    .padding(10)
+                    .background(AtlasStyle.subtle, in: RoundedRectangle(cornerRadius: 12))
+            }
+            if form.note.unicodeScalars.count > 500 || form.note.utf8.count > 2048 {
+                Text("Shorten the note to 500 characters or fewer. Some characters use more space.")
+                    .font(.subheadline).foregroundStyle(AtlasStyle.muted)
+            }
             Toggle("I understand this is a public report", isOn: $form.publicConsent)
             Text("Other hikers may receive this report and its location. It expires after 24 hours.")
                 .font(.subheadline).foregroundStyle(AtlasStyle.muted)
             if storageNeedsAttention {
                 ExploreReportStorageActions(reports: reports) {
-                    if reports.needsClockRecovery { await reports.page(in: manifest) }
+                    if reports.needsClockRecovery { await reports.page(in: coverage) }
                     if !reports.needsClockRecovery { error = nil }
                     refreshMarkers()
                 }
@@ -650,7 +698,7 @@ struct ExploreReportComposer: View {
             error = "Couldn’t get a precise location. Choose a point on the map."
             return
         }
-        guard manifest.contains(point) else {
+        guard coverage.contains(point) else {
             error = "Your location is outside the downloaded map."
             return
         }
@@ -676,5 +724,147 @@ struct ExploreReportComposer: View {
                 self.error = "The report couldn’t be saved. Check your device clock and try again."
             }
         }
+    }
+}
+
+// Keep publication tied to the server the hiker chose.
+private final class ReportRedirectPolicy: NSObject, URLSessionTaskDelegate {
+    func urlSession(_ session: URLSession, task: URLSessionTask,
+                    willPerformHTTPRedirection response: HTTPURLResponse,
+                    newRequest request: URLRequest,
+                    completionHandler: @escaping @Sendable (URLRequest?) -> Void) {
+        completionHandler(nil)
+    }
+}
+
+private struct OnlineReports: View {
+    var publishID: String? = nil
+    var refresh: () async -> Void = {}
+    @AppStorage("reportNetwork") private var mode = "OFF"
+    @AppStorage("reportServer") private var server = ""
+    @State private var busy = false
+    @State private var status = ""
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Picker("Connection", selection: $mode) {
+                Text("Offline only").tag("OFF")
+                Text("Wi-Fi only").tag("WIFI")
+                Text("Wi-Fi and mobile data").tag("ANY")
+            }
+            .pickerStyle(.menu)
+            .disabled(busy)
+            TextField("https://your-server", text: $server)
+                .textInputAutocapitalization(.never).autocorrectionDisabled()
+                .keyboardType(.URL).textFieldStyle(.roundedBorder)
+                .disabled(busy || mode == "OFF")
+            Text(publishID == nil ? "Fetch up to 32 public reports. Nothing is uploaded." :
+                "Anyone can read the location, time, note and signing key on this report. Only publish to a server you trust.")
+                .font(.subheadline).foregroundStyle(AtlasStyle.muted)
+            Button(publishID == nil ? "Download recent reports" : "Publish this report") {
+                Task { await transfer() }
+            }
+            .buttonStyle(AtlasActionStyle())
+            .disabled(busy || mode == "OFF")
+            if !status.isEmpty { Text(status).font(.subheadline) }
+        }.padding(.vertical, 8)
+    }
+
+    private func wifiAvailable() async -> Bool {
+        let monitor = NWPathMonitor()
+        defer { monitor.cancel() }
+        let paths = AsyncStream<Bool> { stream in
+            monitor.pathUpdateHandler = { path in
+                stream.yield(path.status == .satisfied && path.usesInterfaceType(.wifi) && !path.usesInterfaceType(.cellular))
+                stream.finish()
+            }
+            monitor.start(queue: DispatchQueue(label: "TrailMesh.reportNetwork"))
+        }
+        for await available in paths { return available }
+        return false
+    }
+
+    @MainActor private func transfer() async {
+        let network = mode
+        guard !busy, network == "WIFI" || network == "ANY" else { return }
+        guard let origin = URLComponents(string: server.trimmingCharacters(in: .whitespacesAndNewlines)),
+              origin.scheme == "https", !(origin.host ?? "").isEmpty,
+              origin.user == nil, origin.password == nil, origin.query == nil, origin.fragment == nil,
+              origin.path.isEmpty || origin.path == "/", let base = origin.url else {
+            status = "Enter the HTTPS address of a TrailMesh server."
+            return
+        }
+        busy = true
+        defer { busy = false }
+        status = "Connecting…"
+        if network == "WIFI", !(await wifiAvailable()) {
+            status = "Connect to Wi-Fi to continue."
+            return
+        }
+        let config = URLSessionConfiguration.ephemeral
+        config.allowsCellularAccess = network == "ANY"
+        config.timeoutIntervalForRequest = 15
+        config.timeoutIntervalForResource = 30
+        config.urlCredentialStorage = nil
+        config.httpCookieStorage = nil
+        let session = URLSession(configuration: config, delegate: ReportRedirectPolicy(), delegateQueue: nil)
+        defer { session.invalidateAndCancel() }
+        do {
+            let db = try await ProductReportStorage.shared.repository()
+            var request = URLRequest(url: base.appendingPathComponent("v1/reports"))
+            if let publishID {
+                guard try await db.isLocalReport(publishID),
+                      let report = try await db.loadOutgoing(publishID, now: ExploreReports.now()) else {
+                    status = "This report is no longer available."
+                    return
+                }
+                request.httpMethod = "POST"
+                request.httpBody = report.wire
+                request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            }
+            guard mode == network else { status = "Network settings changed. Try again."; return }
+            let (bytes, response) = try await session.bytes(for: request)
+            guard let http = response as? HTTPURLResponse,
+                  http.value(forHTTPHeaderField: "TrailMesh-Feed") == "1" else {
+                throw URLError(.badServerResponse)
+            }
+            let code = http.statusCode
+            if publishID != nil {
+                status = code == 200 || code == 201 ? "Published." : "Server declined the report."
+                return
+            }
+            guard code == 200 else { throw URLError(.badServerResponse) }
+            var body = Data()
+            for try await byte in bytes {
+                guard body.count < 350_000 else { throw URLError(.dataLengthExceedsMaximum) }
+                body.append(byte)
+            }
+            let lines = [UInt8](body).split(separator: 10, maxSplits: 32)
+            guard lines.count <= 32 else { throw URLError(.badServerResponse) }
+            var saved = 0, rejected = 0
+            for line in lines {
+                guard let wire = Data(base64Encoded: Data(line)), (1...8192).contains(wire.count) else {
+                    rejected += 1
+                    continue
+                }
+                switch try await db.ingestOnline(wire, now: ExploreReports.now()) {
+                case .stored: saved += 1
+                case .duplicate: break
+                case .rejected: rejected += 1
+                }
+            }
+            status = "New reports saved: \(saved). Rejected: \(rejected)."
+        } catch {
+            status = publishID == nil ? "Download interrupted. Check the server and try again." :
+                "Publication unconfirmed. Retry to check."
+        }
+        if publishID == nil { await refresh() }
+    }
+}
+
+
+extension DownloadedCoverage {
+    nonisolated func includes(_ report: StoredReport) -> Bool {
+        contains(MapPoint(latE7: report.latitude, lonE7: report.longitude))
     }
 }

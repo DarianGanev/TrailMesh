@@ -56,6 +56,7 @@ internal class FieldReports(
     private val currentLocation: ((ReportPoint?) -> Unit) -> Unit,
     private val centerOn: (MapPoint) -> Unit,
     private val saved: () -> Unit,
+    private val covered: (MapPoint) -> Boolean,
 ) {
     private val palette = AtlasPalette(activity)
     private val INK get() = palette.ink
@@ -97,12 +98,12 @@ internal class FieldReports(
         withRepository { it.reportPage(System::currentTimeMillis, bounds, history, cursor, limit = 32) }
 
     fun fieldRows(rows: List<StoredReport>): List<StoredReport> = rows.filterNot {
-        DiagnosticReportFixture.matches(it)
+        DiagnosticReportFixture.matches(it) || !covered(MapPoint(it.latE7, it.lonE7))
     }
 
     suspend fun mapRows(bounds: ReportBounds): List<StoredReport> =
         withRepository { repository ->
-            collectCurrentMapReports { cursor ->
+            collectCurrentMapReports(covered = covered) { cursor ->
                 repository.reportPage(System::currentTimeMillis, bounds, after = cursor, limit = 32)
             }
         }
@@ -115,9 +116,7 @@ internal class FieldReports(
     ) {
         val panel = column()
         val filters = LinearLayout(activity).apply {
-            background = InsetDrawable(atlas.surface(TINT, 18).apply {
-                setStroke(dp(1), LINE)
-            }, 0, dp(4), 0, dp(4))
+            background = InsetDrawable(atlas.surface(TINT, 28), 0, 0, 0, 0)
             setPadding(dp(4), 0, dp(4), 0)
         }
         val rows = column()
@@ -128,7 +127,7 @@ internal class FieldReports(
         var displayGeneration = 0
         var storageBusy = false
         var clockRecoveryNeeded = false
-        val sheet = atlas.sheet("Trail reports", 0.56f)
+        val sheet = atlas.sheet("Trail reports")
         val dialog = sheet.dialog
         val storage = column().apply { visibility = View.GONE }
         val storageMessage = text("").apply { visibility = View.GONE }
@@ -144,6 +143,10 @@ internal class FieldReports(
             removeExpired.isEnabled = !storageBusy && !clockRecoveryNeeded
         }
         sheet.content(panel)
+        sheet.disclosure("Online reports", onlineReports(activity, atlas, scope) {
+            refreshOpenReports()
+            saved()
+        })
         val storageDisclosure = sheet.disclosure("Report storage", storage)
         sheet.footer(atlas.button(if (withoutMap == null) "Leave a report" else "Browse offline maps", primary = true) {
             dialog.dismiss()
@@ -280,8 +283,8 @@ internal class FieldReports(
         back: () -> Unit,
         cursor: ReportPageCursor? = null,
     ) {
-        val sheet = atlas.sheet(title, 0.53f, back, translucent = false)
-        val rows = column()
+        val sheet = atlas.sheet(title, back = back, translucent = false)
+        val rows = column().apply { addView(text("Loading reports…")) }
         var loading: Job? = null
         sheet.content(rows)
 
@@ -319,6 +322,7 @@ internal class FieldReports(
                                 showScoped(title, bounds, includes, back, next)
                             })
                         }
+                        sheet.refreshSize()
                         val expiry = reports.minOfOrNull { it.effectiveExpiresAt } ?: break
                         delay((expiry - now).coerceAtLeast(1L))
                     } while (sheet.dialog.isShowing)
@@ -329,6 +333,7 @@ internal class FieldReports(
                     rows.removeAllViews()
                     rows.addView(text(readError(error)))
                     rows.addView(atlas.secondaryButton("Try again", action = ::load))
+                    sheet.refreshSize()
                 }
             }
         }
@@ -390,9 +395,12 @@ internal class FieldReports(
             addView(atlas.text("Signature checked. The trail conditions come from the reporter.", 13f, atlas.muted))
         }
         sheet.disclosure("Report details", metadata)
+        if (report.isLocal && report.isCurrentAt(System.currentTimeMillis()) && !DiagnosticReportFixture.matches(report)) {
+            sheet.disclosure("Publish online", onlineReports(activity, atlas, scope, report.bundleID) {})
+        }
         if (showOnMap || fromMap) {
             val label = if (fromMap) "Return to map" else "Show on map"
-            sheet.footer(atlas.secondaryButton(label) {
+            sheet.footer(atlas.button(label, primary = true) {
                 sheet.dialog.dismiss()
                 if (!fromMap) centerOn(MapPoint(report.latE7, report.lonE7))
             }.apply {
@@ -497,13 +505,11 @@ internal class FieldReports(
 
         sheet.section("Report type")
         sheet.content(pickerField(categories))
-        sheet.section("Status")
+        sheet.section("Condition")
         sheet.content(pickerField(conditions))
-        sheet.section("What did you observe?")
-        sheet.content(notes)
         sheet.section("Report location")
         sheet.content(column().apply {
-            background = atlas.surface(TINT, 14).apply { setStroke(dp(1), LINE) }
+            background = atlas.surface(TINT, 16)
             addView(locationOption("Choose a point on the map", mapChoice, R.drawable.ic_report_pin) {
                 if (saving) return@locationOption
                 saveInputs()
@@ -539,6 +545,8 @@ internal class FieldReports(
             })
         })
         sheet.content(status)
+        sheet.section("Note")
+        sheet.content(notes)
         sheet.content(publicConsent)
         sheet.note("Other hikers may receive this report and its location. It expires after 24 hours.")
         publicConsent.setOnCheckedChangeListener { _, _ -> updateControls() }
@@ -615,7 +623,7 @@ internal class FieldReports(
     }
 
     private fun pickerField(spinner: Spinner) = FrameLayout(activity).apply {
-        background = atlas.surface(atlas.paper, 12).apply { setStroke(dp(1), LINE) }
+        background = atlas.surface(TINT, 14)
         spinner.background = controlBackground(Color.TRANSPARENT, 12)
         spinner.minimumHeight = dp(48)
         spinner.setPaddingRelative(dp(12), dp(4), dp(40), dp(4))
@@ -677,7 +685,7 @@ internal class FieldReports(
         button.setTextColor(if (selected) ACCENT else atlas.muted)
         button.typeface = if (selected) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
         val thumb = if (selected) atlas.paper else Color.TRANSPARENT
-        button.background = InsetDrawable(controlBackground(thumb, 16, selected), 0, dp(7), 0, dp(7))
+        button.background = InsetDrawable(controlBackground(thumb, 24), 0, dp(4), 0, dp(4))
         button.setPadding(dp(12), dp(2), dp(12), dp(2))
     }
 
@@ -733,6 +741,7 @@ private fun isDiagnosticReportNote(note: String) = note.startsWith(ReportSession
 // while its raw cursor still reaches older, relevant reports.
 internal suspend fun collectCurrentMapReports(
     clock: () -> Long = System::currentTimeMillis,
+    covered: (MapPoint) -> Boolean = { true },
     load: suspend (ReportPageCursor?) -> ReportPage,
 ): List<StoredReport> {
     val reports = mutableListOf<StoredReport>()
@@ -742,6 +751,7 @@ internal suspend fun collectCurrentMapReports(
         val now = clock()
         reports += page.reports.asSequence()
             .filter { it.isCurrentAt(now) && !DiagnosticReportFixture.matches(it) }
+            .filter { covered(MapPoint(it.latE7, it.lonE7)) }
             .take(96 - reports.size)
             .toList()
         cursor = page.nextCursor.takeIf { page.hasMore }

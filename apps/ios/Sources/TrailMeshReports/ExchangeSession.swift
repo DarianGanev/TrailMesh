@@ -1,5 +1,20 @@
 import Foundation
 
+struct OfferOrder {
+    private var promoted = false
+
+    mutating func order(_ requested: [ExchangeDescriptor], ranks: [String: OfferRank]) -> [ExchangeDescriptor] {
+        var queue = requested.sorted { (ranks[$0.id]?.score ?? 0) > (ranks[$1.id]?.score ?? 0) }
+        guard !promoted, queue.count > 1, let head = ranks[queue[0].id],
+              let index = queue.firstIndex(where: { ranks[$0.id]?.warning == true }), index > 0,
+              let warning = ranks[queue[index].id], head.age - warning.age <= 2_700_000 else { return queue }
+        let first = queue.remove(at: index)
+        queue.insert(first, at: 0)
+        promoted = true
+        return queue
+    }
+}
+
 /// A transport must check isLive immediately before dispatching each tagged action.
 public struct ExchangeAction: Sendable {
     public let generation: UInt64
@@ -31,6 +46,9 @@ public actor ExchangeSession {
     private var began: Int64 = 0, last: Int64 = 0, observed: Int64 = 0
     private var localPage = 0, remotePage = 0, offered = 0, remoteTransfers = 0
     private var cursor: String?, lastRemoteID: String?
+    private var priorityOffers = false
+    private var priority: [String: OfferRank] = [:]
+    private var offerOrder = OfferOrder()
     private var advertised: [ExchangeDescriptor]? = nil
     private var remoteMore = true
     private var moreLocal = false, localDone = false, remoteDone = false
@@ -89,7 +107,7 @@ public actor ExchangeSession {
         guard active, !started else { return [] }
         guard elapsed >= 0, nonce.count == 16, nonce != Data(repeating: 0, count: 16) else { return close(3) }
         started = true; began = elapsed; last = elapsed; observed = elapsed
-        do { return [try emit(.hello(features: 1, maxFrame: 16_384, maxChunk: 1024))] } catch { return close(2) }
+        do { return [try emit(.hello(features: 0x101, maxFrame: 16_384, maxChunk: 1024))] } catch { return close(2) }
     }
     /// Applies HELLO (5s), idle (10s), and total (30s) deadlines without network callbacks.
     public func tick(elapsed: Int64) -> [ExchangeAction] {
@@ -153,6 +171,7 @@ public actor ExchangeSession {
         guard localPage < 8, offered < 32 else { throw SessionFailure.reason(2) }
         let result = try await store.inventoryPage(after: cursor, limit: 8, now: wallClock()); try live()
         cursor = result.nextCursor; moreLocal = result.hasMore && localPage < 7
+        priority = result.priority
         advertised = result.entries
         return [try emit(.summary(page: localPage, more: moreLocal, entries: result.entries))]
     }
@@ -167,11 +186,17 @@ public actor ExchangeSession {
     private func finish() throws -> [ExchangeAction] {
         if localDone && remoteDone && incoming == nil && requested.isEmpty && awaiting == nil { return close(0) }; return []
     }
+    private func matches(_ summary: ExchangeDescriptor, _ offer: ExchangeDescriptor) -> Bool {
+        summary == offer || (priorityOffers && summary.id == offer.id && summary.total == offer.total
+            && offer.hops > 0 && offer.hops < summary.hops)
+    }
+
     private func sendNext(now: Int64) async throws -> [ExchangeAction] {
         guard !outbound.isEmpty else { return try await finishPage(now: now) }
-        let descriptor = outbound.removeFirst()
-        guard let loaded = try await store.loadOutgoing(descriptor.id, clock: wallClock) else { throw SessionFailure.reason(4) }; try live()
-        guard loaded.descriptor == descriptor else { throw SessionFailure.reason(4) }
+        let summary = outbound.removeFirst()
+        guard let loaded = try await store.loadOutgoing(summary.id, clock: wallClock) else { throw SessionFailure.reason(4) }; try live()
+        let descriptor = loaded.descriptor
+        guard matches(summary, descriptor) else { throw SessionFailure.reason(4) }
         offered += 1; awaiting = (offered, descriptor)
         var actions = [try emit(.offer(transfer: offered, descriptor: descriptor))]
         for offset in stride(from: 0, to: loaded.wire.count, by: maxChunk) {
@@ -183,6 +208,7 @@ public actor ExchangeSession {
         if case let .hello(features, frameLimit, chunkLimit) = frame.body {
             guard peer == nil, frame.destination == Data(repeating: 0, count: 16), frame.source != nonce, frame.source != Data(repeating: 0, count: 16) else { throw SessionFailure.reason(3) }
             guard features & 1 == 1 else { throw SessionFailure.reason(6) }
+            priorityOffers = features & 0x100 != 0
             peer = frame.source; maxFrame = min(maxFrame, frameLimit); maxChunk = min(maxChunk, min(chunkLimit, maxFrame - 47)); decoder.maxFrame = maxFrame
             return try await page(now: now)
         }
@@ -203,10 +229,11 @@ public actor ExchangeSession {
             let chosen = advertised.filter { ids.contains($0.id) }
             guard chosen.map(\.id) == ids else { throw SessionFailure.reason(3) }
             guard offered + ids.count <= 32 else { throw SessionFailure.reason(2) }
-            outbound = chosen
+            outbound = priorityOffers ? offerOrder.order(chosen, ranks: priority) : chosen
             return try await sendNext(now: now)
         case let .offer(transfer, descriptor):
-            guard incoming == nil, requested.first == descriptor, transfer == remoteTransfers + 1 else { throw SessionFailure.reason(3) }
+            let expected = priorityOffers ? requested.contains(where: { matches($0, descriptor) }) : requested.first == descriptor
+            guard incoming == nil, expected, transfer == remoteTransfers + 1 else { throw SessionFailure.reason(3) }
             remoteTransfers = transfer
             incoming = Incoming(transfer: transfer, descriptor: descriptor, bytes: Data(count: descriptor.total), received: Array(repeating: false, count: descriptor.total))
             return []
@@ -232,7 +259,7 @@ public actor ExchangeSession {
             try live()
             let result: Int
             switch outcome { case .stored: result = 0; case .duplicate: result = 1; case .rejected(.expired): result = 2; case .rejected(.invalid): result = 3; case .rejected(.quota): result = 4; case .rejected(.unsupported): result = 5 }
-            completed[transfer] = (buffer.descriptor, result, buffer.bytes); incoming = nil; requested.removeFirst()
+            completed[transfer] = (buffer.descriptor, result, buffer.bytes); incoming = nil; requested.removeAll { $0.id == buffer.descriptor.id }
             return [try emit(.received(transfer: transfer, id: buffer.descriptor.id, result: result))]
         case let .received(transfer, id, result):
             if let previous = acknowledged[transfer] { guard previous.0 == id && previous.1 == result else { throw SessionFailure.reason(3) }; return [] }

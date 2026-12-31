@@ -9,7 +9,7 @@ data class GPSArea(val area: Area, val accuracyM: Double, val fixAt: Long)
 class Route(points: List<GeoPoint>, val corridorM: Long = 1000) {
     val points: List<GeoPoint> = java.util.Collections.unmodifiableList(points.toList())
 }
-data class RelevanceContext(val manualArea: Area? = null, val gpsArea: GPSArea? = null, val route: Route? = null)
+data class RelevanceContext(val manualArea: Area? = null, val gpsArea: GPSArea? = null, val route: Route? = null, val prioritizeNear: Boolean = false)
 data class RelevantReport(val id: String, val observedAt: Long, val expiresAt: Long, val point: GeoPoint)
 enum class RelevanceDecision { eligible, notRelevant, expired, configurationRequired, invalidConfiguration }
 

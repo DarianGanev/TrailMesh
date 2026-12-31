@@ -37,7 +37,10 @@ enum ReportPageQuery: CaseIterable {
 extension ReportRepository {
     /// Pick the 96 newest current reports for the map. Follow the raw cursor even
     /// when every report on a page is outside the map or no longer current.
-    public nonisolated func currentMapReports(bounds: ReportBounds, clock: @Sendable () -> Int64) async throws -> [StoredReport] {
+    public nonisolated func currentMapReports(
+        bounds: ReportBounds, clock: @Sendable () -> Int64,
+        includes: @Sendable (StoredReport) -> Bool = { _ in true }
+    ) async throws -> [StoredReport] {
         let markerLimit = 96
         let pageSize = 32
         var markers: [StoredReport] = []
@@ -50,7 +53,7 @@ extension ReportRepository {
             try Task.checkCancellation()
             let now = clock()
             markers.removeAll { $0.effectiveExpiresAt <= now }
-            markers += page.reports.lazy.filter { $0.effectiveExpiresAt > now }.prefix(markerLimit - markers.count)
+            markers += page.reports.filter { $0.effectiveExpiresAt > now && includes($0) }.prefix(markerLimit - markers.count)
             guard markers.count < markerLimit, page.hasMore,
                   let next = page.nextCursor, next != cursor else { break }
             cursor = next

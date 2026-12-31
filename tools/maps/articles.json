@@ -1,0 +1,2595 @@
+{
+  "node/10550666928": {
+    "image": "Ushite Peak in Rila Mountain.jpg",
+    "intro": "Връх Ушите (2547 m н.в.) се намира в Мальовишкия дял на Северозападна Рила, в началото на хребета Калбура, който се отделя на север от масива на връх Мальовица и разделя Мальовишкия и Урдиния циркус.",
+    "lat": 42.18001944444445,
+    "lon": 23.359169444444444,
+    "qid": "Q69557738",
+    "title": "Ушите (Рила)",
+    "wiki": "bg:Ушите (Рила)"
+  },
+  "node/1168488680": {
+    "description": "mountain peak in Southwest Bulgaria",
+    "image": "Musala and Malka Musala.jpg",
+    "intro": "Мàлка Мусалà (от 10 март 1950 г. до 1 февруари 1989 г. Димитров, по името на Георги Димитров) е връх в Мусаленския дял на Източна Рила.",
+    "lat": 42.18,
+    "lon": 23.5914,
+    "qid": "Q11772443",
+    "title": "Малка Мусала",
+    "wiki": "bg:Малка Мусала"
+  },
+  "node/1168667663": {
+    "description": "mountain in Bulgaria",
+    "intro": "Рилец (до 29 юни 1942 г. Джендема, наричан и Смрадливия чал) е име на връх и хребет в Средна Рила, именуван в чест на майстор Алекси Рилец.",
+    "lat": 42.1157,
+    "lon": 23.4617,
+    "qid": "Q326168",
+    "title": "Рилец",
+    "wiki": "bg:Рилец"
+  },
+  "node/1339620398": {
+    "description": "mountain peak in Bulgaria",
+    "image": "Връх Иречек.jpg",
+    "intro": "Ѝречек е връх в източния дял на Рила.",
+    "lat": 42.18602777777778,
+    "lon": 23.592111111111112,
+    "qid": "Q151882",
+    "title": "Иречек (връх)",
+    "wiki": "bg:Иречек (връх)"
+  },
+  "node/1693444437": {
+    "intro": "Голяма Сюткя или Голяма Сютка (от 29 юни 1942 г. до 5 януари 1946 г. Голям Воден), с височина 2186 m, е третият по височина връх в Родопите и най-висок връх в планинския масив Баташка планина.",
+    "lat": 41.8956,
+    "lon": 24.0217,
+    "qid": "Q12277138",
+    "title": "Голяма Сюткя",
+    "wiki": "bg:Голяма Сюткя"
+  },
+  "node/1693593573": {
+    "intro": "Малка Сюткя или Малка Сютка (от 29 юни 1942 г. до 5 януари 1946 г. Малък Воден) е връх в Западни Родопи.",
+    "lat": 41.859166666667,
+    "lon": 24.020833333333,
+    "qid": "Q12285738",
+    "title": "Малка Сюткя",
+    "wiki": "bg:Малка Сюткя"
+  },
+  "node/1693733863": {
+    "description": "village in Velingrad municipality, Pazardzhik oblast, Bulgaria",
+    "intro": "Кръста̀ва е село в Южна България.",
+    "lat": 41.959891,
+    "lon": 23.820778,
+    "qid": "Q1086590",
+    "title": "Кръстава",
+    "wiki": "bg:Кръстава"
+  },
+  "node/1693733869": {
+    "description": "village in Sarnitsa municipality, Pazardzhik oblast, Bulgaria",
+    "intro": "Побѝт ка̀мък е село в Южна България, община Сърница, област Пазарджик.",
+    "lat": 41.824489,
+    "lon": 23.885584,
+    "qid": "Q4366262",
+    "title": "Побит камък (област Пазарджик)",
+    "wiki": "bg:Побит камък (област Пазарджик)"
+  },
+  "node/1696546678": {
+    "description": "village in Velingrad municipality, Pazardzhik oblast, Bulgaria",
+    "intro": "Го̀рна Бѝркова е село в Южна България.",
+    "lat": 41.958879,
+    "lon": 23.805525,
+    "qid": "Q1088071",
+    "title": "Горна Биркова",
+    "wiki": "bg:Горна Биркова"
+  },
+  "node/1696546695": {
+    "description": "summit in Bulgaria",
+    "intro": "Елин връх (1568 m н.в.) се намира в Северозападните Родопи, северозападно от Велинград (над квартал Каменица).",
+    "lat": 42.067777777778,
+    "lon": 23.959166666667,
+    "qid": "Q12279738",
+    "title": "Елин връх",
+    "wiki": "bg:Елин връх"
+  },
+  "node/1696684461": {
+    "description": "village in Velingrad municipality, Pazardzhik oblast, Bulgaria",
+    "image": "Грашево.jpg",
+    "intro": "Гра̀шево е село в Южна България.",
+    "lat": 41.959409,
+    "lon": 23.923502,
+    "qid": "Q1086889",
+    "title": "Грашево",
+    "wiki": "bg:Грашево"
+  },
+  "node/1960336388": {
+    "image": "Gredaro Vlahinski ezera IMG 2969.jpg",
+    "intro": "Гредаро е връх в северния дял на Пирин планина.",
+    "lat": 41.7517,
+    "lon": 23.3842,
+    "qid": "Q12277344",
+    "title": "Гредаро",
+    "wiki": "bg:Гредаро"
+  },
+  "node/1962294646": {
+    "description": "summit in Bulgaria",
+    "image": "Konarevo Perleshki ezera IMG 4078.jpg",
+    "intro": "Конарево или Селския връх е връх в Пирин планина.",
+    "lat": 41.7736,
+    "lon": 23.4929,
+    "qid": "Q12283465",
+    "title": "Конарево",
+    "wiki": "bg:Конарево"
+  },
+  "node/266013327": {
+    "description": "city in Velingrad municipality, Pazardzhik oblast, Bulgaria",
+    "image": "Velingrad cloudy.jpg",
+    "intro": "Вѐлинград е град в Южна България, област Пазарджик, и е втори по големина в областта след областния град Пазарджик с население 19 843 души (31 декември 2025 г.) по данни на НСИ.",
+    "lat": 42.027559,
+    "lon": 23.991263,
+    "qid": "Q405114",
+    "title": "Велинград",
+    "wiki": "bg:Велинград"
+  },
+  "node/273488707": {
+    "description": "city in Dupnitsa municipality, Kyustendil oblast, Bulgaria",
+    "image": "Panorama of Dupnitsa and Rila Mountain, Bulgaria.jpg",
+    "intro": "Ду̀пница е град в Югозападна България, област Кюстендил, административен център на община Дупница.",
+    "lat": 42.264965,
+    "lon": 23.118525,
+    "qid": "Q405279",
+    "title": "Дупница",
+    "wiki": "bg:Дупница"
+  },
+  "node/273488733": {
+    "description": "city in Boboshevo municipality, Kyustendil oblast, Bulgaria",
+    "image": "Boboshevo Klearchos.jpg",
+    "intro": "Бо̀бошево е град в Югозападна България.",
+    "lat": 42.150459,
+    "lon": 23.002018,
+    "qid": "Q405726",
+    "title": "Бобошево",
+    "wiki": "bg:Бобошево"
+  },
+  "node/273488790": {
+    "description": "city in Belovo municipality, Pazardzhik oblast, Bulgaria",
+    "image": "Belovo-Bulgaria-school-monument.jpg",
+    "intro": "Бѐлово е град в Южна България.",
+    "lat": 42.214608,
+    "lon": 24.020119,
+    "qid": "Q407705",
+    "title": "Белово",
+    "wiki": "bg:Белово"
+  },
+  "node/273488819": {
+    "description": "city in Samokov municipality, Sofia oblast, Bulgaria",
+    "image": "Samokov-History-museum-monument-Zahari-Zograf.jpg",
+    "intro": "Са̀моков е град в Югозападна България.",
+    "lat": 42.337139,
+    "lon": 23.555411,
+    "qid": "Q388070",
+    "title": "Самоков",
+    "wiki": "bg:Самоков"
+  },
+  "node/273488839": {
+    "description": "city in Rila municipality, Kyustendil oblast, Bulgaria",
+    "image": "Rila (Рила) - town.JPG",
+    "intro": "Рѝла е град в Западна България.",
+    "lat": 42.126855,
+    "lon": 23.132972,
+    "qid": "Q406517",
+    "title": "Рила (град)",
+    "wiki": "bg:Рила (град)"
+  },
+  "node/273488863": {
+    "description": "city in Sapareva banya municipality, Kyustendil oblast, Bulgaria",
+    "image": "Sapareva-banya-centre.jpg",
+    "intro": "Сапарѐва ба̀ня е град в югозападна България, административен център на община Сапарева баня в област Кюстендил.",
+    "lat": 42.28742,
+    "lon": 23.258859,
+    "qid": "Q405166",
+    "title": "Сапарева баня",
+    "wiki": "bg:Сапарева баня"
+  },
+  "node/273488881": {
+    "description": "city in Kocherinovo municipality, Kyustendil oblast, Bulgaria",
+    "image": "Kocherinovo.JPG",
+    "intro": "Кочерѝново е град в Западна България, административен център на община Кочериново в област Кюстендил.",
+    "lat": 42.085158,
+    "lon": 23.056549,
+    "qid": "Q407307",
+    "title": "Кочериново",
+    "wiki": "bg:Кочериново"
+  },
+  "node/273488889": {
+    "description": "city in Kostenets municipality, Sofia oblast, Bulgaria",
+    "image": "St George Church - Kostenets - 2.jpg",
+    "intro": "Ко̀стенец е град в Югозападна България, Софийска област, административен център на община Костенец.",
+    "lat": 42.310216,
+    "lon": 23.858087,
+    "qid": "Q407257",
+    "title": "Костенец",
+    "wiki": "bg:Костенец"
+  },
+  "node/273488940": {
+    "description": "city in Dolna banya municipality, Sofia oblast, Bulgaria",
+    "image": "Dolna-Banya-square-and-clock-tower.jpg",
+    "intro": "До̀лна ба̀ня е град в Западна България, Софийска област.",
+    "lat": 42.311111,
+    "lon": 23.760214,
+    "qid": "Q405248",
+    "title": "Долна баня",
+    "wiki": "bg:Долна баня"
+  },
+  "node/273488942": {
+    "description": "city in Yakoruda municipality, Blagoevgrad oblast, Bulgaria",
+    "image": "Yakoruda Klearchos.jpg",
+    "intro": "Якору̀да е град в Югозападна България, административен център на община Якоруда.",
+    "lat": 42.01836,
+    "lon": 23.669312,
+    "qid": "Q406493",
+    "title": "Якоруда",
+    "wiki": "bg:Якоруда"
+  },
+  "node/273488945": {
+    "description": "city in Simitli municipality, Blagoevgrad oblast, Bulgaria",
+    "image": "Simitli-centre-1.jpg",
+    "intro": "Симитлѝ е град в Югозападна България.",
+    "lat": 41.891431,
+    "lon": 23.111668,
+    "qid": "Q1897942",
+    "title": "Симитли",
+    "wiki": "bg:Симитли"
+  },
+  "node/273488980": {
+    "description": "city in Ihtiman municipality, Sofia oblast, Bulgaria",
+    "image": "Ihtiman-central-square.jpg",
+    "intro": "Ихтима̀н е град в Западна България, административен център на община Ихтиман в Софийска област.",
+    "lat": 42.44,
+    "lon": 23.815,
+    "qid": "Q405712",
+    "title": "Ихтиман",
+    "wiki": "bg:Ихтиман"
+  },
+  "node/273488988": {
+    "description": "city in Razlog municipality, Blagoevgrad oblast, Bulgaria",
+    "image": "Razlog Sights.jpg",
+    "intro": "Разло̀г е град в Югозападна България, област Благоевград, административен център на община Разлог.",
+    "lat": 41.886515,
+    "lon": 23.468033,
+    "qid": "Q929605",
+    "title": "Разлог",
+    "wiki": "bg:Разлог"
+  },
+  "node/273812056": {
+    "description": "village in Bobov dol municipality, Kyustendil oblast, Bulgaria",
+    "intro": "Мла̀молово е село в Западна България.",
+    "lat": 42.344634,
+    "lon": 23.024058,
+    "qid": "Q1086821",
+    "title": "Мламолово",
+    "wiki": "bg:Мламолово"
+  },
+  "node/273812061": {
+    "description": "village in Blagoevgrad municipality, Blagoevgrad oblast, Bulgaria",
+    "intro": "Бълга̀рчево е село в Югозападна България.",
+    "lat": 42.023585,
+    "lon": 23.033404,
+    "qid": "Q2991319",
+    "title": "Българчево",
+    "wiki": "bg:Българчево"
+  },
+  "node/273812064": {
+    "description": "village in Belitsa municipality, Blagoevgrad oblast, Bulgaria",
+    "image": "Dagonovo station.JPG",
+    "intro": "Даго̀ново е село в Югозападна България.",
+    "lat": 41.954473,
+    "lon": 23.593517,
+    "qid": "Q2653938",
+    "title": "Дагоново",
+    "wiki": "bg:Дагоново"
+  },
+  "node/273812092": {
+    "description": "village in Radomir municipality, Pernik oblast, Bulgaria",
+    "image": "Табела за село Долни Раковец.jpg",
+    "intro": "До̀лни Ра̀ковец е село в Западна България.",
+    "lat": 42.473794,
+    "lon": 23.005308,
+    "qid": "Q1073586",
+    "title": "Долни Раковец",
+    "wiki": "bg:Долни Раковец"
+  },
+  "node/273812213": {
+    "description": "village in Razlog municipality, Blagoevgrad oblast, Bulgaria",
+    "image": "Godlevo.jpg",
+    "intro": "Го̀длево е село в Югозападна България.",
+    "lat": 41.930693,
+    "lon": 23.478181,
+    "qid": "Q2461987",
+    "title": "Годлево",
+    "wiki": "bg:Годлево"
+  },
+  "node/273812303": {
+    "description": "village in Samokov municipality, Sofia oblast, Bulgaria",
+    "image": "Raduil-townhall.jpg",
+    "intro": "Радуѝл е село в Западна България.",
+    "lat": 42.285898,
+    "lon": 23.688574,
+    "qid": "Q2020703",
+    "title": "Радуил",
+    "wiki": "bg:Радуил"
+  },
+  "node/273812308": {
+    "description": "village in Velingrad municipality, Pazardzhik oblast, Bulgaria",
+    "image": "Грашево.jpg",
+    "intro": "Юндола е село в Южна България.",
+    "lat": 42.06388888888889,
+    "lon": 23.85388888888889,
+    "qid": "Q1086726",
+    "title": "Юндола",
+    "wiki": "bg:Юндола"
+  },
+  "node/273812335": {
+    "description": "village in Simitli municipality, Blagoevgrad oblast, Bulgaria",
+    "intro": "Го̀рно Осеново е село в Югозападна България.",
+    "lat": 41.991376,
+    "lon": 23.265636,
+    "qid": "Q2456410",
+    "title": "Горно Осеново",
+    "wiki": "bg:Горно Осеново"
+  },
+  "node/273812570": {
+    "description": "village in Ihtiman municipality, Sofia oblast, Bulgaria",
+    "intro": "Бо̀ерица е село в Западна България.",
+    "lat": 42.456532,
+    "lon": 23.719014,
+    "qid": "Q2012181",
+    "title": "Боерица",
+    "wiki": "bg:Боерица"
+  },
+  "node/273812575": {
+    "description": "village in Bobov dol municipality, Kyustendil oblast, Bulgaria",
+    "intro": "Ба̀бинска река̀ е село в Западна България, в община Бобов дол, област Кюстендил.",
+    "lat": 42.332464,
+    "lon": 22.993923,
+    "qid": "Q1084385",
+    "title": "Бабинска река",
+    "wiki": "bg:Бабинска река"
+  },
+  "node/273812724": {
+    "description": "village in Ihtiman municipality, Sofia oblast, Bulgaria",
+    "image": "Venkovetz-view.jpg",
+    "intro": "Вѐнковец е село в Западна България.",
+    "lat": 42.453793,
+    "lon": 23.696822,
+    "qid": "Q2013139",
+    "title": "Венковец",
+    "wiki": "bg:Венковец"
+  },
+  "node/273812814": {
+    "description": "village in Ihtiman municipality, Sofia oblast, Bulgaria",
+    "image": "Stambolovo-Sofia-district-winter-view.jpg",
+    "intro": "Стамболо̀во е село в Западна България.",
+    "lat": 42.399603,
+    "lon": 23.81175,
+    "qid": "Q4439308",
+    "title": "Стамболово (Софийска област)",
+    "wiki": "bg:Стамболово (Софийска област)"
+  },
+  "node/273812974": {
+    "description": "village in Radomir municipality, Pernik oblast, Bulgaria",
+    "intro": "До̀лна Дика̀ня е село в Западна България, област Перник, община Радомир.",
+    "lat": 42.441135,
+    "lon": 23.12696,
+    "qid": "Q1073496",
+    "title": "Долна Диканя",
+    "wiki": "bg:Долна Диканя"
+  },
+  "node/273813171": {
+    "description": "village in Blagoevgrad municipality, Blagoevgrad oblast, Bulgaria",
+    "intro": "Бѝстрица е село в Югозападна България.",
+    "lat": 42.053195,
+    "lon": 23.18344,
+    "qid": "Q2653275",
+    "title": "Бистрица (област Благоевград)",
+    "wiki": "bg:Бистрица (област Благоевград)"
+  },
+  "node/273813187": {
+    "description": "village in Samokov municipality, Sofia oblast, Bulgaria",
+    "image": "Dospey-church.jpg",
+    "intro": "Доспѐй е село в Западна България, община Самоков, Софийска област.",
+    "lat": 42.313926,
+    "lon": 23.515229,
+    "qid": "Q2014360",
+    "title": "Доспей",
+    "wiki": "bg:Доспей"
+  },
+  "node/273813262": {
+    "description": "village in Sapareva banya municipality, Kyustendil oblast, Bulgaria",
+    "image": "Ovchartsi-municipality-hall.jpg",
+    "intro": "Овча̀рци е село в Западна България, на 3 минути от гр. Сапарева баня.",
+    "lat": 42.275622,
+    "lon": 23.224604,
+    "qid": "Q2460627",
+    "title": "Овчарци",
+    "wiki": "bg:Овчарци"
+  },
+  "node/273813480": {
+    "description": "village in Kocherinovo municipality, Kyustendil oblast, Bulgaria",
+    "image": "Bulgaria Bulgaria-0571 - Dragodan village (7409235850).jpg",
+    "intro": "Драгода̀н е село в Западна България.",
+    "lat": 42.117693,
+    "lon": 23.019429,
+    "qid": "Q1083235",
+    "title": "Драгодан",
+    "wiki": "bg:Драгодан"
+  },
+  "node/273813522": {
+    "description": "village in Dupnitsa municipality, Kyustendil oblast, Bulgaria",
+    "intro": "Бла̀тино е село в Западна България.",
+    "lat": 42.301964,
+    "lon": 23.099793,
+    "qid": "Q1084025",
+    "title": "Блатино",
+    "wiki": "bg:Блатино"
+  },
+  "node/273813833": {
+    "description": "village in Simitli municipality, Blagoevgrad oblast, Bulgaria",
+    "intro": "Желѐзница е село в Югозападна България.",
+    "lat": 41.926387,
+    "lon": 23.105011,
+    "qid": "Q2014862",
+    "title": "Железница (област Благоевград)",
+    "wiki": "bg:Железница (област Благоевград)"
+  },
+  "node/273813923": {
+    "description": "village in Yakoruda municipality, Blagoevgrad oblast, Bulgaria",
+    "intro": "Чѐрна Мѐста е село в Югозападна България.",
+    "lat": 42.051406,
+    "lon": 23.730631,
+    "qid": "Q2467663",
+    "title": "Черна Места (село)",
+    "wiki": "bg:Черна Места (село)"
+  },
+  "node/273813976": {
+    "description": "village in Samokov municipality, Sofia oblast, Bulgaria",
+    "intro": "Гу̀цал е село в Западна България.",
+    "lat": 42.342891,
+    "lon": 23.703283,
+    "qid": "Q2013970",
+    "title": "Гуцал",
+    "wiki": "bg:Гуцал"
+  },
+  "node/273814060": {
+    "description": "village in Blagoevgrad municipality, Blagoevgrad oblast, Bulgaria",
+    "intro": "Сѐлище е село в Югозападна България.",
+    "lat": 41.997668,
+    "lon": 22.999844,
+    "qid": "Q2020946",
+    "title": "Селище (област Благоевград)",
+    "wiki": "bg:Селище (област Благоевград)"
+  },
+  "node/273814170": {
+    "description": "village in Velingrad municipality, Pazardzhik oblast, Bulgaria",
+    "intro": "До̀лна Дъ̀бева е село в Южна България.",
+    "lat": 42.02676,
+    "lon": 23.88141,
+    "qid": "Q1085300",
+    "title": "Долна Дъбева",
+    "wiki": "bg:Долна Дъбева"
+  },
+  "node/273814213": {
+    "description": "village in Samokov municipality, Sofia oblast, Bulgaria",
+    "image": "Kovachevtsi-municipality-office.jpg",
+    "intro": "Ковачѐвци е село в Западна България.",
+    "lat": 42.447173,
+    "lon": 23.326828,
+    "qid": "Q4225716",
+    "title": "Ковачевци (Софийска област)",
+    "wiki": "bg:Ковачевци (Софийска област)"
+  },
+  "node/273814251": {
+    "description": "village in Dupnitsa municipality, Kyustendil oblast, Bulgaria",
+    "image": "Cherven-breg-village.JPG",
+    "intro": "За града в област Плевен вижте Червен бряг Червѐн брег е село в Западна България.",
+    "lat": 42.310285,
+    "lon": 23.174197,
+    "qid": "Q1086793",
+    "title": "Червен брег",
+    "wiki": "bg:Червен брег"
+  },
+  "node/273814266": {
+    "description": "village in Samokov municipality, Sofia oblast, Bulgaria",
+    "intro": "Яребковица е село в Западна България.",
+    "lat": 42.385508,
+    "lon": 23.237802,
+    "qid": "Q2463234",
+    "title": "Яребковица",
+    "wiki": "bg:Яребковица"
+  },
+  "node/273814382": {
+    "description": "village in Dupnitsa municipality, Kyustendil oblast, Bulgaria",
+    "image": "Topolnica-village-Kyustendil-region-Bulgaria.JPG",
+    "intro": "Топо̀лница е село в Западна България.",
+    "lat": 42.353389,
+    "lon": 23.131741,
+    "qid": "Q4460765",
+    "title": "Тополница (област Кюстендил)",
+    "wiki": "bg:Тополница (област Кюстендил)"
+  },
+  "node/273814622": {
+    "description": "village in Razlog municipality, Blagoevgrad oblast, Bulgaria",
+    "image": "Dobarsko-view.jpg",
+    "intro": "До̀бърско е село в Югозападна България.",
+    "lat": 41.969543,
+    "lon": 23.479771,
+    "qid": "Q2598037",
+    "title": "Добърско",
+    "wiki": "bg:Добърско"
+  },
+  "node/273814636": {
+    "description": "village in Velingrad municipality, Pazardzhik oblast, Bulgaria",
+    "intro": "Цвѐтино (старо име Флорово) е село в Южна България.",
+    "lat": 41.992324,
+    "lon": 23.839959,
+    "qid": "Q1086965",
+    "title": "Цветино",
+    "wiki": "bg:Цветино"
+  },
+  "node/273814979": {
+    "description": "village in Bansko municipality, Blagoevgrad oblast, Bulgaria",
+    "intro": "Обѝдим е село в Югозападна България.",
+    "lat": 41.788515,
+    "lon": 23.638027,
+    "qid": "Q2598046",
+    "title": "Обидим",
+    "wiki": "bg:Обидим"
+  },
+  "node/273815073": {
+    "description": "village in Sarnitsa municipality, Pazardzhik oblast, Bulgaria",
+    "intro": "Мѐдени поля̀ни е село в Южна България.",
+    "lat": 41.857807,
+    "lon": 23.803829,
+    "qid": "Q1085573",
+    "title": "Медени поляни",
+    "wiki": "bg:Медени поляни"
+  },
+  "node/273815267": {
+    "description": "village in Kocherinovo municipality, Kyustendil oblast, Bulgaria",
+    "image": "Stob Village.JPG",
+    "intro": "Стоб е село в Западна България, област Кюстендил, община Кочериново.",
+    "lat": 42.094592,
+    "lon": 23.103822,
+    "qid": "Q1019792",
+    "title": "Стоб",
+    "wiki": "bg:Стоб"
+  },
+  "node/273815275": {
+    "description": "city in Septemvri municipality, Pazardzhik oblast, Bulgaria",
+    "image": "Vetren-PZ-church-St.Nikolay-1.jpg",
+    "intro": "Вѐтрен (изписване до 1945: Вѣтренъ) е град в Южна България, Пазарджишка област, община Септември.",
+    "lat": 42.280335,
+    "lon": 24.047174,
+    "qid": "Q2380619",
+    "title": "Ветрен (град)",
+    "wiki": "bg:Ветрен (град)"
+  },
+  "node/273815390": {
+    "description": "village in Bansko municipality, Blagoevgrad oblast, Bulgaria",
+    "intro": "Фѝлипово е село в Югозападна България.",
+    "lat": 41.764453,
+    "lon": 23.686914,
+    "qid": "Q2989591",
+    "title": "Филипово (област Благоевград)",
+    "wiki": "bg:Филипово (област Благоевград)"
+  },
+  "node/273815414": {
+    "description": "village in Samokov municipality, Sofia oblast, Bulgaria",
+    "image": "Гледката от село Рельово.jpg",
+    "intro": "Рельо̀во е село в Западна България, община Самоков, Софийска област.",
+    "lat": 42.371684,
+    "lon": 23.447111,
+    "qid": "Q2020423",
+    "title": "Рельово",
+    "wiki": "bg:Рельово"
+  },
+  "node/273815428": {
+    "description": "village in Boboshevo municipality, Kyustendil oblast, Bulgaria",
+    "image": "Панорама 2005г..JPG",
+    "intro": "Сла̀тино е село в Западна България.",
+    "lat": 42.161289,
+    "lon": 23.055784,
+    "qid": "Q4423209",
+    "title": "Слатино (област Кюстендил)",
+    "wiki": "bg:Слатино (област Кюстендил)"
+  },
+  "node/273815486": {
+    "description": "village in Kocherinovo municipality, Kyustendil oblast, Bulgaria",
+    "image": "Mursalevo on the Road from Sofia to Rilski manastir 004.JPG",
+    "intro": "Мурсалѐво е село в Западна България.",
+    "lat": 42.119847,
+    "lon": 23.03867,
+    "qid": "Q1085200",
+    "title": "Мурсалево",
+    "wiki": "bg:Мурсалево"
+  },
+  "node/273815711": {
+    "description": "village in Velingrad municipality, Pazardzhik oblast, Bulgaria",
+    "intro": "Пашо̀ви е село в Южна България.",
+    "lat": 42.04436111111111,
+    "lon": 23.828,
+    "qid": "Q1086973",
+    "title": "Пашови",
+    "wiki": "bg:Пашови"
+  },
+  "node/273815745": {
+    "description": "village in Velingrad municipality, Pazardzhik oblast, Bulgaria",
+    "intro": "Ка̀ндови е село в Южна България.",
+    "lat": 42.023285,
+    "lon": 23.829649,
+    "qid": "Q1088082",
+    "title": "Кандови",
+    "wiki": "bg:Кандови"
+  },
+  "node/273815768": {
+    "description": "village in Simitli municipality, Blagoevgrad oblast, Bulgaria",
+    "intro": "Чернѝче е село в Югозападна България.",
+    "lat": 41.860399,
+    "lon": 23.12676,
+    "qid": "Q2654493",
+    "title": "Черниче",
+    "wiki": "bg:Черниче"
+  },
+  "node/273815802": {
+    "description": "village in Kostenets municipality, Sofia oblast, Bulgaria",
+    "image": "Selo Kostenets 003.jpg",
+    "intro": "Костѐнец е село в Югозападна България, община Костенец, Софийска област.",
+    "lat": 42.2628,
+    "lon": 23.8269,
+    "qid": "Q2990446",
+    "title": "Костенец (село)",
+    "wiki": "bg:Костенец (село)"
+  },
+  "node/273815883": {
+    "description": "village in Bansko municipality, Blagoevgrad oblast, Bulgaria",
+    "intro": "О̀сеново е село в Югозападна България.",
+    "lat": 41.777948,
+    "lon": 23.726306,
+    "qid": "Q2654688",
+    "title": "Осеново (област Благоевград)",
+    "wiki": "bg:Осеново (област Благоевград)"
+  },
+  "node/273815920": {
+    "description": "village in Dupnitsa municipality, Kyustendil oblast, Bulgaria",
+    "image": "E-79 in German village.JPG",
+    "intro": "Джѐрман е село в Западна България.",
+    "lat": 42.22634,
+    "lon": 23.081104,
+    "qid": "Q4160210",
+    "title": "Джерман (село)",
+    "wiki": "bg:Джерман (село)"
+  },
+  "node/273816051": {
+    "description": "village in Velingrad municipality, Pazardzhik oblast, Bulgaria",
+    "intro": "Чола̀кова е село в Южна България.",
+    "lat": 41.979701,
+    "lon": 23.793301,
+    "qid": "Q1086634",
+    "title": "Чолакова",
+    "wiki": "bg:Чолакова"
+  },
+  "node/273816067": {
+    "description": "village in Velingrad municipality, Pazardzhik oblast, Bulgaria",
+    "intro": "Всемѝрци е село в Южна България.",
+    "lat": 42.031112,
+    "lon": 23.865742,
+    "qid": "Q1085386",
+    "title": "Всемирци",
+    "wiki": "bg:Всемирци"
+  },
+  "node/273816170": {
+    "description": "village in Samokov municipality, Sofia oblast, Bulgaria",
+    "image": "Gorni-okol-view.jpg",
+    "intro": "Го̀рни Око̀л е село в Западна България.",
+    "lat": 42.465012,
+    "lon": 23.516326,
+    "qid": "Q2013820",
+    "title": "Горни Окол",
+    "wiki": "bg:Горни Окол"
+  },
+  "node/273816346": {
+    "description": "village in Velingrad municipality, Pazardzhik oblast, Bulgaria",
+    "intro": "Ро̀хлева е село в Южна България.",
+    "lat": 42.017007,
+    "lon": 23.803387,
+    "qid": "Q1085584",
+    "title": "Рохлева",
+    "wiki": "bg:Рохлева"
+  },
+  "node/273816431": {
+    "description": "village in Boboshevo municipality, Kyustendil oblast, Bulgaria",
+    "image": "RuenMonastery.jpg",
+    "intro": "Скрино̀ е село в Западна България.",
+    "lat": 42.181094,
+    "lon": 22.956722,
+    "qid": "Q2654199",
+    "title": "Скрино",
+    "wiki": "bg:Скрино"
+  },
+  "node/273816471": {
+    "description": "village in Kocherinovo municipality, Kyustendil oblast, Bulgaria",
+    "intro": "Кру̀мово е село в Западна България.",
+    "lat": 42.078796,
+    "lon": 23.021793,
+    "qid": "Q4242153",
+    "title": "Крумово (област Кюстендил)",
+    "wiki": "bg:Крумово (област Кюстендил)"
+  },
+  "node/273816487": {
+    "description": "village in Radomir municipality, Pernik oblast, Bulgaria",
+    "image": "Minicipality office in Zhedna.JPG",
+    "intro": "Жѐдна е село в Западна България.",
+    "lat": 42.423916,
+    "lon": 22.960313,
+    "qid": "Q2653524",
+    "title": "Жедна",
+    "wiki": "bg:Жедна"
+  },
+  "node/273816511": {
+    "description": "village in Samokov municipality, Sofia oblast, Bulgaria",
+    "image": "Popovyane-center.jpg",
+    "intro": "Попо̀вяне е село в Западна България, Софийска област, община Самоков.",
+    "lat": 42.422757,
+    "lon": 23.351622,
+    "qid": "Q2462180",
+    "title": "Поповяне",
+    "wiki": "bg:Поповяне"
+  },
+  "node/273816543": {
+    "description": "village in Bobov dol municipality, Kyustendil oblast, Bulgaria",
+    "intro": "Голѐмо сѐло е село в Западна България.",
+    "lat": 42.293474,
+    "lon": 23.04203,
+    "qid": "Q2456395",
+    "title": "Големо село",
+    "wiki": "bg:Големо село"
+  },
+  "node/273816634": {
+    "description": "village in Belovo municipality, Pazardzhik oblast, Bulgaria",
+    "image": "Municipality office in Golyamo Belovo.JPG",
+    "intro": "Голя̀мо Бѐлово е село в Южна България.",
+    "lat": 42.193345,
+    "lon": 23.988818,
+    "qid": "Q2653546",
+    "title": "Голямо Белово",
+    "wiki": "bg:Голямо Белово"
+  },
+  "node/273816776": {
+    "description": "village in Blagoevgrad municipality, Blagoevgrad oblast, Bulgaria",
+    "intro": "Дъбра̀ва е село в Югозападна България.",
+    "lat": 42.051978,
+    "lon": 23.101185,
+    "qid": "Q2014816",
+    "title": "Дъбрава (област Благоевград)",
+    "wiki": "bg:Дъбрава (област Благоевград)"
+  },
+  "node/273816777": {
+    "description": "village in Blagoevgrad municipality, Blagoevgrad oblast, Bulgaria",
+    "intro": "Па̀деш или понякога Па̀деж е село в Югозападна България.",
+    "lat": 41.930315,
+    "lon": 23.000369,
+    "qid": "Q2460715",
+    "title": "Падеш",
+    "wiki": "bg:Падеш"
+  },
+  "node/273816879": {
+    "description": "village in Yakoruda municipality, Blagoevgrad oblast, Bulgaria",
+    "intro": "Ю̀руково е село в Югозападна България.",
+    "lat": 41.972893,
+    "lon": 23.615881,
+    "qid": "Q2655355",
+    "title": "Юруково",
+    "wiki": "bg:Юруково"
+  },
+  "node/273816930": {
+    "description": "village in Belovo municipality, Pazardzhik oblast, Bulgaria",
+    "image": "Dabravite-village-hall.jpg",
+    "intro": "Дъбра̀вите е село в община Белово, област Пазарджик, Южна България.",
+    "lat": 42.226285,
+    "lon": 24.019516,
+    "qid": "Q1086988",
+    "title": "Дъбравите",
+    "wiki": "bg:Дъбравите"
+  },
+  "node/273816999": {
+    "description": "village in Velingrad municipality, Pazardzhik oblast, Bulgaria",
+    "image": "Draginovo, panorama 2004.jpg",
+    "intro": "Драгѝново е село в Южна България, в община Велинград, област Пазарджик.",
+    "lat": 42.066338,
+    "lon": 24.012667,
+    "qid": "Q1086756",
+    "title": "Драгиново",
+    "wiki": "bg:Драгиново"
+  },
+  "node/273817026": {
+    "description": "village in Simitli municipality, Blagoevgrad oblast, Bulgaria",
+    "intro": "Су̀шица е село в Югозападна България.",
+    "lat": 41.817148,
+    "lon": 23.058464,
+    "qid": "Q2657056",
+    "title": "Сушица (област Благоевград)",
+    "wiki": "bg:Сушица (област Благоевград)"
+  },
+  "node/273817029": {
+    "description": "village in Dupnitsa municipality, Kyustendil oblast, Bulgaria",
+    "image": "Гара Делян.jpg",
+    "intro": "Деля̀н е село в Западна България, област Кюстендил, община Дупница.",
+    "lat": 42.385984,
+    "lon": 23.102099,
+    "qid": "Q4157323",
+    "title": "Делян (област Кюстендил)",
+    "wiki": "bg:Делян (област Кюстендил)"
+  },
+  "node/273817030": {
+    "description": "village in Samokov municipality, Sofia oblast, Bulgaria",
+    "image": "Belchin-garden-hotel.jpg",
+    "intro": "Белчѝнски ба̀ни е село в Западна България.",
+    "lat": 42.366694,
+    "lon": 23.41363,
+    "qid": "Q2011956",
+    "title": "Белчински бани",
+    "wiki": "bg:Белчински бани"
+  },
+  "node/273817140": {
+    "description": "village in Septemvri municipality, Pazardzhik oblast, Bulgaria",
+    "intro": "До̀лно вършѝло е село в Южна България.",
+    "lat": 42.330901,
+    "lon": 23.986565,
+    "qid": "Q1086497",
+    "title": "Долно Вършило",
+    "wiki": "bg:Долно Вършило"
+  },
+  "node/273817295": {
+    "description": "village in Blagoevgrad municipality, Blagoevgrad oblast, Bulgaria",
+    "intro": "Елѐново е село в Югозападна България.",
+    "lat": 42.001239,
+    "lon": 23.129267,
+    "qid": "Q2014856",
+    "title": "Еленово (област Благоевград)",
+    "wiki": "bg:Еленово (област Благоевград)"
+  },
+  "node/273817420": {
+    "description": "village in Kostenets municipality, Sofia oblast, Bulgaria",
+    "image": "Pchelin village - 2.jpg",
+    "intro": "Пчелѝн е село в Западна България.",
+    "lat": 42.346854,
+    "lon": 23.806439,
+    "qid": "Q4385031",
+    "title": "Пчелин (Софийска област)",
+    "wiki": "bg:Пчелин (Софийска област)"
+  },
+  "node/273817453": {
+    "description": "village in Bobov dol municipality, Kyustendil oblast, Bulgaria",
+    "intro": "За едноименното село в Република Македония вижте Новоселяне.",
+    "lat": 42.322822,
+    "lon": 22.97394,
+    "qid": "Q1087155",
+    "title": "Новоселяне",
+    "wiki": "bg:Новоселяне"
+  },
+  "node/273817487": {
+    "description": "village in Dupnitsa municipality, Kyustendil oblast, Bulgaria",
+    "image": "Село Крайници, Центъра, Великден.jpg",
+    "intro": "Кра̀йници е село в Западна България.",
+    "lat": 42.319859,
+    "lon": 23.201217,
+    "qid": "Q1083252",
+    "title": "Крайници",
+    "wiki": "bg:Крайници"
+  },
+  "node/273817507": {
+    "description": "village in Radomir municipality, Pernik oblast, Bulgaria",
+    "intro": "Бобора̀ци е село в Западна България.",
+    "lat": 42.469281,
+    "lon": 22.967958,
+    "qid": "Q1073669",
+    "title": "Бобораци",
+    "wiki": "bg:Бобораци"
+  },
+  "node/273817662": {
+    "description": "village in Kocherinovo municipality, Kyustendil oblast, Bulgaria",
+    "intro": "Цъ̀рвище е село в Западна България.",
+    "lat": 42.136603,
+    "lon": 22.967928,
+    "qid": "Q1086487",
+    "title": "Цървище",
+    "wiki": "bg:Цървище"
+  },
+  "node/273817720": {
+    "description": "village in Razlog municipality, Blagoevgrad oblast, Bulgaria",
+    "image": "Izgled Eleshnitsa.jpg",
+    "intro": "Елѐшница е село в Югозападна България.",
+    "lat": 41.867737,
+    "lon": 23.622485,
+    "qid": "Q2015019",
+    "title": "Елешница (област Благоевград)",
+    "wiki": "bg:Елешница (област Благоевград)"
+  },
+  "node/273817786": {
+    "description": "village in Radomir municipality, Pernik oblast, Bulgaria",
+    "image": "View of Chukovets Pernik Province.JPG",
+    "intro": "Чу̀ковец е село в Западна България.",
+    "lat": 42.418861,
+    "lon": 23.024841,
+    "qid": "Q1075592",
+    "title": "Чуковец (област Перник)",
+    "wiki": "bg:Чуковец (област Перник)"
+  },
+  "node/273818090": {
+    "description": "village in Samokov municipality, Sofia oblast, Bulgaria",
+    "image": "Belchin-center.jpg",
+    "intro": "Белчѝн е село в Западна България.",
+    "lat": 42.361759,
+    "lon": 23.380733,
+    "qid": "Q2012286",
+    "title": "Белчин",
+    "wiki": "bg:Белчин"
+  },
+  "node/273873080": {
+    "description": "village in Simitli municipality, Blagoevgrad oblast, Bulgaria",
+    "image": "Gradevo-church.jpg",
+    "intro": "Гра̀дево е село в Югозападна България.",
+    "lat": 41.919652,
+    "lon": 23.195836,
+    "qid": "Q2990172",
+    "title": "Градево",
+    "wiki": "bg:Градево"
+  },
+  "node/273873103": {
+    "description": "village in Yakoruda municipality, Blagoevgrad oblast, Bulgaria",
+    "intro": "Бу̀нцево е село в Югозападна България.",
+    "lat": 42.003753,
+    "lon": 23.71053,
+    "qid": "Q2653364",
+    "title": "Бунцево",
+    "wiki": "bg:Бунцево"
+  },
+  "node/273873109": {
+    "description": "village in Simitli municipality, Blagoevgrad oblast, Bulgaria",
+    "image": "Черква \"Св. Димитър\" - Сенокос.jpg",
+    "intro": "Сеноко̀с (изписване до 1945 година: Сѣнокосъ) е село в Югозападна България.",
+    "lat": 41.832434,
+    "lon": 23.228899,
+    "qid": "Q2654729",
+    "title": "Сенокос (област Благоевград)",
+    "wiki": "bg:Сенокос (област Благоевград)"
+  },
+  "node/273873119": {
+    "description": "village in Boboshevo municipality, Kyustendil oblast, Bulgaria",
+    "intro": "Цѝклово е село в Западна България.",
+    "lat": 42.205958,
+    "lon": 22.99338,
+    "qid": "Q1087050",
+    "title": "Циклово",
+    "wiki": "bg:Циклово"
+  },
+  "node/273873126": {
+    "description": "village in Belitsa municipality, Blagoevgrad oblast, Bulgaria",
+    "intro": "Ба̀бяк е село в Югозападна България.",
+    "lat": 41.955328,
+    "lon": 23.681105,
+    "qid": "Q2991305",
+    "title": "Бабяк",
+    "wiki": "bg:Бабяк"
+  },
+  "node/273873191": {
+    "description": "village in Blagoevgrad municipality, Blagoevgrad oblast, Bulgaria",
+    "intro": "Моща̀нец е село в Югозападна България.",
+    "lat": 41.96822,
+    "lon": 23.071958,
+    "qid": "Q2460563",
+    "title": "Мощанец",
+    "wiki": "bg:Мощанец"
+  },
+  "node/273873317": {
+    "description": "village in Pernik municipality, Pernik oblast, Bulgaria",
+    "image": "Bosnek mayor office.jpg",
+    "intro": "Боснѐк е село в Западна България.",
+    "lat": 42.495,
+    "lon": 23.180555555555557,
+    "qid": "Q1073459",
+    "title": "Боснек",
+    "wiki": "bg:Боснек"
+  },
+  "node/273873406": {
+    "description": "village in Simitli municipality, Blagoevgrad oblast, Bulgaria",
+    "intro": "Сухострѐл е село в Югозападна България.",
+    "lat": 41.843709,
+    "lon": 22.963141,
+    "qid": "Q2462745",
+    "title": "Сухострел",
+    "wiki": "bg:Сухострел"
+  },
+  "node/273873536": {
+    "description": "village in Samokov municipality, Sofia oblast, Bulgaria",
+    "image": "Черквата Свети Тодор в Драгушиново.jpg",
+    "intro": "Драгушѝново е село в Западна България.",
+    "lat": 42.368892,
+    "lon": 23.558822,
+    "qid": "Q2014314",
+    "title": "Драгушиново",
+    "wiki": "bg:Драгушиново"
+  },
+  "node/273873553": {
+    "description": "village in Velingrad municipality, Pazardzhik oblast, Bulgaria",
+    "intro": "А̀бланица е село в Южна България, община Велинград, област Пазарджик.",
+    "lat": 42.010209,
+    "lon": 23.857493,
+    "qid": "Q2454687",
+    "title": "Абланица (област Пазарджик)",
+    "wiki": "bg:Абланица (област Пазарджик)"
+  },
+  "node/273873620": {
+    "description": "village in Boboshevo municipality, Kyustendil oblast, Bulgaria",
+    "image": "Blazhievo-view.jpg",
+    "intro": "Блажиево е село в Западна България.",
+    "lat": 42.201021,
+    "lon": 23.044267,
+    "qid": "Q1084718",
+    "title": "Блажиево",
+    "wiki": "bg:Блажиево"
+  },
+  "node/273873645": {
+    "description": "village in Kostenets municipality, Sofia oblast, Bulgaria",
+    "intro": "Гола̀к е село в Западна България.",
+    "lat": 42.297226,
+    "lon": 23.967537,
+    "qid": "Q2013676",
+    "title": "Голак",
+    "wiki": "bg:Голак"
+  },
+  "node/273873656": {
+    "description": "village in Sapareva banya municipality, Kyustendil oblast, Bulgaria",
+    "image": "Saparevo-village.jpg",
+    "intro": "Сапарѐво е село в Западна България.",
+    "lat": 42.303211,
+    "lon": 23.287874,
+    "qid": "Q2462797",
+    "title": "Сапарево",
+    "wiki": "bg:Сапарево"
+  },
+  "node/273873701": {
+    "description": "village in Bobov dol municipality, Kyustendil oblast, Bulgaria",
+    "image": "Shatrovo-village-Bulgaria-war-monument.JPG",
+    "intro": "Шатро̀во е село в Западна България.",
+    "lat": 42.292709,
+    "lon": 22.976228,
+    "qid": "Q4520961",
+    "title": "Шатрово",
+    "wiki": "bg:Шатрово"
+  },
+  "node/273873796": {
+    "description": "village in Bobov dol municipality, Kyustendil oblast, Bulgaria",
+    "image": "Babino-village-Konyavska-mountain-Bulgaria.JPG",
+    "intro": "Ба̀бино е село в Западна България.",
+    "lat": 42.359364,
+    "lon": 22.969488,
+    "qid": "Q1083406",
+    "title": "Бабино",
+    "wiki": "bg:Бабино"
+  },
+  "node/273873883": {
+    "description": "village in Kocherinovo municipality, Kyustendil oblast, Bulgaria",
+    "intro": "Бура̀ново е село в Западна България.",
+    "lat": 42.091252,
+    "lon": 23.016253,
+    "qid": "Q4099360",
+    "title": "Бураново",
+    "wiki": "bg:Бураново"
+  },
+  "node/273873904": {
+    "description": "village in Simitli municipality, Blagoevgrad oblast, Bulgaria",
+    "image": "Mechkul St Peter and Paul Church.jpg",
+    "intro": "Мечку̀л е село в Югозападна България.",
+    "lat": 41.825063,
+    "lon": 23.197447,
+    "qid": "Q2460600",
+    "title": "Мечкул",
+    "wiki": "bg:Мечкул"
+  },
+  "node/273873924": {
+    "description": "village in Samokov municipality, Sofia oblast, Bulgaria",
+    "image": "Mayor-and-post-offices-in-Mala-Tsarkva.jpg",
+    "intro": "Ма̀ла цъ̀рква е курортно село в Западна България.",
+    "lat": 42.265865,
+    "lon": 23.509444,
+    "qid": "Q1003246",
+    "title": "Мала църква",
+    "wiki": "bg:Мала църква"
+  },
+  "node/273873930": {
+    "description": "village in Rila municipality, Kyustendil oblast, Bulgaria",
+    "image": "Pastra village, Bulgaria.JPG",
+    "intro": "Па̀стра е село в Западна България.",
+    "lat": 42.127106,
+    "lon": 23.220722,
+    "qid": "Q1085135",
+    "title": "Пастра",
+    "wiki": "bg:Пастра"
+  },
+  "node/273874007": {
+    "description": "village in Radomir municipality, Pernik oblast, Bulgaria",
+    "image": "Staro selo PK mayor's office 2.jpg",
+    "intro": "Ста̀ро сѐло е село в Западна България.",
+    "lat": 42.483147,
+    "lon": 23.100663,
+    "qid": "Q4440034",
+    "title": "Старо село (област Перник)",
+    "wiki": "bg:Старо село (област Перник)"
+  },
+  "node/273874014": {
+    "description": "village in Velingrad municipality, Pazardzhik oblast, Bulgaria",
+    "intro": "Бѝркова е село в Южна България.",
+    "lat": 41.984063,
+    "lon": 23.814897,
+    "qid": "Q1085365",
+    "title": "Биркова",
+    "wiki": "bg:Биркова"
+  },
+  "node/273874030": {
+    "description": "village in Sapareva banya municipality, Kyustendil oblast, Bulgaria",
+    "intro": "Ресѝлово е село в Западна България.",
+    "lat": 42.271658,
+    "lon": 23.190568,
+    "qid": "Q2462843",
+    "title": "Ресилово",
+    "wiki": "bg:Ресилово"
+  },
+  "node/273874045": {
+    "description": "village in Boboshevo municipality, Kyustendil oblast, Bulgaria",
+    "image": "Visoka Mogila view 2.jpg",
+    "intro": "Висо̀ка могѝла е село в Западна България.",
+    "lat": 42.192368,
+    "lon": 23.02324,
+    "qid": "Q1084449",
+    "title": "Висока могила",
+    "wiki": "bg:Висока могила"
+  },
+  "node/273874139": {
+    "description": "village in Kostenets municipality, Sofia oblast, Bulgaria",
+    "intro": "Подго̀рие е село в Западна България.",
+    "lat": 42.374768,
+    "lon": 23.769464,
+    "qid": "Q2019519",
+    "title": "Подгорие",
+    "wiki": "bg:Подгорие"
+  },
+  "node/273874251": {
+    "description": "village in Blagoevgrad municipality, Blagoevgrad oblast, Bulgaria",
+    "intro": "Церо̀во е село в Югозападна България.",
+    "lat": 41.959047,
+    "lon": 23.127212,
+    "qid": "Q4505324",
+    "title": "Церово (област Благоевград)",
+    "wiki": "bg:Церово (област Благоевград)"
+  },
+  "node/273874280": {
+    "description": "village in Boboshevo municipality, Kyustendil oblast, Bulgaria",
+    "image": "Badino Center.JPG",
+    "intro": "Ба̀дино е село в Западна България.",
+    "lat": 42.17625,
+    "lon": 23.103893,
+    "qid": "Q1084629",
+    "title": "Бадино",
+    "wiki": "bg:Бадино"
+  },
+  "node/273874286": {
+    "description": "village in Boboshevo municipality, Kyustendil oblast, Bulgaria",
+    "image": "Usoyka 2009 20090407 004.JPG",
+    "intro": "Усо̀йка е село в Югозападна България.",
+    "lat": 42.192272,
+    "lon": 23.059808,
+    "qid": "Q1086579",
+    "title": "Усойка",
+    "wiki": "bg:Усойка"
+  },
+  "node/273874304": {
+    "description": "village in Ihtiman municipality, Sofia oblast, Bulgaria",
+    "image": "Muhovo-centre.jpg",
+    "intro": "Му̀хово е село в Западна България.",
+    "lat": 42.420835,
+    "lon": 23.996454,
+    "qid": "Q687298",
+    "title": "Мухово",
+    "wiki": "bg:Мухово"
+  },
+  "node/273874316": {
+    "description": "city in Bansko municipality, Blagoevgrad oblast, Bulgaria",
+    "image": "Dobrinishte TodorBozhinov (2).JPG",
+    "intro": "Добрѝнище е град, балнеолечебен и зимен курорт в Югозападна България.",
+    "lat": 41.820999,
+    "lon": 23.563445,
+    "qid": "Q407377",
+    "title": "Добринище",
+    "wiki": "bg:Добринище"
+  },
+  "node/273874460": {
+    "description": "village in Belovo municipality, Pazardzhik oblast, Bulgaria",
+    "image": "Belmeken - panoramio.jpg",
+    "intro": "Сѐстримо е село в Южна България.",
+    "lat": 42.213977,
+    "lon": 23.92549,
+    "qid": "Q1086676",
+    "title": "Сестримо",
+    "wiki": "bg:Сестримо"
+  },
+  "node/273874495": {
+    "description": "village in Samokov municipality, Sofia oblast, Bulgaria",
+    "image": "Alino-center.jpg",
+    "intro": "Алино е село в Западна България.",
+    "lat": 42.399823,
+    "lon": 23.383051,
+    "qid": "Q2011741",
+    "title": "Алино",
+    "wiki": "bg:Алино"
+  },
+  "node/273874567": {
+    "description": "village in Boboshevo municipality, Kyustendil oblast, Bulgaria",
+    "intro": "Ка̀меник е село в Западна България.",
+    "lat": 42.218087,
+    "lon": 23.01832,
+    "qid": "Q4210881",
+    "title": "Каменик",
+    "wiki": "bg:Каменик"
+  },
+  "node/273874635": {
+    "description": "village in Samokov municipality, Sofia oblast, Bulgaria",
+    "image": "Shiroki-dol-mayor.JPG",
+    "intro": "Широ̀ки дол е село в Западна България.",
+    "lat": 42.389233,
+    "lon": 23.521784,
+    "qid": "Q2022425",
+    "title": "Широки дол",
+    "wiki": "bg:Широки дол"
+  },
+  "node/273874743": {
+    "description": "village in Rila municipality, Kyustendil oblast, Bulgaria",
+    "intro": "Па̀дала е село в Западна България.",
+    "lat": 42.143272,
+    "lon": 23.191338,
+    "qid": "Q1086811",
+    "title": "Падала",
+    "wiki": "bg:Падала"
+  },
+  "node/273874856": {
+    "description": "village in Blagoevgrad municipality, Blagoevgrad oblast, Bulgaria",
+    "intro": "Бѐло полѐ (изписване до 1945 година: Бѣло поле) е село в Югозападна България.",
+    "lat": 42.032353,
+    "lon": 23.048443,
+    "qid": "Q2652961",
+    "title": "Бело поле (област Благоевград)",
+    "wiki": "bg:Бело поле (област Благоевград)"
+  },
+  "node/273874859": {
+    "description": "village in Blagoevgrad municipality, Blagoevgrad oblast, Bulgaria",
+    "intro": "Дѐлвино е село в Югозападна България.",
+    "lat": 42.022445,
+    "lon": 23.132054,
+    "qid": "Q4157037",
+    "title": "Делвино (област Благоевград)",
+    "wiki": "bg:Делвино (област Благоевград)"
+  },
+  "node/273874947": {
+    "description": "village in Blagoevgrad municipality, Blagoevgrad oblast, Bulgaria",
+    "intro": "Покровнѝк е село в Югозападна България.",
+    "lat": 41.982286,
+    "lon": 23.053842,
+    "qid": "Q2462829",
+    "title": "Покровник",
+    "wiki": "bg:Покровник"
+  },
+  "node/273874948": {
+    "description": "village in Belitsa municipality, Blagoevgrad oblast, Bulgaria",
+    "intro": "Лю̀тово е село в Югозападна България.",
+    "lat": 41.945667,
+    "lon": 23.631793,
+    "qid": "Q2461503",
+    "title": "Лютово",
+    "wiki": "bg:Лютово"
+  },
+  "node/273874959": {
+    "description": "village in Radomir municipality, Pernik oblast, Bulgaria",
+    "intro": "Коша̀рите е село в Западна България.",
+    "lat": 42.490427,
+    "lon": 22.954577,
+    "qid": "Q1074329",
+    "title": "Кошарите",
+    "wiki": "bg:Кошарите"
+  },
+  "node/273874983": {
+    "description": "village in Rila municipality, Kyustendil oblast, Bulgaria",
+    "image": "Smochevo townhall.JPG",
+    "intro": "Смочѐво е село в Западна България.",
+    "lat": 42.148008,
+    "lon": 23.095208,
+    "qid": "Q1086544",
+    "title": "Смочево",
+    "wiki": "bg:Смочево"
+  },
+  "node/273875048": {
+    "description": "village in Radomir municipality, Pernik oblast, Bulgaria",
+    "image": "Dren Panorama.jpg",
+    "intro": "Дрен е село в Западна България.",
+    "lat": 42.409011,
+    "lon": 23.159731,
+    "qid": "Q1074204",
+    "title": "Дрен (област Перник)",
+    "wiki": "bg:Дрен (област Перник)"
+  },
+  "node/273875056": {
+    "description": "village in Velingrad municipality, Pazardzhik oblast, Bulgaria",
+    "intro": "Аленда̀рова е село в Южна България.",
+    "lat": 42.020367,
+    "lon": 23.88186,
+    "qid": "Q4062098",
+    "title": "Алендарова",
+    "wiki": "bg:Алендарова"
+  },
+  "node/273875080": {
+    "description": "village in Yakoruda municipality, Blagoevgrad oblast, Bulgaria",
+    "intro": "Смо̀лево е село в Югозападна България.",
+    "lat": 42.017582,
+    "lon": 23.768292,
+    "qid": "Q2654675",
+    "title": "Смолево",
+    "wiki": "bg:Смолево"
+  },
+  "node/273875102": {
+    "description": "village in Belovo municipality, Pazardzhik oblast, Bulgaria",
+    "image": "МоминаКлисураИзглед.jpg",
+    "intro": "Мо̀мина клису̀ра е село в община Белово, област Пазарджик.",
+    "lat": 42.227627,
+    "lon": 23.976041,
+    "qid": "Q1086524",
+    "title": "Момина клисура (село)",
+    "wiki": "bg:Момина клисура (село)"
+  },
+  "node/273875124": {
+    "description": "village in Yakoruda municipality, Blagoevgrad oblast, Bulgaria",
+    "image": "Avramovo, Bulgaria 01.jpg",
+    "intro": "Авра̀мово е село в Югозападна България.",
+    "lat": 42.03095,
+    "lon": 23.811835,
+    "qid": "Q2653396",
+    "title": "Аврамово (област Благоевград)",
+    "wiki": "bg:Аврамово (област Благоевград)"
+  },
+  "node/273875126": {
+    "description": "village in Samokov municipality, Sofia oblast, Bulgaria",
+    "image": "Zlokuchene (sofia) Iskur.JPG",
+    "intro": "Злоку̀чене е село в Западна България.",
+    "lat": 42.392355,
+    "lon": 23.555535,
+    "qid": "Q2015891",
+    "title": "Злокучене (Софийска област)",
+    "wiki": "bg:Злокучене (Софийска област)"
+  },
+  "node/273875644": {
+    "description": "village in Blagoevgrad municipality, Blagoevgrad oblast, Bulgaria",
+    "intro": "Ма̀рулево е малко село в Югозападна България на около 8 km източно от Благоевград.",
+    "lat": 42.002049,
+    "lon": 23.168017,
+    "qid": "Q2460706",
+    "title": "Марулево",
+    "wiki": "bg:Марулево"
+  },
+  "node/273875645": {
+    "description": "village in Simitli municipality, Blagoevgrad oblast, Bulgaria",
+    "image": "Pomaks during Ramazan Bayram at Dolno Osenovo.jpg",
+    "intro": "До̀лно Осеново е село в Югозападна България.",
+    "lat": 41.955211,
+    "lon": 23.240642,
+    "qid": "Q2456289",
+    "title": "Долно Осеново",
+    "wiki": "bg:Долно Осеново"
+  },
+  "node/273875767": {
+    "description": "village in Bobov dol municipality, Kyustendil oblast, Bulgaria",
+    "intro": "Ло̀квата е село в Западна България.",
+    "lat": 42.233406,
+    "lon": 22.962646,
+    "qid": "Q1085052",
+    "title": "Локвата",
+    "wiki": "bg:Локвата"
+  },
+  "node/273876513": {
+    "description": "village in Blagoevgrad municipality, Blagoevgrad oblast, Bulgaria",
+    "image": "Zelendol view 1 Rila.jpg",
+    "intro": "Зелѐндол е село в Югозападна България.",
+    "lat": 42.009475,
+    "lon": 23.031509,
+    "qid": "Q2653496",
+    "title": "Зелендол",
+    "wiki": "bg:Зелендол"
+  },
+  "node/273876563": {
+    "description": "village in Simitli municipality, Blagoevgrad oblast, Bulgaria",
+    "intro": "Полѐна е село в Югозападна България.",
+    "lat": 41.846737,
+    "lon": 23.108279,
+    "qid": "Q2460938",
+    "title": "Полена",
+    "wiki": "bg:Полена"
+  },
+  "node/273876578": {
+    "description": "village in Ihtiman municipality, Sofia oblast, Bulgaria",
+    "image": "Cherniovo E1.jpg",
+    "intro": "Черньо̀во е село в Западна България.",
+    "lat": 42.414139,
+    "lon": 23.763343,
+    "qid": "Q2022419",
+    "title": "Черньово",
+    "wiki": "bg:Черньово"
+  },
+  "node/273876674": {
+    "description": "village in Boboshevo municipality, Kyustendil oblast, Bulgaria",
+    "intro": "Добро̀во е село в Западна България.",
+    "lat": 42.172183,
+    "lon": 22.979198,
+    "qid": "Q1084728",
+    "title": "Доброво",
+    "wiki": "bg:Доброво"
+  },
+  "node/273876690": {
+    "description": "village in Samokov municipality, Sofia oblast, Bulgaria",
+    "image": "BeliIskar.jpg",
+    "intro": "Бѐли Искър е село в Западна България.",
+    "lat": 42.271639,
+    "lon": 23.538411,
+    "qid": "Q2011450",
+    "title": "Бели Искър",
+    "wiki": "bg:Бели Искър"
+  },
+  "node/273876722": {
+    "description": "village in Dupnitsa municipality, Kyustendil oblast, Bulgaria",
+    "intro": "Пала̀тово е село в Западна България.",
+    "lat": 42.255,
+    "lon": 23.033333333333335,
+    "qid": "Q4342472",
+    "title": "Палатово",
+    "wiki": "bg:Палатово"
+  },
+  "node/273876790": {
+    "description": "village in Kocherinovo municipality, Kyustendil oblast, Bulgaria",
+    "intro": "Боровѐц е село в Западна България.",
+    "lat": 42.106849,
+    "lon": 23.017228,
+    "qid": "Q1083681",
+    "title": "Боровец (област Кюстендил)",
+    "wiki": "bg:Боровец (област Кюстендил)"
+  },
+  "node/273876823": {
+    "description": "village in Belitsa municipality, Blagoevgrad oblast, Bulgaria",
+    "intro": "Ку̀зьово е село в Югозападна България.",
+    "lat": 41.939035,
+    "lon": 23.655931,
+    "qid": "Q2654224",
+    "title": "Кузьово",
+    "wiki": "bg:Кузьово"
+  },
+  "node/273876854": {
+    "description": "village in Bobov dol municipality, Kyustendil oblast, Bulgaria",
+    "intro": "Ма̀ли Въ̀рбовник е село в Западна България.",
+    "lat": 42.246839,
+    "lon": 22.992144,
+    "qid": "Q1085064",
+    "title": "Мали Върбовник",
+    "wiki": "bg:Мали Върбовник"
+  },
+  "node/273876885": {
+    "description": "village in Bansko municipality, Blagoevgrad oblast, Bulgaria",
+    "image": "Mesta-village-center.jpg",
+    "intro": "Мѐста е село в Югозападна България, община Банско, област Благоевград.",
+    "lat": 41.760934,
+    "lon": 23.6725,
+    "qid": "Q2654032",
+    "title": "Места (село)",
+    "wiki": "bg:Места (село)"
+  },
+  "node/273876926": {
+    "description": "village in Radomir municipality, Pernik oblast, Bulgaria",
+    "image": "Entrance road to Kasilag, Pernik Province.JPG",
+    "intro": "Ка̀силаг е село в Западна България.",
+    "lat": 42.424318,
+    "lon": 22.974254,
+    "qid": "Q1074184",
+    "title": "Касилаг",
+    "wiki": "bg:Касилаг"
+  },
+  "node/273876941": {
+    "description": "village in Bobov dol municipality, Kyustendil oblast, Bulgaria",
+    "image": "Korkina-village-Bulgaria.JPG",
+    "intro": "Коркѝна е село в Западна България.",
+    "lat": 42.319263,
+    "lon": 22.955452,
+    "qid": "Q1084017",
+    "title": "Коркина",
+    "wiki": "bg:Коркина"
+  },
+  "node/273876992": {
+    "description": "village in Razlog municipality, Blagoevgrad oblast, Bulgaria",
+    "intro": "Бачѐво е село в Югозападна България.",
+    "lat": 41.921555,
+    "lon": 23.452763,
+    "qid": "Q2653385",
+    "title": "Бачево",
+    "wiki": "bg:Бачево"
+  },
+  "node/273877082": {
+    "description": "village in Dupnitsa municipality, Kyustendil oblast, Bulgaria",
+    "intro": "Кра̀йни дол е село в Западна България.",
+    "lat": 42.198922,
+    "lon": 23.087322,
+    "qid": "Q1083333",
+    "title": "Крайни дол",
+    "wiki": "bg:Крайни дол"
+  },
+  "node/273877131": {
+    "description": "village in Kostenets municipality, Sofia oblast, Bulgaria",
+    "image": "GornaVasilitsa.jpg",
+    "intro": "Го̀рна Василѝца е село в Западна България.",
+    "lat": 42.347086,
+    "lon": 23.850971,
+    "qid": "Q2455933",
+    "title": "Горна Василица",
+    "wiki": "bg:Горна Василица"
+  },
+  "node/273877174": {
+    "description": "village in Dupnitsa municipality, Kyustendil oblast, Bulgaria",
+    "intro": "Грама̀де е село в Западна България.",
+    "lat": 42.216716,
+    "lon": 23.037646,
+    "qid": "Q4147630",
+    "title": "Грамаде (област Кюстендил)",
+    "wiki": "bg:Грамаде (област Кюстендил)"
+  },
+  "node/273877182": {
+    "description": "village in Samokov municipality, Sofia oblast, Bulgaria",
+    "image": "Nativity-of-the-Theotokos-Church.jpg",
+    "intro": "Ма̀рица е село в Западна България.",
+    "lat": 42.306348,
+    "lon": 23.704077,
+    "qid": "Q938341",
+    "title": "Марица (село)",
+    "wiki": "bg:Марица (село)"
+  },
+  "node/273877424": {
+    "description": "village in Ihtiman municipality, Sofia oblast, Bulgaria",
+    "image": "Borika E24.jpg",
+    "intro": "Борѝка е село в Западна България.",
+    "lat": 42.487529,
+    "lon": 23.660962,
+    "qid": "Q2012062",
+    "title": "Борика (Софийска област)",
+    "wiki": "bg:Борика (Софийска област)"
+  },
+  "node/273877529": {
+    "description": "village in Yakoruda municipality, Blagoevgrad oblast, Bulgaria",
+    "image": "Bel kamen.jpg",
+    "intro": "Бел ка̀мен е село в Югозападна България.",
+    "lat": 41.997174,
+    "lon": 23.745216,
+    "qid": "Q2653359",
+    "title": "Бел камен",
+    "wiki": "bg:Бел камен"
+  },
+  "node/273877667": {
+    "description": "village in Bobov dol municipality, Kyustendil oblast, Bulgaria",
+    "intro": "Ма̀ло сѐло е село в Западна България.",
+    "lat": 42.314477,
+    "lon": 23.04217,
+    "qid": "Q2058425",
+    "title": "Мало село",
+    "wiki": "bg:Мало село"
+  },
+  "node/273877705": {
+    "description": "village in Blagoevgrad municipality, Blagoevgrad oblast, Bulgaria",
+    "intro": "Лешко̀ е село в Югозападна България.",
+    "lat": 41.931823,
+    "lon": 22.978794,
+    "qid": "Q2654023",
+    "title": "Лешко",
+    "wiki": "bg:Лешко"
+  },
+  "node/273878592": {
+    "description": "village in Razlog municipality, Blagoevgrad oblast, Bulgaria",
+    "intro": "До̀лно Дра̀глище е село в Югозападна България.",
+    "lat": 41.934922,
+    "lon": 23.514158,
+    "qid": "Q2990190",
+    "title": "Долно Драглище",
+    "wiki": "bg:Долно Драглище"
+  },
+  "node/273878637": {
+    "description": "village in Samokov municipality, Sofia oblast, Bulgaria",
+    "image": "MadjarePanorama.jpg",
+    "intro": "Ма̀джаре е село в Югозападна България.",
+    "lat": 42.266659,
+    "lon": 23.499324,
+    "qid": "Q2017609",
+    "title": "Маджаре",
+    "wiki": "bg:Маджаре"
+  },
+  "node/273878825": {
+    "description": "village in Belitsa municipality, Blagoevgrad oblast, Bulgaria",
+    "image": "Горно Краище.JPG",
+    "intro": "Го̀рно Кра̀ище (от 1982 до 1993 година Бойка) е село в Югозападна България.",
+    "lat": 41.902775,
+    "lon": 23.590362,
+    "qid": "Q2654074",
+    "title": "Горно Краище",
+    "wiki": "bg:Горно Краище"
+  },
+  "node/273878871": {
+    "description": "village in Dupnitsa municipality, Kyustendil oblast, Bulgaria",
+    "image": "Църква \"Св Никола\" в с. Баланово.jpg",
+    "intro": "Бала̀ново е село в Западна България.",
+    "lat": 42.248338,
+    "lon": 23.058526,
+    "qid": "Q4076396",
+    "title": "Баланово",
+    "wiki": "bg:Баланово"
+  },
+  "node/273878930": {
+    "description": "village in Bobov dol municipality, Kyustendil oblast, Bulgaria",
+    "intro": "До̀листово е село в югозападна България.",
+    "lat": 42.303012,
+    "lon": 23.010629,
+    "qid": "Q1084170",
+    "title": "Долистово",
+    "wiki": "bg:Долистово"
+  },
+  "node/273878941": {
+    "description": "village in Samokov municipality, Sofia oblast, Bulgaria",
+    "intro": "Лѝсец е село в Западна България.",
+    "lat": 42.42353,
+    "lon": 23.232423,
+    "qid": "Q4263083",
+    "title": "Лисец (Софийска област)",
+    "wiki": "bg:Лисец (Софийска област)"
+  },
+  "node/273878994": {
+    "description": "village in Dupnitsa municipality, Kyustendil oblast, Bulgaria",
+    "image": "Dyakovo-church-Sveta-Bogoroditsa-1.jpg",
+    "intro": "Дяко̀во е село в Западна България.",
+    "lat": 42.336045,
+    "lon": 23.082659,
+    "qid": "Q1084531",
+    "title": "Дяково",
+    "wiki": "bg:Дяково"
+  },
+  "node/273879172": {
+    "description": "village in Septemvri municipality, Pazardzhik oblast, Bulgaria",
+    "image": "Gorno-Varshilo-view.jpg",
+    "intro": "Го̀рно вършѝло е село в Южна България.",
+    "lat": 42.331627,
+    "lon": 24.003425,
+    "qid": "Q1085437",
+    "title": "Горно Вършило",
+    "wiki": "bg:Горно Вършило"
+  },
+  "node/273879192": {
+    "description": "village in Kostenets municipality, Sofia oblast, Bulgaria",
+    "image": "Mayor-office-in-Ochusha.jpg",
+    "intro": "Очу̀ша е село в Западна България.",
+    "lat": 42.387862,
+    "lon": 23.724768,
+    "qid": "Q2018888",
+    "title": "Очуша",
+    "wiki": "bg:Очуша"
+  },
+  "node/273879347": {
+    "description": "village in Razlog municipality, Blagoevgrad oblast, Bulgaria",
+    "image": "Saint George Church in Banya, Blagoevgrad Province.jpg",
+    "intro": "Ба̀ня е село в Югозападна България.",
+    "lat": 41.882626,
+    "lon": 23.522653,
+    "qid": "Q2487502",
+    "title": "Баня (област Благоевград)",
+    "wiki": "bg:Баня (област Благоевград)"
+  },
+  "node/273879571": {
+    "description": "village in Kresna municipality, Blagoevgrad oblast, Bulgaria",
+    "image": "Stara Kresna, Bulgaria (Unsplash).jpg",
+    "intro": "Ста̀ра Крѐсна (изписване до 1945 година: Стара Крѣсна) е село в Югозападна България.",
+    "lat": 41.789107,
+    "lon": 23.180023,
+    "qid": "Q2598096",
+    "title": "Стара Кресна",
+    "wiki": "bg:Стара Кресна"
+  },
+  "node/273879618": {
+    "description": "village in Bansko municipality, Blagoevgrad oblast, Bulgaria",
+    "image": "Gostun entrance.jpg",
+    "intro": "Госту̀н е село в Югозападна България, част от община Банско, област Благоевград.",
+    "lat": 41.798744,
+    "lon": 23.690186,
+    "qid": "Q2653895",
+    "title": "Гостун (село)",
+    "wiki": "bg:Гостун (село)"
+  },
+  "node/273879656": {
+    "description": "village in Samokov municipality, Sofia oblast, Bulgaria",
+    "image": "Yarlovo-Church.jpg",
+    "intro": "Ярлово е село в Западна България.",
+    "lat": 42.47009,
+    "lon": 23.275611,
+    "qid": "Q2463119",
+    "title": "Ярлово",
+    "wiki": "bg:Ярлово"
+  },
+  "node/273879703": {
+    "description": "village in Belovo municipality, Pazardzhik oblast, Bulgaria",
+    "image": "East of Belovo in Bulgaria 03.JPG",
+    "intro": "Га̀бровица е село в Южна България.",
+    "lat": 42.253457,
+    "lon": 23.899878,
+    "qid": "Q1085376",
+    "title": "Габровица",
+    "wiki": "bg:Габровица"
+  },
+  "node/273879705": {
+    "description": "village in Boboshevo municipality, Kyustendil oblast, Bulgaria",
+    "intro": "Ву̀ково е село в Западна България.",
+    "lat": 42.193834,
+    "lon": 22.969083,
+    "qid": "Q2653647",
+    "title": "Вуково",
+    "wiki": "bg:Вуково"
+  },
+  "node/273879874": {
+    "description": "village in Ihtiman municipality, Sofia oblast, Bulgaria",
+    "intro": "Поля̀нци е село в Западна България.",
+    "lat": 42.422163,
+    "lon": 23.736619,
+    "qid": "Q2019850",
+    "title": "Полянци",
+    "wiki": "bg:Полянци"
+  },
+  "node/273879904": {
+    "description": "village in Ihtiman municipality, Sofia oblast, Bulgaria",
+    "intro": "Нѐйкьовец е село в Западна България.",
+    "lat": 42.430467,
+    "lon": 24.035374,
+    "qid": "Q12133279",
+    "title": "Нейкьовец",
+    "wiki": "bg:Нейкьовец"
+  },
+  "node/273879906": {
+    "description": "village in Ihtiman municipality, Sofia oblast, Bulgaria",
+    "intro": "Лю̀бница е село в Западна България.",
+    "lat": 42.402165,
+    "lon": 23.970837,
+    "qid": "Q4271722",
+    "title": "Любница",
+    "wiki": "bg:Любница"
+  },
+  "node/273879921": {
+    "description": "village in Belitsa municipality, Blagoevgrad oblast, Bulgaria",
+    "intro": "Гъ̀лъбово е село в Югозападна България.",
+    "lat": 41.970696,
+    "lon": 23.65423,
+    "qid": "Q2459396",
+    "title": "Гълъбово (област Благоевград)",
+    "wiki": "bg:Гълъбово (област Благоевград)"
+  },
+  "node/273879939": {
+    "description": "village in Belovo municipality, Pazardzhik oblast, Bulgaria",
+    "image": "Akandzhievo Municipality office.JPG",
+    "intro": "Аканджѝево е село в Южна България.",
+    "lat": 42.249537,
+    "lon": 24.044226,
+    "qid": "Q2063625",
+    "title": "Аканджиево",
+    "wiki": "bg:Аканджиево"
+  },
+  "node/273880004": {
+    "description": "village in Yakoruda municipality, Blagoevgrad oblast, Bulgaria",
+    "intro": "Кона̀рско е село в Югозападна България.",
+    "lat": 42.016779,
+    "lon": 23.722919,
+    "qid": "Q2653836",
+    "title": "Конарско",
+    "wiki": "bg:Конарско"
+  },
+  "node/273880018": {
+    "description": "village in Velingrad municipality, Pazardzhik oblast, Bulgaria",
+    "intro": "Бу̀трева е село в Южна България.",
+    "lat": 42.005715,
+    "lon": 23.80065,
+    "qid": "Q1088053",
+    "title": "Бутрева",
+    "wiki": "bg:Бутрева"
+  },
+  "node/273880071": {
+    "description": "village in Velingrad municipality, Pazardzhik oblast, Bulgaria",
+    "intro": "Бо̀зьова е село в Южна България.",
+    "lat": 41.935175,
+    "lon": 23.761848,
+    "qid": "Q2454645",
+    "title": "Бозьова",
+    "wiki": "bg:Бозьова"
+  },
+  "node/273880284": {
+    "description": "village in Belitsa municipality, Blagoevgrad oblast, Bulgaria",
+    "intro": "Черѐшово е село в Югозападна България.",
+    "lat": 41.94968,
+    "lon": 23.708939,
+    "qid": "Q2463896",
+    "title": "Черешово (област Благоевград)",
+    "wiki": "bg:Черешово (област Благоевград)"
+  },
+  "node/273880398": {
+    "description": "village in Dupnitsa municipality, Kyustendil oblast, Bulgaria",
+    "intro": "Пиперѐво е село в Западна България, част от община Дупница в област Кюстендил.",
+    "lat": 42.287885,
+    "lon": 23.113826,
+    "qid": "Q1088094",
+    "title": "Пиперево",
+    "wiki": "bg:Пиперево"
+  },
+  "node/273880500": {
+    "description": "village in Radomir municipality, Pernik oblast, Bulgaria",
+    "image": "Municipality office in Kondofrey, Bulgaria.JPG",
+    "intro": "Кондофрѐй е село в Западна България.",
+    "lat": 42.427174,
+    "lon": 23.006143,
+    "qid": "Q1073707",
+    "title": "Кондофрей",
+    "wiki": "bg:Кондофрей"
+  },
+  "node/273880580": {
+    "description": "village in Ihtiman municipality, Sofia oblast, Bulgaria",
+    "image": "Verinsko E25.jpg",
+    "intro": "Вѐринско е село в Западна България.",
+    "lat": 42.479346,
+    "lon": 23.754447,
+    "qid": "Q2012963",
+    "title": "Веринско",
+    "wiki": "bg:Веринско"
+  },
+  "node/273880633": {
+    "description": "village in Samokov municipality, Sofia oblast, Bulgaria",
+    "image": "Novo-selo-sofia-district-mayors.jpg",
+    "intro": "Но̀во сѐло е село в Западна България.",
+    "lat": 42.395284,
+    "lon": 23.634974,
+    "qid": "Q2018797",
+    "title": "Ново село (Софийска област)",
+    "wiki": "bg:Ново село (Софийска област)"
+  },
+  "node/273880800": {
+    "description": "village in Radomir municipality, Pernik oblast, Bulgaria",
+    "intro": "Друга̀н е село в Западна България.",
+    "lat": 42.475174,
+    "lon": 23.067049,
+    "qid": "Q1073507",
+    "title": "Друган",
+    "wiki": "bg:Друган"
+  },
+  "node/273880983": {
+    "description": "village in Velingrad municipality, Pazardzhik oblast, Bulgaria",
+    "image": "Село Света Петка - община Велинград.JPG",
+    "intro": "Света̀ Пѐтка е село в Южна България.",
+    "lat": 42.037962,
+    "lon": 23.874473,
+    "qid": "Q4410260",
+    "title": "Света Петка (област Пазарджик)",
+    "wiki": "bg:Света Петка (област Пазарджик)"
+  },
+  "node/273881024": {
+    "description": "village in Simitli municipality, Blagoevgrad oblast, Bulgaria",
+    "intro": "Брежа̀ни е село в Югозападна България, в община Симитли, област Благоевград.",
+    "lat": 41.863271,
+    "lon": 23.18606,
+    "qid": "Q910106",
+    "title": "Брежани",
+    "wiki": "bg:Брежани"
+  },
+  "node/273881050": {
+    "description": "village in Samokov municipality, Sofia oblast, Bulgaria",
+    "image": "Dolni-Okol-from-the-West.jpg",
+    "intro": "До̀лни Око̀л е село в Западна България.",
+    "lat": 42.486039,
+    "lon": 23.500472,
+    "qid": "Q12101896",
+    "title": "Долни Окол",
+    "wiki": "bg:Долни Окол"
+  },
+  "node/273881136": {
+    "description": "village in Bobov dol municipality, Kyustendil oblast, Bulgaria",
+    "intro": "Паничаре́во е село в Западна България, област Кюстендил, община Бобов дол.",
+    "lat": 42.284434,
+    "lon": 22.991684,
+    "qid": "Q1086601",
+    "title": "Паничарево",
+    "wiki": "bg:Паничарево"
+  },
+  "node/273881173": {
+    "description": "village in Radomir municipality, Pernik oblast, Bulgaria",
+    "image": "Stefanovo.jpg",
+    "intro": "Стѐфаново е село в Западна България.",
+    "lat": 42.480989,
+    "lon": 23.024409,
+    "qid": "Q4442484",
+    "title": "Стефаново (област Перник)",
+    "wiki": "bg:Стефаново (област Перник)"
+  },
+  "node/273881188": {
+    "description": "village in Samokov municipality, Sofia oblast, Bulgaria",
+    "image": "GovedartsiHiuses.jpg",
+    "intro": "Говеда̀рци е село в Югозападна България.",
+    "lat": 42.26536,
+    "lon": 23.482128,
+    "qid": "Q2457696",
+    "title": "Говедарци",
+    "wiki": "bg:Говедарци"
+  },
+  "node/273881207": {
+    "description": "village in Boboshevo municipality, Kyustendil oblast, Bulgaria",
+    "intro": "Со̀пово е село в Западна България.",
+    "lat": 42.174034,
+    "lon": 23.024187,
+    "qid": "Q4428938",
+    "title": "Сопово",
+    "wiki": "bg:Сопово"
+  },
+  "node/273881265": {
+    "description": "village in Radomir municipality, Pernik oblast, Bulgaria",
+    "intro": "Владѝмир е село в Западна България.",
+    "lat": 42.442428,
+    "lon": 23.082584,
+    "qid": "Q4113020",
+    "title": "Владимир (село)",
+    "wiki": "bg:Владимир (село)"
+  },
+  "node/273881309": {
+    "description": "village in Ihtiman municipality, Sofia oblast, Bulgaria",
+    "image": "Mirovo-SF-mayors-school.jpg",
+    "intro": "Мѝрово е село в Западна България - то е разположено на 50 км югоизточно от София, в Община Ихтиман, Софийска област.",
+    "lat": 42.385188,
+    "lon": 23.874074,
+    "qid": "Q4295921",
+    "title": "Мирово (Софийска област)",
+    "wiki": "bg:Мирово (Софийска област)"
+  },
+  "node/273881314": {
+    "description": "village in Belitsa municipality, Blagoevgrad oblast, Bulgaria",
+    "intro": "Пала̀тик е село в Югозападна България.",
+    "lat": 41.91037,
+    "lon": 23.668172,
+    "qid": "Q2654293",
+    "title": "Палатик",
+    "wiki": "bg:Палатик"
+  },
+  "node/273881346": {
+    "description": "village in Radomir municipality, Pernik oblast, Bulgaria",
+    "image": "Municipality office in Galabnik.JPG",
+    "intro": "Гъ̀лъбник е село в Западна България.",
+    "lat": 42.402529,
+    "lon": 23.079113,
+    "qid": "Q1073619",
+    "title": "Гълъбник",
+    "wiki": "bg:Гълъбник"
+  },
+  "node/273881367": {
+    "description": "village in Ihtiman municipality, Sofia oblast, Bulgaria",
+    "image": "Jivkovo-sofia-district-view.jpg",
+    "intro": "Жѝвково е село в Югозападна България, в Община Ихтиман, Софийска област.",
+    "lat": 42.447454,
+    "lon": 23.754574,
+    "qid": "Q4179847",
+    "title": "Живково (Софийска област)",
+    "wiki": "bg:Живково (Софийска област)"
+  },
+  "node/273881370": {
+    "description": "village in Samokov municipality, Sofia oblast, Bulgaria",
+    "image": "P6170215.JPG",
+    "intro": "Райо̀во е село в Западна България, община Самоков, Софийска област.",
+    "lat": 42.374766,
+    "lon": 23.495171,
+    "qid": "Q2020484",
+    "title": "Райово",
+    "wiki": "bg:Райово"
+  },
+  "node/273881455": {
+    "description": "village in Kocherinovo municipality, Kyustendil oblast, Bulgaria",
+    "image": "Църква Бараково 2.jpg",
+    "intro": "Бара̀ково е село в Западна България.",
+    "lat": 42.063157,
+    "lon": 23.059921,
+    "qid": "Q2653100",
+    "title": "Бараково",
+    "wiki": "bg:Бараково"
+  },
+  "node/273881462": {
+    "description": "village in Blagoevgrad Province, Bulgaria",
+    "intro": "Езерѐц е махала на пиринското село Ощава, община Кресна, област Благоевград, България.",
+    "lat": 41.795008333333,
+    "lon": 23.251083333333,
+    "qid": "Q12073257",
+    "title": "Езерец (Пирин)",
+    "wiki": "bg:Езерец (Пирин)"
+  },
+  "node/273881628": {
+    "description": "village in Dupnitsa municipality, Kyustendil oblast, Bulgaria",
+    "image": "Църква \"Св. Петка\" в с. Яхиново 02.jpg",
+    "intro": "Яхѝново е село в Западна България, община Дупница, област Кюстендил.",
+    "lat": 42.288816,
+    "lon": 23.142277,
+    "qid": "Q1085845",
+    "title": "Яхиново",
+    "wiki": "bg:Яхиново"
+  },
+  "node/274078063": {
+    "description": "highest point of Pirin mountain",
+    "image": "Vihren, Pirin National Park 01.JPG",
+    "intro": "Вѝхрен (до 29 юни 1942 г. Елтепе, Ел-тепе) е най-високият връх на Пирин.",
+    "lat": 41.766388888889,
+    "lon": 23.399444444444,
+    "qid": "Q1140684",
+    "title": "Вихрен",
+    "wiki": "bg:Вихрен"
+  },
+  "node/274078137": {
+    "description": "mountain in Bulgaria",
+    "image": "Urdini ezera.JPG",
+    "intro": "Дамга (Дамка), известен и като Вазов връх, е с надморска височина 2669 m.",
+    "lat": 42.1867,
+    "lon": 23.3177,
+    "qid": "Q275680",
+    "title": "Дамга",
+    "wiki": "bg:Дамга"
+  },
+  "node/274078162": {
+    "intro": "Разложки суходол е връх в северния дял на Пирин.",
+    "lat": 41.7975,
+    "lon": 23.368888888889,
+    "qid": "Q12282493",
+    "title": "Разложки суходол",
+    "wiki": "bg:Разложки суходол"
+  },
+  "node/274078180": {
+    "image": "Kamenishki vrah IMG 3138.jpg",
+    "intro": "Каменишки връх (2532 м) е разположен на главното било на Северен Пирин.",
+    "lat": 41.8222,
+    "lon": 23.3333,
+    "qid": "Q12282499",
+    "title": "Каменишки връх",
+    "wiki": "bg:Каменишки връх"
+  },
+  "node/274078187": {
+    "description": "mountain in Bulgaria",
+    "image": "По склона на връх Ибър.jpg",
+    "intro": "Ѝбър е връх в Източна Рила.",
+    "lat": 42.172777777778,
+    "lon": 23.711666666667,
+    "qid": "Q12280639",
+    "title": "Ибър (връх)",
+    "wiki": "bg:Ибър (връх)"
+  },
+  "node/274078198": {
+    "description": "peak in the eastern part of the Rila Mountain in southwestern Bulgaria",
+    "image": "Връх Дено.jpg",
+    "intro": "Дено̀ е връх в Източна Рила, Мусаленския дял, с височина от 2790 метра.",
+    "lat": 42.196666666667,
+    "lon": 23.603333333333,
+    "qid": "Q25803262",
+    "title": "Дено (връх)",
+    "wiki": "bg:Дено (връх)"
+  },
+  "node/274078200": {
+    "description": "Peak in Northwestern Rila Mountain",
+    "image": "Seven Rila Lakes11.jpg",
+    "intro": "Харамията, наричан и Църната скала, е връх в Северозападна Рила, достигащ 2465 метра.",
+    "lat": 42.199444444444,
+    "lon": 23.320833333333,
+    "qid": "Q25333958",
+    "title": "Харамията",
+    "wiki": "bg:Харамията"
+  },
+  "node/274078214": {
+    "description": "mountain in Bulgaria",
+    "intro": "Овчарец е връх с надморска височина 2768 m, издигащ се в Маришкия дял на Източна Рила.",
+    "lat": 42.143,
+    "lon": 23.595,
+    "qid": "Q11801273",
+    "title": "Овчарец",
+    "wiki": "bg:Овчарец"
+  },
+  "node/274078231": {
+    "description": "highest mountain of the Balkans in Bulgaria",
+    "image": "Musala.JPG",
+    "intro": "Мусала̀ е първенецът на Рила и най-високият планински връх в България и на целия Балкански полуостров.",
+    "lat": 42.179167,
+    "lon": 23.585278,
+    "qid": "Q209341",
+    "title": "Мусала",
+    "wiki": "bg:Мусала"
+  },
+  "node/274078247": {
+    "description": "mountain in Bulgaria",
+    "intro": "Велийца е най-високият връх (1712 метра, макар различни източници да сочат между 1711 и 1715 метра) във Велийшко-Виденишкия родопски дял на Западните Родопи и всъщност даващ част от името на този дял.",
+    "lat": 41.978333333333,
+    "lon": 23.7625,
+    "qid": "Q12274979",
+    "title": "Велийца",
+    "wiki": "bg:Велийца"
+  },
+  "node/274078266": {
+    "intro": "Острец е връх в Северозападните Родопи край Велинград.",
+    "lat": 42.006944444444,
+    "lon": 23.936388888889,
+    "qid": "Q12289421",
+    "title": "Острец (Родопи)",
+    "wiki": "bg:Острец (Родопи)"
+  },
+  "node/274078267": {
+    "description": "peak in Rila mountain, Bulgaria",
+    "image": "Връх Мечит, Рила.jpg",
+    "intro": "Мечит или Голям Мечит е заоблен връх с височина 2568 m в Рила.",
+    "lat": 42.195555555556,
+    "lon": 23.463611111111,
+    "qid": "Q20767216",
+    "title": "Мечит (връх)",
+    "wiki": "bg:Мечит (връх)"
+  },
+  "node/274078282": {
+    "image": "V Pirin IMG 1076.jpg",
+    "intro": "Пирин се нарича най-северният голям връх от главното било на планината Пирин.",
+    "lat": 41.84705556,
+    "lon": 23.29272222,
+    "qid": "Q2096764",
+    "title": "Пирин (връх)",
+    "wiki": "bg:Пирин (връх)"
+  },
+  "node/274078291": {
+    "description": "Mountain in southwestern Bulgaria",
+    "image": "Maliovitsa 54072.jpg",
+    "intro": "Мальо̀вица е връх в северозападната част на планина Рила, висок 2729 m.",
+    "lat": 42.173861111111,
+    "lon": 23.363083333333,
+    "qid": "Q210004",
+    "title": "Мальовица",
+    "wiki": "bg:Мальовица"
+  },
+  "node/274078327": {
+    "intro": "Кабу̀л е връх в северозападния дял на Рила.",
+    "lat": 42.218888888889,
+    "lon": 23.2875,
+    "qid": "Q12282288",
+    "title": "Кабул (връх)",
+    "wiki": "bg:Кабул (връх)"
+  },
+  "node/274078330": {
+    "description": "mountain in Bulgaria",
+    "intro": "Беслет е най-високия връх в родопския рид Дъбраш, както и най-високата точка в община Гърмен.",
+    "lat": 41.7894,
+    "lon": 23.8667,
+    "qid": "Q12273188",
+    "title": "Беслет",
+    "wiki": "bg:Беслет"
+  },
+  "node/274078331": {
+    "description": "peak in Bulgaria",
+    "image": "Lake Peak, Rila.jpg",
+    "intro": "Езерният връх е разположен в района на Седемте рилски езера на височина от 2560 м.",
+    "lat": 42.19838146722712,
+    "lon": 23.311031808285055,
+    "qid": "Q113462570",
+    "title": "Езерен връх",
+    "wiki": "bg:Езерен връх"
+  },
+  "node/274078345": {
+    "intro": "Двуглав е връх в Мальовишкия дял на Северозападна Рила, висок 2605 m.",
+    "lat": 42.169444444444,
+    "lon": 23.385277777778,
+    "qid": "Q9213302",
+    "title": "Двуглав",
+    "wiki": "bg:Двуглав"
+  },
+  "node/274078346": {
+    "description": "summit in Blagoevgrad Province, Bulgaria",
+    "image": "Todorka peak.jpg",
+    "intro": "Тодорин връх, Тодорка, Голяма Тодорка или Голям Тодорин връх е масивен гранитен връх в Северен Пирин.",
+    "lat": 41.752722222222,
+    "lon": 23.431777777778,
+    "qid": "Q7812850",
+    "title": "Тодорин връх",
+    "wiki": "bg:Тодорин връх"
+  },
+  "node/274090121": {
+    "description": "Hut in Bulgaria",
+    "intro": "„Семково“ е туристическа хижа в Рила, в местността Плавище, североизточно от Семково и северно от град Белица.",
+    "lat": 42.052728,
+    "lon": 23.534379,
+    "qid": "Q12293557",
+    "title": "Семково (хижа)",
+    "wiki": "bg:Семково (хижа)"
+  },
+  "node/274090272": {
+    "description": "Hut in Bulgaria",
+    "image": "Skakavica-hut.JPG",
+    "intro": "Хижа „Скакавица“ е първата хижа в България, изградена през 1921 – 1922 г. от туристи и членове на туристическото дружество на гр. Дупница.",
+    "lat": 42.23016667,
+    "lon": 23.30341667,
+    "qid": "Q12293859",
+    "title": "Скакавица (хижа)",
+    "wiki": "bg:Скакавица (хижа)"
+  },
+  "node/298782423": {
+    "description": "mountain",
+    "image": "Vihren Pirin IMG 8717.jpg",
+    "intro": "Ку̀тело, познат и като Ку̀тела, Казански връх, e вторият по височина връх в Пирин планина, България.",
+    "lat": 41.776861,
+    "lon": 23.400028,
+    "qid": "Q59836",
+    "title": "Кутело",
+    "wiki": "bg:Кутело"
+  },
+  "node/298783934": {
+    "intro": "Бутин (до 29 юни 1942 г. Албутин) е връх с височина 2688 m, разположен в северния дял на Пирин планина.",
+    "lat": 41.796944444444,
+    "lon": 23.351944444444,
+    "qid": "Q12271364",
+    "title": "Бутин",
+    "wiki": "bg:Бутин"
+  },
+  "node/298784054": {
+    "description": "peak in Bulgaria",
+    "image": "Banski suhodol IMG 8776.jpg",
+    "intro": "Бански суходол е връх в Пирин планина, България.",
+    "lat": 41.78427778,
+    "lon": 23.39091667,
+    "qid": "Q4857146",
+    "title": "Бански суходол (връх)",
+    "wiki": "bg:Бански суходол (връх)"
+  },
+  "node/3059934703": {
+    "description": "Hut in Bulgaria",
+    "image": "H Zagaza IMG 8460.jpg",
+    "intro": "Хижа Загаза се намира в северния дял на Пирин планина, на изток от село Влахи, южно от връх Албутин.",
+    "lat": 41.767641,
+    "lon": 23.324191,
+    "qid": "Q8066685",
+    "title": "Загаза (хижа)",
+    "wiki": "bg:Загаза (хижа)"
+  },
+  "node/31058171": {
+    "description": "city in Blagoevgrad municipality, Blagoevgrad oblast, Bulgaria",
+    "image": "Blagoevgrad.Downtown.jpg",
+    "intro": "Благо̀евград (до 1950 г. Го̀рна Джумая̀) е град в България.",
+    "lat": 42.011944444444445,
+    "lon": 23.08972222222222,
+    "qid": "Q173277",
+    "title": "Благоевград",
+    "wiki": "bg:Благоевград"
+  },
+  "node/3261789208": {
+    "description": "village in Septemvri municipality, Pazardzhik oblast, Bulgaria",
+    "image": "Slavovica.jpg",
+    "intro": "Сла̀вовица е село в Южна България.",
+    "lat": 42.322101,
+    "lon": 24.03557,
+    "qid": "Q2021310",
+    "title": "Славовица (област Пазарджик)",
+    "wiki": "bg:Славовица (област Пазарджик)"
+  },
+  "node/3639441611": {
+    "description": "peak in Rila, Bulgaria",
+    "image": "Връх Калин, зимен залез, Рила.jpg",
+    "intro": "Голям Калин или само Калин, заедно с връх Малък Калин, е част от Калинините върхове в Калинския поддял на Северозападна Рила.",
+    "lat": 42.175277777778,
+    "lon": 23.274166666667,
+    "qid": "Q9274254",
+    "title": "Голям Калин",
+    "wiki": "bg:Голям Калин"
+  },
+  "node/3664439095": {
+    "intro": "Иглата е връх в Мальовишкия дял на Северозападна Рила, България, с иглообразен вид.",
+    "lat": 42.168055555556,
+    "lon": 23.383611111111,
+    "qid": "Q11711519",
+    "title": "Иглата",
+    "wiki": "bg:Иглата"
+  },
+  "node/3664439096": {
+    "description": "Bulgarian mountain peak",
+    "image": "Поглед към Злия зъб и Ловница от връх Орловец.jpg",
+    "intro": "Злия зъб е връх, разположен в Мальовишкия дял на Северозападна Рила, България, с височина 2678 m над морското равнище.",
+    "lat": 42.1726,
+    "lon": 23.3828,
+    "qid": "Q9391456",
+    "title": "Злия зъб",
+    "wiki": "bg:Злия зъб"
+  },
+  "node/3958251411": {
+    "intro": "„Ален мак“ е квартал на Благоевград, България, разположен в югоизточната част на града.",
+    "lat": 42.000198,
+    "lon": 23.100708,
+    "qid": "Q12271629",
+    "title": "Ален мак (квартал на Благоевград)",
+    "wiki": "bg:Ален мак (квартал на Благоевград)"
+  },
+  "node/3958344816": {
+    "description": "part of Blagoevgrad",
+    "intro": "Грамада е бивше село в Югозападна България, присъединено като квартал към Благоевград.",
+    "lat": 42.013583333333,
+    "lon": 23.077694444444,
+    "qid": "Q12277306",
+    "title": "Грамада (квартал на Благоевград)",
+    "wiki": "bg:Грамада (квартал на Благоевград)"
+  },
+  "node/4114090532": {
+    "description": "village in Blagoevgrad municipality, Blagoevgrad oblast, Bulgaria",
+    "intro": "Ѝзгрев е село в Югозападна България.",
+    "lat": 41.989023,
+    "lon": 23.11139,
+    "qid": "Q2016606",
+    "title": "Изгрев (област Благоевград)",
+    "wiki": "bg:Изгрев (област Благоевград)"
+  },
+  "node/4401736056": {
+    "description": "mountain peak in Pirin, Bulgaria",
+    "intro": "Ду̀ниното ку̀че е връх в Северен Пирин.",
+    "lat": 41.801944444444,
+    "lon": 23.407777777778,
+    "qid": "Q28948301",
+    "title": "Дуниното куче",
+    "wiki": "bg:Дуниното куче"
+  },
+  "node/4616983089": {
+    "image": "Seimenski kamak IMG 7789.jpg",
+    "intro": "Сейменски камък (Скалица) е връх в Отовишкия дял на Северозападна Рила.",
+    "lat": 42.201388888889,
+    "lon": 23.276388888889,
+    "qid": "Q325569",
+    "title": "Сейменски камък",
+    "wiki": "bg:Сейменски камък"
+  },
+  "node/5669133628": {
+    "description": "mountain resort in Sofia Province, Bulgaria",
+    "image": "Borovets 2015.jpg",
+    "intro": "Боровец (до 29 юни 1942 г. Чамкория) е първият планински курорт в България.",
+    "lat": 42.26444444,
+    "lon": 23.60694444,
+    "qid": "Q894120",
+    "title": "Боровец",
+    "wiki": "bg:Боровец"
+  },
+  "node/599351772": {
+    "description": "mountain in Bulgaria",
+    "image": "Belmeken 002.jpg",
+    "intro": "Белмекен (от 29 юни до 23 юли 1942 г. Бели връх, от 14 март 1950 г. Коларов) е връх в Белмекенския дял на Рила с височина 2626 m.",
+    "lat": 42.180577,
+    "lon": 23.771767,
+    "qid": "Q26144",
+    "title": "Белмекен (връх)",
+    "wiki": "bg:Белмекен (връх)"
+  },
+  "node/599901829": {
+    "description": "summit in Bulgaria",
+    "image": "Ravni chal IMG 5752.jpg",
+    "intro": "Равни чал (Равни връх) е връх в Рила планина.",
+    "lat": 42.1837,
+    "lon": 23.744,
+    "qid": "Q128689",
+    "title": "Равни чал",
+    "wiki": "bg:Равни чал"
+  },
+  "node/599902461": {
+    "intro": "Славов връх (Джаферица – до 1942 г., Слав – до 1945 г.) се намира в Източна Рила на височина 2306 m.",
+    "lat": 42.1375,
+    "lon": 23.815833333333334,
+    "qid": "Q9353295",
+    "title": "Славов връх",
+    "wiki": "bg:Славов връх"
+  },
+  "node/619764727": {
+    "intro": "„Кончето“ е алпийски заслон в Пирин планина, България, на 500 м (15 мин) югоизточно от връх Баюви дупки (2820 м), по главното било.",
+    "lat": 41.78722222222222,
+    "lon": 23.38222222222222,
+    "qid": "Q12283689",
+    "title": "Кончето (заслон)",
+    "wiki": "bg:Кончето (заслон)"
+  },
+  "node/6274943109": {
+    "intro": "Ораново е бивше село в Югозападна България, община Симитли, област Благоевград, днес квартал на град Симитли.",
+    "lat": 41.893611111111,
+    "lon": 23.124722222222,
+    "qid": "Q21787560",
+    "title": "Ораново",
+    "wiki": "bg:Ораново"
+  },
+  "node/8322642881": {
+    "intro": "Острец (до 1 февруари 1989 г. Сиври баир), с височина 1088 m, е най-високият връх на Вакарелската планина – част от Ихтиманска Средна гора.",
+    "lat": 42.457036111111,
+    "lon": 23.652877777778,
+    "qid": "Q20498425",
+    "title": "Острец (Вакарелска планина)",
+    "wiki": "bg:Острец (Вакарелска планина)"
+  },
+  "node/8497903907": {
+    "description": "village in Dolna banya municipality, Sofia oblast, Bulgaria",
+    "intro": "Светѝ Спас е село в Западна България, Софийска област, община Долна баня.",
+    "lat": 42.281388888889,
+    "lon": 23.736944444444,
+    "qid": "Q21405386",
+    "title": "Свети Спас (село)",
+    "wiki": "bg:Свети Спас (село)"
+  },
+  "node/9526665852": {
+    "description": "village in Bobov dol municipality, Kyustendil oblast, Bulgaria",
+    "intro": "Голем Върбовник е село в Западна България.",
+    "lat": 42.252586,
+    "lon": 22.977342,
+    "qid": "Q1084392",
+    "title": "Голем Върбовник",
+    "wiki": "bg:Голем Върбовник"
+  },
+  "node/9648870009": {
+    "description": "mountain peak in Bulgaria",
+    "image": "Musala peak.jpg",
+    "intro": "„Ястребец“ е връх в планината Рила в западната част на България с надморска височина 2369 метра.",
+    "lat": 42.226654,
+    "lon": 23.580619,
+    "qid": "Q110016162",
+    "title": "Ястребец",
+    "wiki": "bg:Ястребец"
+  },
+  "node/9726684187": {
+    "description": "peak in Verila, Bulgaria",
+    "image": "St. Peter Peak.jpg",
+    "intro": "Свети Петър е връх на Верила планина.",
+    "lat": 42.340694444444445,
+    "lon": 23.37413888888889,
+    "qid": "Q111914465",
+    "title": "Свети Петър (връх, Верила)",
+    "wiki": "bg:Свети Петър (връх, Верила)"
+  },
+  "way/1074788504": {
+    "description": "Hut in Bulgaria",
+    "image": "Хижа Рибни езера.JPG",
+    "intro": "Рибни езера е туристическа хижа в Рила.",
+    "lat": 42.112228,
+    "lon": 23.493905,
+    "qid": "Q12292354",
+    "title": "Рибни езера (хижа)",
+    "wiki": "bg:Рибни езера (хижа)"
+  },
+  "way/1209076443": {
+    "description": "Hut in Bulgaria",
+    "image": "HijaBelMeken2.jpg",
+    "intro": "Хижа Белмекен е туристическа хижа в Рила планина.",
+    "lat": 42.1928,
+    "lon": 23.749072,
+    "qid": "Q22910120",
+    "title": "Белмекен (хижа)",
+    "wiki": "bg:Белмекен (хижа)"
+  },
+  "way/259199791": {
+    "description": "Hut in Bulgaria",
+    "image": "Goce Delchev hiza IMG 8150.jpg",
+    "intro": "Хижа „Гоце Делчев“ се намира в Пирин планина.",
+    "lat": 41.75953492847386,
+    "lon": 23.547057658318224,
+    "qid": "Q4272522",
+    "title": "Гоце Делчев (хижа)",
+    "wiki": "bg:Гоце Делчев (хижа)"
+  },
+  "way/301781969": {
+    "description": "Hut in Bulgaria",
+    "intro": "„Мочарата“ е хижа в Северен Пирин, разположена на височина от 1450 метра в местността Мочарата близо до хижа „Гоце Делчев“.",
+    "lat": 41.769495,
+    "lon": 23.531968,
+    "qid": "Q12287417",
+    "title": "Мочарата (хижа)",
+    "wiki": "bg:Мочарата (хижа)"
+  },
+  "way/359187851": {
+    "description": "Hut in Bulgaria",
+    "image": "H ivan vazov rila IMG 9169.jpg",
+    "intro": "Хижа „Иван Вазов“ е туристическа хижа в Рила планина.",
+    "lat": 42.18969,
+    "lon": 23.283508,
+    "qid": "Q12280771",
+    "title": "Иван Вазов (хижа)",
+    "wiki": "bg:Иван Вазов (хижа)"
+  },
+  "way/393166234": {
+    "description": "hut in Bulgaria",
+    "image": "HijaMacedonia2.jpg",
+    "intro": "„Македония“ е туристическа хижа, намираща се в местността Мечи проход в Рила планина.",
+    "lat": 42.047233,
+    "lon": 23.439605,
+    "qid": "Q89690047",
+    "title": "Македония (хижа)",
+    "wiki": "bg:Македония (хижа)"
+  },
+  "way/437122447": {
+    "description": "Hut in Bulgaria",
+    "image": "Vihren hut.jpg",
+    "intro": "Хижа „Вихрен“ се намира в Пирин планина, на скален праг на левия бряг на река Бъндерица на 1972 м н.в.",
+    "lat": 41.756651,
+    "lon": 23.416705,
+    "qid": "Q7929049",
+    "title": "Вихрен (хижа)",
+    "wiki": "bg:Вихрен (хижа)"
+  },
+  "way/467158929": {
+    "description": "Hut in Bulgaria",
+    "image": "H Bunderica IMG 3024.jpg",
+    "intro": "Хижа Бъндерица е хижа в Северен Пирин, разположена на левия бряг на река Бъндерица на 1810 м надморска височина.",
+    "lat": 41.768523,
+    "lon": 23.426883,
+    "qid": "Q4854535",
+    "title": "Бъндерица (хижа)",
+    "wiki": "bg:Бъндерица (хижа)"
+  },
+  "way/527259767": {
+    "description": "hut in Bulgaria",
+    "image": "HijaSedemteEzera1.jpg",
+    "intro": "„Седемте езера“ е хижа в планината Рила в Югозападна България, разположена край североизточния бряг на Рибното езеро на 2196 m надморска височина.",
+    "lat": 42.207613,
+    "lon": 23.324057,
+    "qid": "Q89689985",
+    "title": "Седемте езера (хижа)",
+    "wiki": "bg:Седемте езера (хижа)"
+  },
+  "way/527259772": {
+    "description": "Hut in Bulgaria",
+    "image": "Rilski-ezera-chalet-1.jpg",
+    "intro": "Хижа „Рилски езера“ е туристическа хижа, намираща се в Рила планина.",
+    "lat": 42.219797,
+    "lon": 23.321751,
+    "qid": "Q12292381",
+    "title": "Рилски езера (хижа)",
+    "wiki": "bg:Рилски езера (хижа)"
+  },
+  "way/609940646": {
+    "image": "Belchinski rai.jpg",
+    "intro": "Белчински рай е планинска хижа във Верила.",
+    "lat": 42.343611111111,
+    "lon": 23.375833333333,
+    "qid": "Q23905422",
+    "title": "Белчински рай",
+    "wiki": "bg:Белчински рай"
+  },
+  "way/91744897": {
+    "description": "hut in Bulgaria",
+    "image": "Maliovica hut IMG 1853.jpg",
+    "intro": "Хижа Мальовица е туристическа хижа в Северозападна Рила, близо до връх Мальовица.",
+    "lat": 42.188817,
+    "lon": 23.374245,
+    "qid": "Q12285780",
+    "title": "Мальовица (хижа)",
+    "wiki": "bg:Мальовица (хижа)"
+  },
+  "way/966979866": {
+    "description": "mountain hut in Bulgaria",
+    "image": "Yavorov hut pirin IMG 8592.jpg",
+    "intro": "Хижа „Яворов“ се намира в Пирин планина.",
+    "lat": 41.825617,
+    "lon": 23.378215,
+    "qid": "Q72537",
+    "title": "Яворов (хижа)",
+    "wiki": "bg:Яворов (хижа)"
+  },
+  "way/98390981": {
+    "description": "hut in Bulgaria",
+    "image": "Gurgulica hut.jpg",
+    "intro": "Гургулица е планинска хижа в Източна Рила.",
+    "lat": 42.231872,
+    "lon": 23.818409,
+    "qid": "Q89689544",
+    "title": "Гургулица (хижа)",
+    "wiki": "bg:Гургулица (хижа)"
+  }
+}

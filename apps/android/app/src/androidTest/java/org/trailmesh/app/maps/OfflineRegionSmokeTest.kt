@@ -113,7 +113,12 @@ class OfflineRegionSmokeTest {
                 assertEquals(171L, rejected?.engineCode)
                 val route = router.route(start, end, maximumDifficulty.toInt()).get(120, TimeUnit.SECONDS)
                 assertTrue(route.distanceKm > 0)
-                assertTrue(route.seconds > 0)
+                assertTrue(route.seconds in 7200.0..12600.0)
+                val terrain = File(lease.region.directory, "terrain.pmtiles")
+                val sampled = route.copy(elevation = emptyList()).withHikingTime(terrain)
+                assertTrue(sampled.elevation.size > 100)
+                assertTrue(sampled.elevation.first() in 1900.0..2050.0)
+                assertTrue(sampled.elevation.last() in 2600.0..2800.0)
                 assertTrue(route.points.size >= 2)
                 val relevance = route.relevance() // Must fail explicitly if real geometry exceeds the policy bound.
                 val near = route.points[route.points.size / 2]

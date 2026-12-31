@@ -43,10 +43,11 @@ final class FieldNearbySession: NSObject, @preconcurrency CBCentralManagerDelega
         configuration(for: route) != nil
     }
 
-    func start(route: HikingRoute?, consent: Bool) {
+    func start(route: HikingRoute?, consent: Bool, prioritizeNear: Bool = false) {
         guard consent, !intended, foreground, let configuration = configuration(for: route) else { return }
         // Capture the route or area only at the user’s explicit start.
         context = configuration
+        context?.prioritizeNear = prioritizeNear
         intended = true
         didStop = false
         wasInterrupted = false
@@ -154,11 +155,14 @@ struct FieldNearbyView: View {
     let nearby: FieldNearbySession
     let route: HikingRoute?
     let pickArea: () -> Void
+    @State private var prioritizeNear = false
     @State private var consent = false
     @Environment(\.openURL) private var openURL
 
     var body: some View {
-        AtlasSheet(title: nearby.intended ? "Nearby" : "Share with nearby hikers") {
+        let routeAvailable = (try? route?.relevancePoints()) != nil
+        let routeHint = route == nil ? "Plan a route first" : "Route too detailed. Choose an area."
+        AtlasSheet(title: "Nearby", largeTitle: true) {
             if nearby.intended {
                 AtlasRow(title: status,
                          subtitle: nearby.scope == .route ? "Along your planned route" : "Within 5 km of your selected point",
@@ -182,40 +186,59 @@ struct FieldNearbyView: View {
                 } else if nearby.didStop {
                     Label("Sharing stopped", systemImage: "stop.circle")
                 }
-                Text("Choose where to exchange public trail reports.")
+                Text("Exchange public reports with hikers nearby. Your route and live location stay private.").font(.subheadline).foregroundStyle(AtlasStyle.muted)
                 VStack(spacing: 0) {
                     Button { nearby.selectRoute() } label: {
-                        AtlasRow(title: "Your planned route", subtitle: route == nil ? "Plan a route first" : nil,
-                                 icon: nearby.scope == .route && route != nil ? "checkmark.circle.fill" : "circle")
+                        scopeRow("Your planned route", detail: routeAvailable ? "Along this hike" : routeHint,
+                                 icon: "point.topleft.down.to.point.bottomright.curvepath",
+                                 selected: nearby.scope == .route && routeAvailable)
                     }
                     .buttonStyle(.plain)
-                    .disabled(route == nil)
-                    .accessibilityAddTraits(nearby.scope == .route && route != nil ? .isSelected : [])
+                    .disabled(!routeAvailable)
+                    .accessibilityAddTraits(nearby.scope == .route && routeAvailable ? .isSelected : [])
                     AtlasDivider()
                     Button(action: pickArea) {
-                        AtlasRow(title: "An area on the map", subtitle: nearby.area == nil ? nil : "Area selected",
-                                 icon: nearby.scope == .area ? "checkmark.circle.fill" : "circle")
+                        scopeRow("An area on the map", detail: nearby.area == nil ? "5 km radius" : "Area selected",
+                                 icon: "mappin.circle", selected: nearby.scope == .area)
                     }
                     .buttonStyle(.plain)
                     .accessibilityAddTraits(nearby.scope == .area ? .isSelected : [])
                     AtlasDivider()
                 }
-                Toggle("Share public reports this session", isOn: $consent)
-                Text("Other hikers can receive the report’s location, time and note. Your route and live location stay on this phone. Sharing pauses when TrailMesh leaves the foreground.")
-                    .font(.subheadline).foregroundStyle(AtlasStyle.muted)
+                Toggle("Prioritize reports near my route or area center", isOn: $prioritizeNear)
+                    .tint(AtlasStyle.accent)
+                Toggle(isOn: $consent) {
+                    AtlasRow(title: "Share public reports", subtitle: "For this session only", icon: "antenna.radiowaves.left.and.right")
+                }
+                .tint(AtlasStyle.accent)
+                Text("Nearby hikers can receive each report’s location, time and note. Sharing pauses when you leave the app.")
+                    .font(.footnote).foregroundStyle(AtlasStyle.muted)
             }
         } footer: {
             AtlasFooter {
                 if nearby.intended {
-                    Button("Stop sharing", role: .destructive) { nearby.stop(); consent = false }
+                    Button("Stop sharing", role: .destructive) { nearby.stop(); consent = false; prioritizeNear = false }
                         .buttonStyle(AtlasActionStyle(destructive: true))
                 } else {
-                    Button("Start sharing") { nearby.start(route: route, consent: consent) }
-                        .buttonStyle(AtlasActionStyle())
-                        .disabled(!consent || !nearby.canStart(route: route))
+                    Button { nearby.start(route: route, consent: consent, prioritizeNear: prioritizeNear) } label: {
+                        Label("Start sharing", systemImage: "antenna.radiowaves.left.and.right")
+                    }
+                    .buttonStyle(AtlasActionStyle())
+                    .disabled(!consent || !nearby.canStart(route: route))
                 }
             }
         }
+    }
+
+    private func scopeRow(_ title: String, detail: String, icon: String, selected: Bool) -> some View {
+        HStack {
+            AtlasRow(title: title, subtitle: detail, icon: icon)
+            Image(systemName: selected ? "checkmark.circle.fill" : "circle")
+                .foregroundStyle(selected ? AtlasStyle.accent : AtlasStyle.muted)
+                .accessibilityHidden(true)
+        }
+        .frame(minHeight: 64)
+        .contentShape(Rectangle())
     }
 
     private var status: String {

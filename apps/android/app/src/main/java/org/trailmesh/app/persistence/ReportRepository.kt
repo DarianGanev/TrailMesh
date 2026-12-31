@@ -207,12 +207,16 @@ private constructor(
         return store(wire.copyOf(), clock, false, hopsAfterReceipt = hopsAfterReceipt)
     }
 
+    internal suspend fun ingestOnline(wire: ByteArray, clock: () -> Long): StoreOutcome =
+        store(wire.copyOf(), clock, local = false, hopsAfterReceipt = 0, downloaded = true)
+
     private suspend fun store(
         wire: ByteArray,
         clock: () -> Long,
         local: Boolean,
         minimumNow: Long = 0,
         hopsAfterReceipt: Int? = null,
+        downloaded: Boolean = false,
     ): StoreOutcome {
         currentCoroutineContext().ensureActive()
         val validationNow = clock()
@@ -241,7 +245,7 @@ private constructor(
                                 !existing.verified.signature.contentEquals(report.signature)
                         )
                             throw ReportStoreException(StoreFailure.CORRUPT_STORED_REPORT)
-                        if (hopsAfterReceipt != null && !existing.report.isExpired) {
+                        if (!downloaded && hopsAfterReceipt != null && !existing.report.isExpired) {
                             val remaining = minOf(existing.remainingHops, hopsAfterReceipt)
                             db.execSQL(
                                 "INSERT OR REPLACE INTO report_forwarding VALUES(?,?)",
@@ -281,13 +285,16 @@ private constructor(
                     now - 3_600_000,
                     now,
                 )
+            val p = report.report
+            val reserve = !local && !ReportPriority.warning(p.category, p.status)
+            val remoteLimit = 20 * 1024 * 1024 - if (reserve) ReportPriority.reserveBytes else 0
+            val seenLimit = if (reserve) 9_999 else 10_000
             if (
                 total + charge > 25 * 1024 * 1024 ||
-                    scalar(db, "SELECT COUNT(*) FROM seen_ids") >= 10_000 ||
-                    (!local && (remote + charge > 20 * 1024 * 1024 || rate >= 20))
+                    scalar(db, "SELECT COUNT(*) FROM seen_ids") >= seenLimit ||
+                    (!local && (remote + charge > remoteLimit || rate >= 20))
             )
                 return@transaction StoreOutcome.Rejected("quota")
-            val p = report.report
             database
                 .records()
                 .insert(
@@ -603,6 +610,7 @@ private constructor(
         return transaction { db ->
             val now=clock()
             observe(db, now)
+            val priority = mutableMapOf<String, org.trailmesh.app.exchange.OfferRank>()
             val items = mutableListOf<org.trailmesh.app.exchange.ReportDescriptor>()
             var cursor: String? = null
             var more = false
@@ -621,21 +629,23 @@ private constructor(
                         cursor = checked.report.bundleID
                         if (!checked.report.isExpired && checked.remainingHops > 0 &&
                             (!productOnly || !DiagnosticReportFixture.matches(checked.report)) &&
-                            (!applyRelevance || relevant(checked.report, relevance, now)))
+                            (!applyRelevance || relevant(checked.report, relevance, now))) {
+                            if (applyRelevance) priority[cursor] = ReportPriority.rank(checked.report, relevance, now)
                             items.add(
                                 org.trailmesh.app.exchange.ReportDescriptor(
                                     cursor,
                                     checked.verified.originalWire.size,
-                                    checked.remainingHops,
+                                    if (applyRelevance) ReportPriority.offer(checked.remainingHops) else checked.remainingHops,
                                 )
                             )
+                        }
                     }
                 }
             db.execSQL(
                 "INSERT OR REPLACE INTO exchange_cursor VALUES(1,?)",
                 arrayOf<Any?>(if (more) cursor else null),
             )
-            org.trailmesh.app.exchange.InventoryPage(items, cursor, more)
+            org.trailmesh.app.exchange.InventoryPage(items, cursor, more, priority)
         }
     }
 
@@ -683,15 +693,24 @@ private constructor(
                     if (checked.report.isExpired || checked.remainingHops == 0 ||
                         (productOnly && DiagnosticReportFixture.matches(checked.report)) ||
                         (applyRelevance && !relevant(checked.report, relevance, now))) null
-                    else
+                    else {
+                        val hops = if (applyRelevance) ReportPriority.offer(checked.remainingHops) else checked.remainingHops
+                        // Debit before handing bytes to the radio. A lost ACK never refunds a grant.
+                        if (applyRelevance && hops > 1) {
+                            db.execSQL(
+                                "INSERT OR REPLACE INTO report_forwarding VALUES(?,?)",
+                                arrayOf<Any?>(id, ReportPriority.retain(hops)),
+                            )
+                        }
                         org.trailmesh.app.exchange.OutgoingReport(
                             org.trailmesh.app.exchange.ReportDescriptor(
                                 id,
                                 checked.verified.originalWire.size,
-                                checked.remainingHops,
+                                hops,
                             ),
                             checked.verified.originalWire,
                         )
+                    }
                 }
             }
         }

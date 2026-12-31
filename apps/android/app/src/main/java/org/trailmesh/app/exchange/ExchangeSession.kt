@@ -10,6 +10,21 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.trailmesh.app.persistence.StoreOutcome
 
+internal class OfferOrder {
+    private var promoted = false
+
+    fun order(requested: List<ReportDescriptor>, ranks: Map<String, OfferRank>): List<ReportDescriptor> {
+        val queue = requested.sortedByDescending { ranks[it.id]?.score ?: 0L }.toMutableList()
+        if (promoted || queue.size < 2) return queue
+        val head = ranks[queue.first().id] ?: return queue
+        val index = queue.indexOfFirst { ranks[it.id]?.warning == true }
+        if (index <= 0 || head.age - ranks.getValue(queue[index].id).age > 2_700_000L) return queue
+        queue.add(0, queue.removeAt(index))
+        promoted = true
+        return queue
+    }
+}
+
 class ExchangeAction(val generation: Long, bytes: ByteArray, val terminal: Boolean = false) {
     private val wire = bytes.copyOf()
     val bytes
@@ -56,6 +71,9 @@ class ExchangeSession(
     private val completedAcks = mutableMapOf<Int, ExchangeMessage.Received>()
     private var localDone = false
     private var peerDone = false
+    private var priorityOffers = false
+    private var priority = emptyMap<String, OfferRank>()
+    private val offerOrder = OfferOrder()
     private var remotePage = 0
     private var remoteLastID: String? = null
     private var remoteMore = true
@@ -126,7 +144,7 @@ class ExchangeSession(
                 started = true
             }
             val actions = mutableListOf<ExchangeAction>()
-            emit(ExchangeMessage.Hello(), actions)
+            emit(ExchangeMessage.Hello(features = 0x101L), actions)
             actions
         }
 
@@ -291,12 +309,17 @@ class ExchangeSession(
         if (!value) throw ExchangeException()
     }
 
+    private fun matches(summary: ReportDescriptor, offer: ReportDescriptor): Boolean =
+        summary == offer || (priorityOffers && offer.id == summary.id &&
+            offer.total == summary.total && offer.hops in 1 until summary.hops)
+
     private suspend fun handle(frame: ExchangeFrame, actions: MutableList<ExchangeAction>) {
         val message = frame.message
         if (message is ExchangeMessage.Hello) {
             protocol(
                 peer == null && frame.source != nonce && frame.destination == ExchangeWire.ZERO,
             )
+            priorityOffers = message.features and 0x100L != 0L
             peer = frame.source
             maxFrame = minOf(maxFrame, message.maxFrame)
             maxChunk = minOf(maxChunk, message.maxChunk, maxFrame - 47)
@@ -339,7 +362,8 @@ class ExchangeSession(
                     return
                 }
                 waitingRequest = false
-                outgoing.addAll(summary.entries.filter { it.id in requestedIDs })
+                val chosen = summary.entries.filter { it.id in requestedIDs }
+                outgoing.addAll(if (priorityOffers) offerOrder.order(chosen, priority) else chosen)
                 sendNext(actions)
             }
             is ExchangeMessage.Offer -> {
@@ -347,7 +371,7 @@ class ExchangeSession(
                     !peerDone &&
                         incoming == null &&
                         requested.isNotEmpty() &&
-                        message.report == requested.first &&
+                        (if (priorityOffers) requested.any { matches(it, message.report) } else message.report == requested.first) &&
                         message.transfer == incomingOffers + 1,
                 )
                 incomingOffers++
@@ -422,6 +446,7 @@ class ExchangeSession(
         inventoryCursor = cursor
         val more = page.hasMore && pageNumber < 7
         val summary = ExchangeMessage.Summary(pageNumber++, more, page.reports)
+        priority = page.priority
         localPage = summary
         waitingRequest = true
         emit(summary, actions)
@@ -440,11 +465,11 @@ class ExchangeSession(
         val descriptor = outgoing.removeFirst()
         val report = store.load(descriptor.id, wallClock())
         if (invalidated.get()) return
-        if (report == null || report.descriptor != descriptor) {
+        if (report == null || !matches(descriptor, report.descriptor)) {
             actions.addAll(close(4))
             return
         }
-        val offer = ExchangeMessage.Offer(++offered, descriptor)
+        val offer = ExchangeMessage.Offer(++offered, report.descriptor)
         pendingAck = offer
         emit(offer, actions)
         val wire = report.wire
@@ -541,7 +566,7 @@ class ExchangeSession(
         completed =
             completed + (assembly.offer.transfer to Completed(assembly.offer, assembly.bytes, ack))
         incoming = null
-        requested.removeFirst()
+        requested.removeAll { it.id == assembly.offer.report.id }
         emit(ack, actions)
     }
 

@@ -363,6 +363,7 @@ data class MountainPlace(
     val aliases: List<String>,
     val kind: String,
     val point: MapPoint,
+    val facts: PlaceFacts? = null,
 )
 
 class PlaceIndex private constructor(private val places: List<MountainPlace>) {
@@ -380,6 +381,14 @@ class PlaceIndex private constructor(private val places: List<MountainPlace>) {
             .minByOrNull { (_, distance) -> distance }
             ?.first ?: place
     }
+
+    fun suggestions() = (listOfNotNull(byId("way/91744897"), byId("node/274078291")) +
+        places.filter { it.kind == "hut" || it.kind == "peak" }.take(12)).distinctBy { it.id }
+
+    internal fun merging(others: List<PlaceIndex>): PlaceIndex =
+        PlaceIndex((places + others.flatMap { it.places }).distinctBy { it.id })
+
+    fun byId(id: String) = places.firstOrNull { it.id == id }
 
     fun search(q: String): List<MountainPlace> {
         val tokens = words(q)
@@ -403,7 +412,7 @@ class PlaceIndex private constructor(private val places: List<MountainPlace>) {
                 .replace(Regex("\\p{M}+"), "")
                 .lowercase(Locale.ROOT)
 
-        fun parse(bytes: ByteArray, bounds: BoundsE7): PlaceIndex {
+        fun parse(bytes: ByteArray, bounds: BoundsE7, details: Map<String, PlaceFacts> = emptyMap()): PlaceIndex {
             val o = MapJson.parse(bytes, MAX_PLACE_BYTES).obj()
             o.fields("format", "places")
             need(o["format"].integer() == 1L)
@@ -422,7 +431,7 @@ class PlaceIndex private constructor(private val places: List<MountainPlace>) {
                 need(kind in setOf("hut", "peak", "shelter", "water", "trailhead", "place"))
                 val point = MapPoint(p["latE7"].integer(), p["lonE7"].integer())
                 need(bounds.contains(point))
-                MountainPlace(id, name, aliases, kind, point)
+                MountainPlace(id, name, aliases, kind, point, details[id]?.takeIf { it.kind == kind })
             }
             need(places.map { it.id }.toSet().size == places.size)
             return PlaceIndex(

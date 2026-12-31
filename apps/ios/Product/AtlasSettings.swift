@@ -2,6 +2,7 @@ import CoreBluetooth
 import CoreLocation
 import SwiftUI
 import UIKit
+import TrailMeshReports
 
 enum AtlasAppearance: String, CaseIterable, Identifiable {
     case system, light, dark, outdoor
@@ -29,13 +30,13 @@ enum AtlasAppearance: String, CaseIterable, Identifiable {
 }
 
 enum AtlasStyle {
-    static let ink = adaptive(0x102c35, 0xedf5f4)
-    static let muted = adaptive(0x455b60, 0xb8cbcd)
-    static let accent = adaptive(0x164b56, 0xa0d7e2)
+    static let ink = adaptive(0x10293f, 0xedf5f4)
+    static let muted = adaptive(0x49627b, 0xb8cbcd)
+    static let accent = adaptive(0x164ec7, 0xa9c8ff)
     static let onAccent = adaptive(0xffffff, 0x0b2730)
-    static let surface = adaptive(0xf6f8f7, 0x172629)
-    static let subtle = adaptive(0xe7eeee, 0x23373b)
-    static let rule = adaptive(0xcad8d8, 0x405356)
+    static let surface = adaptive(0xffffff, 0x172629)
+    static let subtle = adaptive(0xeff3f8, 0x23373b)
+    static let rule = adaptive(0xd9e3ef, 0x405356)
     static let mapWash = adaptive(0xeaf3ed, 0x172527)
 
     private static func adaptive(_ light: UInt32, _ dark: UInt32) -> Color {
@@ -55,26 +56,53 @@ struct AtlasSettings: View {
     let openWalkthrough: () -> Void
     let openReports: () -> Void
     let showRegion: () -> Void
+    let hiking: Bool
     var openDiagnostics: (() -> Void)? = nil
+    @State private var showContacts = false
     @State private var page: Page?
+    @Environment(\.colorScheme) private var scheme
+    fileprivate static let thumbnail = NSDataAsset(name: "CairnTerrain").flatMap { UIImage(data: $0.data) }
 
-    private enum Page { case maps, permissions, appearance, sharing, credits }
+    @State private var pageHeight: CGFloat = 0
+    private enum Page { case maps, layers, permissions, appearance, sharing, credits }
 
     var body: some View {
+        settingsPage
+            .sheet(isPresented: $showContacts) {
+                PrivateContactsView {
+                    ProductNearbyRadio(serviceID: "org.trailmesh.letters.v1")
+                }
+                .tint(AtlasStyle.accent)
+            }
+            .presentationCornerRadius(30)
+            .presentationBackground(page == nil ? AtlasStyle.subtle : AtlasStyle.surface)
+            .presentationBackgroundInteraction(.enabled)
+            .presentationDragIndicator(.hidden)
+            .onPreferenceChange(AtlasSheetHeight.self) { height in
+                pageHeight = height.rounded(.up)
+            }
+            .presentationDetents([.height(pageHeight > 0 ? min(pageHeight, 620) : 340), .large])
+    }
+
+    @ViewBuilder private var settingsPage: some View {
         switch page {
         case .maps:
-            AtlasOfflineMaps(model: model, back: showSettings, showOnMap: showRegion)
+            AtlasOfflineMaps(model: model, back: showSettings, showOnMap: showRegion, hiking: hiking)
+        case .layers:
+            CairnLayers(back: showSettings)
         case .permissions:
             AtlasPermissions(location: location, back: showSettings)
         case .appearance:
             AtlasSheet("Appearance", back: showSettings) {
-                ForEach(AtlasAppearance.allCases) { option in
-                    Button { appearance = option } label: {
-                        AtlasRow(title: option.name, icon: appearance == option ? "checkmark.circle.fill" : "circle")
+                VStack(spacing: 0) {
+                    ForEach(AtlasAppearance.allCases) { option in
+                        Button { appearance = option } label: {
+                            AtlasRow(title: option.name, icon: appearance == option ? "checkmark.circle.fill" : "circle")
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityAddTraits(appearance == option ? .isSelected : [])
+                        AtlasDivider()
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityAddTraits(appearance == option ? .isSelected : [])
-                    AtlasDivider()
                 }
             }
         case .sharing:
@@ -88,27 +116,65 @@ struct AtlasSettings: View {
         case .credits:
             AtlasMapCredits(attribution: model.attribution, back: showSettings)
         case nil:
-            AtlasSheet("Settings") {
-                group("On this phone") {
-                    setting("Offline maps and storage", subtitle: model.hasDownloadedMap ? "Rila is downloaded" : nil,
-                            icon: "square.3.layers.3d", page: .maps)
-                    setting("Location and Bluetooth", icon: "location", page: .permissions)
-                    setting("Appearance", icon: "sun.max", detail: appearance.name, page: .appearance)
+            AtlasSheet("Settings", grouped: true) {
+                group("Maps") {
+                    Button { page = .maps } label: {
+                        HStack(spacing: 12) {
+                            if let image = Self.thumbnail {
+                                Image(uiImage: image).resizable().scaledToFill().frame(width: 44, height: 44)
+                                    .clipShape(RoundedRectangle(cornerRadius: 10)).accessibilityHidden(true)
+                            }
+                            AtlasRow(title: "Offline maps", subtitle: model.hasDownloadedMap ? "\(model.selected.name) · Downloaded" : "Browse regions")
+                            Image(systemName: "chevron.right").font(.caption).foregroundStyle(AtlasStyle.muted)
+                                .accessibilityHidden(true)
+                        }
+                        .frame(minHeight: 68)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    AtlasDivider()
+                    setting("Map layers", icon: "square.2.layers.3d", page: .layers)
+                        .accessibilityIdentifier("atlas.settings.layers")
                 }
-                group("Your data") {
-                    setting("Sharing and privacy", icon: "antenna.radiowaves.left.and.right", page: .sharing)
+                group("Appearance") {
+                    HStack {
+                        Button { page = .appearance } label: {
+                            AtlasRow(title: "Dark appearance", icon: "moon")
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Choose appearance mode")
+                        Toggle("Dark appearance", isOn: Binding(
+                            get: { scheme == .dark },
+                            set: { appearance = $0 ? .dark : .light }
+                        )).labelsHidden().tint(AtlasStyle.accent)
+                    }
                 }
                 group("About TrailMesh") {
-                    Button(action: openWalkthrough) { AtlasRow(title: "How TrailMesh works", icon: "questionmark.circle") }
-                        .buttonStyle(.plain)
+                    Button(action: openWalkthrough) {
+                        settingsRow("Welcome tour", icon: "mountain.2")
+                    }
+                    .buttonStyle(.plain)
                     AtlasDivider()
-                    setting("Map data and licences", icon: "info.circle", page: .credits)
-                    if let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String {
+                    setting("Map and photo credits", subtitle: "OpenStreetMap contributors and other sources", icon: "info.circle", page: .credits)
+                }
+                group("On this phone") {
+                    setting("Location and Bluetooth", icon: "location", page: .permissions)
+                    AtlasDivider()
+                    Button { showContacts = true } label: {
+                        settingsRow("Private contacts", icon: "person.2")
+                    }
+                    .buttonStyle(.plain)
+                    AtlasDivider()
+                    setting("Sharing and privacy", icon: "antenna.radiowaves.left.and.right", page: .sharing)
+                    AtlasDivider()
+                    setting("Appearance options", icon: "sun.max", detail: appearance.name, page: .appearance)
+                    if let version = Bundle.main.object(forInfoDictionaryKey: "TrailMeshVersion") as? String {
+                        AtlasDivider()
                         AtlasRow(title: "App version", icon: "app", detail: version)
-                        if openDiagnostics != nil { AtlasDivider() }
                     }
                     if let openDiagnostics {
-                        Button(action: openDiagnostics) { AtlasRow(title: "Developer tools", icon: "ellipsis") }
+                        AtlasDivider()
+                        Button(action: openDiagnostics) { settingsRow("Developer tools", icon: "ellipsis") }
                             .buttonStyle(.plain)
                     }
                 }
@@ -119,20 +185,94 @@ struct AtlasSettings: View {
     private func showSettings() { page = nil }
 
     private func setting(_ title: String, subtitle: String? = nil, icon: String, detail: String? = nil, page: Page) -> some View {
-        VStack(spacing: 0) {
-            Button { self.page = page } label: {
-                AtlasRow(title: title, subtitle: subtitle, icon: icon, detail: detail)
-            }
-            .buttonStyle(.plain)
-            AtlasDivider()
+        Button { self.page = page } label: {
+            settingsRow(title, icon: icon, subtitle: subtitle, detail: detail)
         }
+        .buttonStyle(.plain)
+    }
+
+    private func settingsRow(_ title: String, icon: String, subtitle: String? = nil, detail: String? = nil) -> some View {
+        HStack {
+            AtlasRow(title: title, subtitle: subtitle, icon: icon, detail: detail)
+            Image(systemName: "chevron.right")
+                .font(.caption.weight(.medium))
+                .foregroundStyle(AtlasStyle.muted)
+                .accessibilityHidden(true)
+        }
+        .frame(minHeight: 64)
+        .contentShape(Rectangle())
     }
 
     private func group<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(AtlasStyle.muted)
+        VStack(alignment: .leading, spacing: 8) {
+            Text(title).font(.subheadline.weight(.medium)).foregroundStyle(AtlasStyle.muted)
+                .padding(.leading, 12)
                 .accessibilityAddTraits(.isHeader)
-            content()
+            VStack(spacing: 0, content: content)
+                .padding(.horizontal, 14)
+                .background(AtlasStyle.surface, in: RoundedRectangle(cornerRadius: 20))
+        }
+        .padding(.bottom, 14)
+    }
+}
+
+struct CairnLayers: View {
+    var back: (() -> Void)? = nil
+    @AppStorage("showTerrain") private var terrain = true
+    @AppStorage("showPeaks") private var peaks = true
+    @AppStorage("showReports") private var reports = true
+
+    var body: some View {
+        AtlasSheet("Map layers", back: back, largeTitle: true) {
+            HStack(spacing: 0) {
+                style("Terrain", shaded: true)
+                style("Light", shaded: false)
+            }
+            .padding(4)
+            .background(AtlasStyle.subtle, in: Capsule())
+            VStack(spacing: 0) {
+                AtlasDivider()
+                layer("Peak labels", icon: "mountain.2", enabled: $peaks)
+                AtlasDivider()
+                layer("Trail reports", icon: "exclamationmark.triangle", enabled: $reports)
+            }
+        }
+        .tint(AtlasStyle.accent)
+    }
+
+    private func style(_ title: String, shaded: Bool) -> some View {
+        Button { terrain = shaded } label: {
+            Text(title).font(.callout.weight(.medium))
+                .foregroundStyle(terrain == shaded ? AtlasStyle.ink : AtlasStyle.muted)
+                .frame(maxWidth: .infinity, minHeight: 44)
+                .background(terrain == shaded ? AtlasStyle.surface : .clear, in: Capsule())
+                .shadow(color: .black.opacity(terrain == shaded ? 0.09 : 0), radius: 3, y: 1)
+                .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(terrain == shaded ? .isSelected : [])
+    }
+
+    private func layer(_ title: String, icon: String, enabled: Binding<Bool>) -> some View {
+        Button {
+            enabled.wrappedValue.toggle()
+        } label: {
+            HStack {
+                AtlasRow(title: title, icon: icon)
+                Capsule()
+                    .strokeBorder(AtlasStyle.muted, lineWidth: 1.2)
+                    .frame(width: 16, height: 10)
+                    .overlay(alignment: enabled.wrappedValue ? .trailing : .leading) {
+                        Circle().fill(AtlasStyle.muted).frame(width: 4, height: 4)
+                            .padding(.horizontal, 3)
+                    }
+            }
+            .frame(minHeight: 64)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityRepresentation {
+            Toggle(title, isOn: enabled)
         }
     }
 }
@@ -141,8 +281,10 @@ struct AtlasOfflineMaps: View {
     let model: ExploreModel
     var back: (() -> Void)? = nil
     let showOnMap: () -> Void
+    let hiking: Bool
     @State private var detail = false
     @State private var credits = false
+    @State private var downloadChoice: MountainRegion?
     @State private var replacing = false
     @State private var removing = false
 
@@ -150,8 +292,20 @@ struct AtlasOfflineMaps: View {
         Group {
             if credits {
                 AtlasMapCredits(attribution: model.attribution, back: { credits = false })
+            } else if let region = downloadChoice {
+                AtlasSheet(region.name, back: { downloadChoice = nil }) {
+                    Text("Download trails, places and offline routing. Your other maps stay on this phone.")
+                    Button("Download \(region.name) · \(region.megabytes) MB") {
+                        downloadChoice = nil
+                        detail = true
+                        Task {
+                            await model.select(region)
+                            if case .needsDownload = model.state, model.selected.id == region.id { model.download() }
+                        }
+                    }.buttonStyle(AtlasActionStyle())
+                }
             } else if detail {
-                AtlasSheet("Rila National Park", back: { detail = false }) {
+                AtlasSheet(model.selected.name, back: { detail = false }) {
                     switch model.state {
                     case .ready(let resources):
                         Text("Available offline").foregroundStyle(AtlasStyle.muted)
@@ -159,9 +313,14 @@ struct AtlasOfflineMaps: View {
                         LabeledContent("Map storage", value: ByteCountFormatter.string(
                             fromByteCount: resources.region.manifest.files.reduce(0) { $0 + $1.bytes }, countStyle: .file
                         ))
-                        Button("Show on map", action: showOnMap).frame(minHeight: 44)
-                        Button("Remove downloaded map", role: .destructive) { removing = true }
-                            .buttonStyle(AtlasActionStyle(destructive: true))
+                        Button(action: showOnMap) {
+                            Label("Show on map", systemImage: "map").frame(maxWidth: .infinity)
+                        }
+                        .buttonStyle(CairnSecondaryAction())
+                        Button(role: .destructive) { removing = true } label: {
+                            Text("Remove downloaded map").frame(maxWidth: .infinity)
+                        }
+                        .buttonStyle(CairnSecondaryAction(danger: true))
                     case .checking:
                         ProgressView("Checking saved maps…")
                     case .removing:
@@ -181,7 +340,7 @@ struct AtlasOfflineMaps: View {
                         Button("Reopen map") { Task { await model.reopen() } }.buttonStyle(AtlasActionStyle())
                     case .needsDownload:
                         Text("Download the trails, huts, and summits in this region to use them offline.")
-                        Button("Download Rila") { model.download() }.buttonStyle(AtlasActionStyle())
+                        Button("Download \(model.selected.name)") { model.download() }.buttonStyle(AtlasActionStyle())
                     }
                     if let notice = model.storageNotice { Text(notice).foregroundStyle(AtlasStyle.muted) }
                 }
@@ -191,12 +350,43 @@ struct AtlasOfflineMaps: View {
                         .font(.subheadline.weight(.semibold)).foregroundStyle(AtlasStyle.muted)
                         .accessibilityAddTraits(.isHeader)
                     Button { detail = true } label: {
-                        AtlasRow(title: "Rila National Park",
-                                 subtitle: model.hasDownloadedMap ? "Available offline" : "Trails, huts, and summits",
-                                 icon: "square.3.layers.3d")
+                        HStack(spacing: 12) {
+                            if model.selected.id == "rila", let image = AtlasSettings.thumbnail {
+                                Image(uiImage: image).resizable().scaledToFill()
+                                    .frame(width: 72, height: 72)
+                                    .clipShape(RoundedRectangle(cornerRadius: 16))
+                                    .accessibilityHidden(true)
+                            }
+                            AtlasRow(title: model.selected.name,
+                                     subtitle: model.hasDownloadedMap ? "Available offline" : "Trails, huts, and summits")
+                            Image(systemName: "chevron.right").font(.caption)
+                                .foregroundStyle(AtlasStyle.muted).accessibilityHidden(true)
+                        }
+                        .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                     AtlasDivider()
+                    if hiking {
+                        Text("End your hike before changing regions.").foregroundStyle(AtlasStyle.muted)
+                    } else {
+                        Text("Other regions").font(.subheadline.weight(.semibold)).foregroundStyle(AtlasStyle.muted)
+                        ForEach(MountainRegion.catalog.filter { $0.id != model.selected.id }) { region in
+                            Button {
+                                guard model.saved(region) else {
+                                    downloadChoice = region
+                                    return
+                                }
+                                Task {
+                                    await model.select(region)
+                                    if case .ready = model.state { showOnMap() }
+                                    else { detail = true }
+                                }
+                            } label: {
+                                AtlasRow(title: region.name, subtitle: model.saved(region) ? "Open saved map" : "View download · \(region.megabytes) MB", icon: "map")
+                            }.buttonStyle(.plain).disabled(!model.canSwitch)
+                            AtlasDivider()
+                        }
+                    }
                     Button("Map data and licences") { credits = true }
                         .frame(minHeight: 44)
                 }
@@ -222,6 +412,11 @@ struct AtlasMapCredits: View {
     var body: some View {
         AtlasSheet("Map data and licences", back: back) {
             Text(attribution)
+            Text("Photos").font(.headline)
+            Link("Malyovitsa Peak · Mishlence, CC BY 3.0", destination: URL(string: "https://commons.wikimedia.org/wiki/File:Мальовица.jpg")!)
+            Link("Malyovitsa valley · Preslav", destination: URL(string: "https://commons.wikimedia.org/wiki/File:Malyovitsa.JPG")!)
+            Text("Open a hut photo to view its source and licence.").foregroundStyle(AtlasStyle.muted)
+            AtlasDivider()
             Link("OpenStreetMap licence", destination: URL(string: "https://www.openstreetmap.org/copyright")!)
                 .frame(minHeight: 44)
             AtlasDivider()

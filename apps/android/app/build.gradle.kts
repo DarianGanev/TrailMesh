@@ -4,6 +4,11 @@ plugins {
     id("com.google.devtools.ksp")
 }
 
+// Git runs the shared shell script on Windows as well as macOS and Linux.
+val (appVersion, buildNumber) = providers.exec {
+    commandLine("git", "-c", "alias.trailmesh-version=!sh apps/version.sh", "trailmesh-version")
+}.standardOutput.asText.get().trim().split(" ")
+
 android {
     namespace = "org.trailmesh.app"
     compileSdk = 36
@@ -11,8 +16,8 @@ android {
         applicationId = "org.trailmesh.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = buildNumber.toInt()
+        versionName = appVersion
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     compileOptions {
@@ -21,6 +26,7 @@ android {
     }
     testOptions { unitTests.isIncludeAndroidResources = true }
     sourceSets {
+        getByName("main").assets.srcDir("../../shared")
         getByName("test").resources.srcDirs("../../../protocol", "schemas")
         getByName("test").java.srcDir("src/sharedTest/java")
         getByName("androidTest").assets.srcDirs("../../../protocol", "schemas")
@@ -30,9 +36,26 @@ android {
 
 ksp { arg("room.schemaLocation", "$projectDir/schemas") }
 
+// Resolve the API 28 runtime once through Gradle, including on fresh CI runners.
+val robolectricSdk by configurations.creating {
+    isCanBeConsumed = false
+    isTransitive = false
+}
+val prepareRobolectricSdk by tasks.registering(Sync::class) {
+    from(robolectricSdk)
+    into(layout.buildDirectory.dir("robolectric-sdk"))
+}
+tasks.withType<Test>().configureEach {
+    dependsOn(prepareRobolectricSdk)
+    systemProperty("robolectric.dependency.dir", layout.buildDirectory.dir("robolectric-sdk").get().asFile.absolutePath)
+}
+
 dependencies {
+    robolectricSdk("org.robolectric:android-all-instrumented:9-robolectric-4913185-2-i7")
     implementation("org.maplibre.gl:android-sdk-opengl:13.5.4")
     implementation("io.github.rallista:valhalla-mobile:0.6.6")
+    implementation("com.journeyapps:zxing-android-embedded:4.3.0")
+    implementation("com.google.zxing:core:3.5.3")
     implementation("com.google.code.gson:gson:2.13.2")
     implementation("com.google.android.gms:play-services-nearby:19.5.1")
     implementation("androidx.room:room-runtime:2.8.5")

@@ -10,10 +10,10 @@ if (( status == 0 )); then
   exit 0
 fi
 
-if ! grep -Fq 'Plugin Repositories (could not resolve plugin artifact' "$log"; then
+if grep -Fq 'Plugin Repositories (could not resolve plugin artifact' "$log"; then
+  echo 'Gradle could not download a build plugin. Retrying once.' >&2
+else
   exit "$status"
 fi
-
-echo 'Gradle could not download a build plugin. Retrying once.' >&2
 sleep 5
 ./gradlew "$@"

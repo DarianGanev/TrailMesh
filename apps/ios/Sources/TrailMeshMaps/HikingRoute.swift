@@ -17,13 +17,17 @@ public struct HikingRoute: Sendable {
     }
 
     public let points: [MapPoint]
+    private let reportPoints: [MapPoint]?
     public let distanceKm: Double, timeSeconds: Double
     public let maneuvers: [Maneuver]
     public let elevationMeters: [Double]
 
     public init(points: [MapPoint], distanceKm: Double, timeSeconds: Double,
                 maneuvers: [Maneuver] = [], elevationMeters: [Double] = []) {
-        self.points = points; self.distanceKm = distanceKm; self.timeSeconds = timeSeconds
+        self.points = points
+        reportPoints = Self.reportPath(points)
+        self.distanceKm = distanceKm
+        self.timeSeconds = timeSeconds
         self.maneuvers = maneuvers
         self.elevationMeters = (2...10_000).contains(elevationMeters.count)
             && elevationMeters.allSatisfy { $0 > -499 && $0 <= 9000 }
@@ -42,8 +46,8 @@ public struct HikingRoute: Sendable {
     }
 
     public func relevancePoints() throws -> [MapPoint] {
-        guard points.count >= 2, points.count <= 2048 else { throw MapFailure.relevanceTooComplex }
-        return points
+        guard let reportPoints else { throw MapFailure.relevanceTooComplex }
+        return reportPoints
     }
     public func validateCoverage(_ manifest: RegionManifest) throws {
         guard points.allSatisfy(manifest.contains) else { throw MapFailure.outsideCoverage }

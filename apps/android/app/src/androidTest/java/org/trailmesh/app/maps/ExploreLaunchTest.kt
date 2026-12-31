@@ -65,7 +65,7 @@ class ExploreLaunchTest {
         assertEquals(MainActivity::class.java.name, launcher.component?.className)
 
         fun findWelcome() = instrumentation.uiAutomation.rootInActiveWindow
-            ?.findAccessibilityNodeInfosByText("Explore first")
+            ?.findAccessibilityNodeInfosByText("Skip tour")
             ?.firstOrNull { it.isClickable }
 
         try {
@@ -76,7 +76,11 @@ class ExploreLaunchTest {
                     SystemClock.sleep(100)
                     skip = findWelcome()
                 }
-                assertTrue("The first-run welcome must offer Explore first.",
+                val start = instrumentation.uiAutomation.rootInActiveWindow
+                    ?.findAccessibilityNodeInfosByText("Try a sample hike")
+                    ?.firstOrNull { it.isClickable && it.isVisibleToUser }
+                assertTrue("The sample hike must be visible without scrolling.", start != null)
+                assertTrue("The first-run welcome must offer Skip tour.",
                     skip?.performAction(AccessibilityNodeInfo.ACTION_CLICK) == true)
                 instrumentation.waitForIdleSync()
                 assertTrue("The launch credit must finish before welcome.", preferences.getBoolean("launch_map_credit_seen", false))

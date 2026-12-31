@@ -503,22 +503,22 @@ class FieldReportSessionService : ReportSessionService() {
     override val fieldSession = true
 }
 
-/** Both modes share one underlying Nearby client per app. */
-private object ReportRadioOwner {
-    private var owner: ReportSessionService? = null
+/** Public and private sessions share one underlying Nearby client per app. */
+internal object ReportRadioOwner {
+    private var owner: Any? = null
 
     @Synchronized
-    fun acquire(service: ReportSessionService): Boolean {
+    fun acquire(service: Any): Boolean {
         if (owner != null && owner !== service) return false
         owner = service
         return true
     }
 
     @Synchronized
-    fun isOwnedBy(service: ReportSessionService) = owner === service
+    fun isOwnedBy(service: Any) = owner === service
 
     @Synchronized
-    fun release(service: ReportSessionService) {
+    fun release(service: Any) {
         if (owner === service) owner = null
     }
 }

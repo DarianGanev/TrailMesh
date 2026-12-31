@@ -19,7 +19,6 @@ jobs:
           python-version: '3.12'
       - name: Test opaque C boundary
         run: |
-          bash tools/restore-python-tools.sh
           python -m unittest discover -s tools/maps -p test_ios_router_bridge.py
       - name: Build and verify isolated engine
         run: bash tools/maps/build_ios_router.sh "$RUNNER_TEMP/ios-router"

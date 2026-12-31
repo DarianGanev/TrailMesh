@@ -4,7 +4,13 @@ on:
   pull_request:
   push:
     branches: [main, develop]
+    tags: ['v[0-9]*.[0-9]*.[0-9]*']
   workflow_dispatch:
+    inputs:
+      mountains:
+        description: Only build the Pirin and Vitosha map packs
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -15,6 +21,12 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  mountain-packs:
+    if: github.event_name == 'workflow_dispatch' && inputs.mountains
+    uses: ./.github/workflows/map-region.yml
+    with:
+      mountains: true
+
   map-region-build:
     name: Prepare real offline Rila data
     needs: change-detection
@@ -29,6 +41,7 @@ jobs:
 
   change-detection:
     name: Change detection
+    if: github.event_name != 'workflow_dispatch' || !inputs.mountains
     runs-on: ubuntu-latest
     outputs:
       android: ${{ steps.filter.outputs.android }}
@@ -45,7 +58,7 @@ jobs:
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
           EVENT_NAME: ${{ github.event_name }}
         run: |
-          if [[ "$EVENT_NAME" == "workflow_dispatch" || -z "$BASE_SHA" || "$BASE_SHA" =~ ^0+$ ]] \
+          if [[ "$GITHUB_REF" == refs/tags/* || "$EVENT_NAME" == "workflow_dispatch" || -z "$BASE_SHA" || "$BASE_SHA" =~ ^0+$ ]] \
              || ! git cat-file -e "${BASE_SHA}^{commit}" 2>/dev/null; then
             changed_paths="apps/__run_all__"
           else
@@ -68,6 +81,7 @@ jobs:
 
   protocol-contracts:
     name: Protocol and transport contracts
+    if: github.event_name != 'workflow_dispatch' || !inputs.mountains
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -79,7 +93,6 @@ jobs:
           python-version: '3.11'
       - name: Install protocol and map tooling
         run: |
-          bash tools/restore-python-tools.sh
           python -m pip install --disable-pip-version-check --requirement tools/protocol/requirements.txt --requirement tools/maps/requirements.txt
       - name: Validate fixture JSON
         run: python -m json.tool protocol/fixture-v1.json >/dev/null
@@ -91,7 +104,7 @@ jobs:
           import sys
 
           sys.path.insert(0, '.')
-          from tools.protocol.vector import parse_json_strict
+          from tools.protocol.report import parse_json_strict
 
           fixture = parse_json_strict(Path('protocol/fixture-v1.json').read_text(encoding='utf-8'))
           required = {
@@ -156,6 +169,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
@@ -170,15 +184,22 @@ jobs:
           for version in 1 2 3 4 5; do
             test -s "app/schemas/org.trailmesh.app.persistence.ReportDatabase/$version.json"
           done
+      - name: Prepare published mountain maps for the offline store test
+        run: bash ../../tools/maps/test_regions.sh "$RUNNER_TEMP/regions"
       - name: Test repository and build product and instrumentation APKs
+        env:
+          TRAILMESH_TEST_REGIONS: ${{ runner.temp }}/regions
         run: bash ../../tools/ci/run_gradle.sh --no-daemon testDebugUnitTest assembleDebug assembleDebugAndroidTest
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.11'
       - name: Require passing tests and unchanged Room schema exports
         run: |
-          bash ../../tools/restore-python-tools.sh
           python ../../tools/ci/check_junit.py app/build/test-results/testDebugUnitTest
+          read -r version build <<< "$(sh ../version.sh)"
+          metadata=app/build/outputs/apk/debug/output-metadata.json
+          jq -e --arg version "$version" --argjson build "$build" \
+            '.elements[0] | .versionName == $version and .versionCode == $build' "$metadata"
           git diff --exit-code -- app/schemas
           test -z "$(git status --porcelain -- app/schemas)"
       - name: Independently validate Android-authored signed report
@@ -418,7 +439,6 @@ jobs:
       - name: Verify the authored report using the Python reference
         shell: bash
         run: |
-          bash ../../tools/restore-python-tools.sh
           python3 -m venv "$RUNNER_TEMP/trailmesh-python"
           "$RUNNER_TEMP/trailmesh-python/bin/python" -m pip install --disable-pip-version-check -r ../../tools/protocol/requirements.txt
           PYTHONPATH=../.. "$RUNNER_TEMP/trailmesh-python/bin/python" - <<'PY'
@@ -445,6 +465,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          fetch-depth: 0
           persist-credentials: false
       - name: Select Xcode 26.6
         run: |
@@ -566,6 +587,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          fetch-depth: 0
           persist-credentials: false
       - name: Select Xcode with Swift 6.1
         run: sudo xcode-select -s /Applications/Xcode_16.4.app/Contents/Developer
@@ -618,6 +640,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          fetch-depth: 0
           persist-credentials: false
       - name: Select Xcode 26.6
         run: |
@@ -634,6 +657,10 @@ jobs:
           app="$RUNNER_TEMP/TrailMeshProductDevice/Build/Products/Debug-iphoneos/TrailMesh.app"
           test -d "$app"
           test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$app/Info.plist")" = 'org.trailmesh.ios'
+          read -r version build <<< "$(sh ../version.sh)"
+          test "$(/usr/libexec/PlistBuddy -c 'Print TrailMeshVersion' "$app/Info.plist")" = "$version"
+          test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$app/Info.plist")" = "${version%%-*}"
+          test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleVersion' "$app/Info.plist")" = "$build"
           xcrun lipo -archs "$app/TrailMesh" | grep -qw arm64
           mkdir -p "$RUNNER_TEMP/TrailMeshProductPackage/Payload" "$RUNNER_TEMP/TrailMeshProductOutput"
           ditto "$app" "$RUNNER_TEMP/TrailMeshProductPackage/Payload/TrailMesh.app"

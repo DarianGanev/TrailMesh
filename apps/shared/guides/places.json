@@ -1,0 +1,226 @@
+{
+  "node/274078231": {
+    "kind": "peak",
+    "article": "https://bg.wikipedia.org/wiki/%D0%9C%D1%83%D1%81%D0%B0%D0%BB%D0%B0",
+    "summary": "Musala is the highest summit in the Balkans. From Yastrebets you can see the ridge rising above the Musala Lakes.",
+    "photos": [
+      {
+        "asset": "musala",
+        "caption": "Musala summit",
+        "source": "https://commons.wikimedia.org/wiki/File:Musala_IMG_1447.jpg",
+        "credit": "Deyan Vasilev (Dido3)",
+        "license": "CC BY-SA 3.0",
+        "licenseURL": "https://creativecommons.org/licenses/by-sa/3.0/"
+      },
+      {
+        "asset": "musala_ridge",
+        "caption": "Musala seen from Yastrebets",
+        "source": "https://commons.wikimedia.org/wiki/File:Musala.JPG",
+        "credit": "Preslav (attributed)",
+        "license": "Public domain",
+        "licenseURL": null
+      }
+    ],
+    "elevation": 2925
+  },
+  "node/1339620398": {
+    "kind": "peak",
+    "article": "https://bg.wikipedia.org/wiki/%D0%98%D1%80%D0%B5%D1%87%D0%B5%D0%BA_%28%D0%B2%D1%80%D1%8A%D1%85%29",
+    "summary": "Irechek rises above Karakashevo Lake near Musala and Deno. It is the third-highest summit in Rila.",
+    "photos": [
+      {
+        "asset": "irechek_lake",
+        "caption": "Irechek above Karakashevo Lake",
+        "source": "https://commons.wikimedia.org/wiki/File:%D0%92%D1%80%D1%8A%D1%85_%D0%98%D1%80%D0%B5%D1%87%D0%B5%D0%BA.jpg",
+        "credit": "Delysia v",
+        "license": "CC BY-SA 4.0",
+        "licenseURL": "https://creativecommons.org/licenses/by-sa/4.0/"
+      },
+      {
+        "asset": "irechek",
+        "caption": "Irechek Peak",
+        "source": "https://commons.wikimedia.org/wiki/File:Irechek.jpg",
+        "credit": "Termininja",
+        "license": "CC BY-SA 4.0",
+        "licenseURL": "https://creativecommons.org/licenses/by-sa/4.0/"
+      }
+    ],
+    "elevation": null
+  },
+  "node/274078137": {
+    "kind": "peak",
+    "article": "https://bg.wikipedia.org/wiki/%D0%94%D0%B0%D0%BC%D0%B3%D0%B0",
+    "summary": "Also called Vazov Peak, Damga overlooks the Urdini Lakes. Its steep eastern slopes form part of the cirque.",
+    "photos": [
+      {
+        "asset": "damga",
+        "caption": "Damga above the Urdini cirque",
+        "source": "https://commons.wikimedia.org/wiki/File:Damga_Peak.jpg",
+        "credit": "Randona.bg",
+        "license": "CC BY-SA 4.0",
+        "licenseURL": "https://creativecommons.org/licenses/by-sa/4.0/"
+      },
+      {
+        "asset": "urdini",
+        "caption": "Urdini Lakes seen from Damga",
+        "source": "https://commons.wikimedia.org/wiki/File:Urdini_ezera.JPG",
+        "credit": "Glagoli",
+        "license": "Public domain",
+        "licenseURL": null
+      }
+    ],
+    "elevation": null
+  },
+  "node/599351772": {
+    "kind": "peak",
+    "article": "https://bg.wikipedia.org/wiki/%D0%91%D0%B5%D0%BB%D0%BC%D0%B5%D0%BA%D0%B5%D0%BD",
+    "summary": "This summit in eastern Rila shares its name with the nearby reservoir and high-altitude training centre.",
+    "photos": [
+      {
+        "asset": "belmeken",
+        "caption": "Belmeken Peak",
+        "source": "https://commons.wikimedia.org/wiki/File:Belmeken_002.jpg",
+        "credit": "cassini83",
+        "license": "Public domain",
+        "licenseURL": null
+      }
+    ],
+    "elevation": null
+  },
+  "way/359187851": {
+    "kind": "hut",
+    "article": "https://bg.wikipedia.org/wiki/%D0%98%D0%B2%D0%B0%D0%BD_%D0%92%D0%B0%D0%B7%D0%BE%D0%B2_%28%D1%85%D0%B8%D0%B6%D0%B0%29",
+    "summary": "Ivan Vazov Hut stands beside the Bistritsa River in Golyamo Pazardere, between Otovitsa and the Kalin peaks.",
+    "photos": [
+      {
+        "asset": "ivan_vazov",
+        "caption": "Ivan Vazov Hut",
+        "source": "https://commons.wikimedia.org/wiki/File:H_ivan_vazov_rila_IMG_9169.jpg",
+        "credit": "Deyan Vasilev (Dido3)",
+        "license": "CC BY-SA 3.0",
+        "licenseURL": "https://creativecommons.org/licenses/by-sa/3.0/"
+      },
+      {
+        "asset": "ivan_vazov_valley",
+        "caption": "Ivan Vazov Hut in the valley",
+        "source": "https://commons.wikimedia.org/wiki/File:Ivan_vazov_hut_IMG_3735.jpg",
+        "credit": "Deyan Vasilev (Dido3)",
+        "license": "CC BY-SA 3.0",
+        "licenseURL": "https://creativecommons.org/licenses/by-sa/3.0/"
+      }
+    ],
+    "elevation": null
+  },
+  "way/527259772": {
+    "kind": "hut",
+    "article": "https://bg.wikipedia.org/wiki/%D0%A0%D0%B8%D0%BB%D1%81%D0%BA%D0%B8_%D0%B5%D0%B7%D0%B5%D1%80%D0%B0_%28%D1%85%D0%B8%D0%B6%D0%B0%29",
+    "summary": "This lodge near the upper lift station has guest rooms and a dining hall. Sedemte Ezera Hut is a separate building higher up by the lake.",
+    "photos": [
+      {
+        "asset": "rilski_ezera",
+        "caption": "Rilski Ezera Hut from the lift station",
+        "source": "https://commons.wikimedia.org/wiki/File:Rilski-ezera-chalet-1.jpg",
+        "credit": "Edal Anton Lefterov",
+        "license": "CC BY-SA 3.0",
+        "licenseURL": "https://creativecommons.org/licenses/by-sa/3.0/"
+      }
+    ],
+    "elevation": null
+  },
+  "way/527259767": {
+    "kind": "hut",
+    "article": "https://bg.wikipedia.org/wiki/%D0%A1%D0%B5%D0%B4%D0%B5%D0%BC%D1%82%D0%B5_%D0%B5%D0%B7%D0%B5%D1%80%D0%B0_%28%D1%85%D0%B8%D0%B6%D0%B0%29",
+    "summary": "Look for the hut on the northeastern shore of Ribnoto Lake. Volunteers built it in 1932, long before the larger lodge by the lift.",
+    "photos": [
+      {
+        "asset": "sedemte_ezera",
+        "caption": "Sedemte Ezera Hut",
+        "source": "https://commons.wikimedia.org/wiki/File:Hija_Sedemte_ezera.JPG",
+        "credit": "Ivelin Minkov",
+        "license": "CC BY-SA 3.0",
+        "licenseURL": "https://creativecommons.org/licenses/by-sa/3.0/"
+      }
+    ],
+    "elevation": null
+  },
+  "way/1074788504": {
+    "kind": "hut",
+    "article": "https://bg.wikipedia.org/wiki/%D0%A0%D0%B8%D0%B1%D0%BD%D0%B8_%D0%B5%D0%B7%D0%B5%D1%80%D0%B0_%28%D1%85%D0%B8%D0%B6%D0%B0%29",
+    "summary": "The two-storey hut sits between the two Fish Lakes below Ostreshki Ridge. Wooden bungalows surround the main building.",
+    "photos": [
+      {
+        "asset": "ribni_ezera",
+        "caption": "Ribni Ezera Hut",
+        "source": "https://commons.wikimedia.org/wiki/File:%D0%A5%D0%B8%D0%B6%D0%B0_%D0%A0%D0%B8%D0%B1%D0%BD%D0%B8_%D0%B5%D0%B7%D0%B5%D1%80%D0%B0.JPG",
+        "credit": "Mincov",
+        "license": "CC BY 3.0",
+        "licenseURL": "https://creativecommons.org/licenses/by/3.0/"
+      }
+    ],
+    "elevation": null
+  },
+  "node/274090272": {
+    "kind": "hut",
+    "article": "https://bg.wikipedia.org/wiki/%D0%A1%D0%BA%D0%B0%D0%BA%D0%B0%D0%B2%D0%B8%D1%86%D0%B0_%28%D1%85%D0%B8%D0%B6%D0%B0%29",
+    "summary": "Bulgaria’s first mountain hut was built here in 1921–22. The site lies in the Skakavitsa valley below the eastern slopes of Kabul Peak.",
+    "photos": [
+      {
+        "asset": "skakavitsa",
+        "caption": "Skakavitsa Hut",
+        "source": "https://commons.wikimedia.org/wiki/File:Skakavica-hut.JPG",
+        "credit": "Vassia Atanassova (Spiritia)",
+        "license": "Public domain",
+        "licenseURL": null
+      }
+    ],
+    "elevation": null
+  },
+  "way/91744897": {
+    "kind": "hut",
+    "article": "https://bg.wikipedia.org/wiki/%D0%9C%D0%B0%D0%BB%D1%8C%D0%BE%D0%B2%D0%B8%D1%86%D0%B0_%28%D1%85%D0%B8%D0%B6%D0%B0%29",
+    "summary": "Malyovitsa Hut sits in the river valley below the summit. Check the latest water and trail reports before leaving.",
+    "photos": [
+      {
+        "asset": "HutMalyovitsaAutumn",
+        "caption": "Malyovitsa hut in autumn",
+        "source": "https://commons.wikimedia.org/wiki/File:Maliovica_hut_IMG_1853.jpg",
+        "credit": "Deyan Vasilev (Dido3)",
+        "license": "CC BY-SA 3.0",
+        "licenseURL": "https://creativecommons.org/licenses/by-sa/3.0/"
+      },
+      {
+        "asset": "HutMalyovitsaWinter",
+        "caption": "Malyovitsa hut in snow",
+        "source": "https://commons.wikimedia.org/wiki/File:H_Maliovica_IMG_3256.jpg",
+        "credit": "Deyan Vasilev (Dido3)",
+        "license": "CC BY-SA 4.0",
+        "licenseURL": "https://creativecommons.org/licenses/by-sa/4.0/"
+      }
+    ],
+    "elevation": 1976
+  },
+  "node/274078291": {
+    "kind": "peak",
+    "article": "https://bg.wikipedia.org/wiki/%D0%9C%D0%B0%D0%BB%D1%8C%D0%BE%D0%B2%D0%B8%D1%86%D0%B0",
+    "summary": "The summit rises above the Malyovitsa valley in northwestern Rila. Both the river and the hut below share its name.",
+    "photos": [
+      {
+        "asset": "MalyovitsaPeak",
+        "caption": "Malyovitsa Peak",
+        "source": "https://commons.wikimedia.org/wiki/File:%D0%9C%D0%B0%D0%BB%D1%8C%D0%BE%D0%B2%D0%B8%D1%86%D0%B0.jpg",
+        "credit": "Mishlence",
+        "license": "CC BY 3.0",
+        "licenseURL": "https://creativecommons.org/licenses/by/3.0/"
+      },
+      {
+        "asset": "MalyovitsaValley",
+        "caption": "Malyovitsa valley",
+        "source": "https://commons.wikimedia.org/wiki/File:Malyovitsa.JPG",
+        "credit": "Preslav",
+        "license": "Public domain",
+        "licenseURL": null
+      }
+    ],
+    "elevation": 2729
+  }
+}

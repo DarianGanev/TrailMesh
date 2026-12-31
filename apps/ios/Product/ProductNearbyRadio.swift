@@ -2,12 +2,11 @@ import Foundation
 import NearbyConnections
 import TrailMeshReports
 
-/// Product service adapter. Automatic compatible-link acceptance is authorized
-/// only by the coordinator's active explicit public-sharing consent. SDK codes
-/// do not authenticate a person, and they are never logged or exported.
+/// Each coordinator owns consent for its service. A radio link never authenticates a person.
 @MainActor
 final class ProductNearbyRadio: ReportSessionRadio {
     weak var delegate: (any ReportSessionRadioDelegate)?
+    private static weak var owner: ProductNearbyRadio?
     private let serviceID: String
     private var manager: ConnectionManager?
     private var scanner: Discoverer?
@@ -22,6 +21,11 @@ final class ProductNearbyRadio: ReportSessionRadio {
 
     func start(advertisement: Data, epoch: UInt64) {
         stop()
+        guard Self.owner == nil else {
+            delegate?.radioUnavailable(epoch: epoch)
+            return
+        }
+        Self.owner = self
         self.epoch = epoch
         let manager = ConnectionManager(serviceID: serviceID, strategy: .cluster, queue: .main)
         manager.delegate = self
@@ -49,7 +53,10 @@ final class ProductNearbyRadio: ReportSessionRadio {
         pending.removeAll(); endpoints.removeAll()
         // All callbacks retain and compare the exact SDK owner. Recreating it is
         // the epoch boundary required before any endpoint can be reused.
-        scanner = nil; broadcaster = nil; manager = nil
+        scanner = nil
+        broadcaster = nil
+        manager = nil
+        if Self.owner === self { Self.owner = nil }
     }
     func connect(endpoint: String, advertisement: Data, epoch: UInt64) {
         guard self.epoch == epoch, let manager, let scanner else { return }

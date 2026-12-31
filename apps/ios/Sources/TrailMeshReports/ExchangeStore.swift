@@ -1,13 +1,26 @@
 import Foundation
 import GRDB
 
+public struct OfferRank: Equatable, Sendable {
+    let age: Int64
+    var warning = false
+    var nearby = false
+    var score: Int64 { age + (nearby ? 120_000 : 0) }
+}
+
 /// At most eight eligible descriptors from a bounded raw-candidate scan. nextCursor
 /// is the last scanned ID, even for an empty filtered page; hasMore tracks candidates.
 public struct ExchangeInventoryPage: Sendable {
     public let entries: [ExchangeDescriptor]
     public let nextCursor: String?
     public let hasMore: Bool
-    public init(entries: [ExchangeDescriptor], nextCursor: String?, hasMore: Bool) { self.entries = entries; self.nextCursor = nextCursor; self.hasMore = hasMore }
+    public let priority: [String: OfferRank]
+    public init(entries: [ExchangeDescriptor], nextCursor: String?, hasMore: Bool, priority: [String: OfferRank] = [:]) {
+        self.entries = entries
+        self.nextCursor = nextCursor
+        self.hasMore = hasMore
+        self.priority = priority
+    }
 }
 public struct ExchangeOutgoing: Sendable {
     public let descriptor: ExchangeDescriptor
@@ -36,13 +49,15 @@ extension ReportRepository: ReportExchangeStore {
         let hops = try row.decode(Int.self, forColumn: "remaining_hops")
         guard (0...cap).contains(hops) else { throw ReportStoreError.conflictingStoredBundle }; return hops
     }
-    static func exchangeRow(_ db: Database, row: Row, now: Int64, context: RelevanceContext? = nil) throws -> ExchangeOutgoing? {
+    static func exchangeRow(_ db: Database, row: Row, now: Int64, context: RelevanceContext? = nil, rank: ((StoredReport) -> Void)? = nil) throws -> ExchangeOutgoing? {
         let checked = try verifyStoredRow(row, now: now)
         let cap = try row.decode(Int.self, forColumn: "max_hops")
         let hops = try remainingHops(db, id: checked.report.bundleID, cap: cap)
         guard !checked.report.isExpired, hops > 0 else { return nil }
         if let context, RelevancePolicy.evaluate(RelevanceReport(checked.report), context: context, now: now) != .eligible { return nil }
-        return ExchangeOutgoing(descriptor: ExchangeDescriptor(id: checked.report.bundleID, total: checked.wire.count, hops: hops), wire: checked.wire)
+        rank?(checked.report)
+        let offered = context == nil ? hops : ReportPriority.offer(hops)
+        return ExchangeOutgoing(descriptor: ExchangeDescriptor(id: checked.report.bundleID, total: checked.wire.count, hops: offered), wire: checked.wire)
     }
     public func inventoryPage(after: String?, limit: Int = 8, now: Int64) throws -> ExchangeInventoryPage {
         try selectedInventoryPage(after: after, limit: limit, now: now, context: nil)
@@ -79,10 +94,17 @@ extension ReportRepository: ReportExchangeStore {
                 WHERE b.bundle_id > ? ORDER BY b.bundle_id LIMIT ?
                 """, arguments: [start ?? "", limit + 1])
             let scanned = rows.prefix(limit)
-            let entries = try scanned.compactMap { try Self.exchangeRow(db, row: $0, now: now, context: context)?.descriptor }
+            var priority: [String: OfferRank] = [:]
+            let entries = try scanned.compactMap { row in
+                try Self.exchangeRow(db, row: row, now: now, context: context, rank: { report in
+                    if let context {
+                        priority[report.bundleID] = ReportPriority.rank(report, context: context, now: now)
+                    }
+                })?.descriptor
+            }
             let nextCursor = try scanned.last?.decode(String.self, forColumn: "bundle_id") ?? start
             try db.execute(sql: "UPDATE exchange_cursor SET last_scanned = ? WHERE singleton = 1", arguments: [rows.count > limit ? nextCursor : nil])
-            return ExchangeInventoryPage(entries: entries, nextCursor: nextCursor, hasMore: rows.count > limit)
+            return ExchangeInventoryPage(entries: entries, nextCursor: nextCursor, hasMore: rows.count > limit, priority: priority)
         }
     }
     public func loadOutgoing(_ id: String, now: Int64) throws -> ExchangeOutgoing? {
@@ -106,7 +128,13 @@ extension ReportRepository: ReportExchangeStore {
                 LEFT JOIN relay_state s ON s.bundle_id = b.bundle_id
                 LEFT JOIN quarantined_ids q ON q.bundle_id = b.bundle_id WHERE b.bundle_id = ?
                 """, arguments: [id]) else { return nil }
-            return try Self.exchangeRow(db, row: row, now: now, context: context)
+            let outgoing = try Self.exchangeRow(db, row: row, now: now, context: context)
+            // A transfer can reach the peer even if the radio never returns its ACK.
+            if context != nil, let hops = outgoing?.descriptor.hops, hops > 1 {
+                try db.execute(sql: "INSERT OR REPLACE INTO report_forwarding VALUES (?, ?)",
+                               arguments: [id, ReportPriority.retain(hops)])
+            }
+            return outgoing
         }
     }
     public func currentIDs(_ ids: [String], now: Int64) throws -> Set<String> {

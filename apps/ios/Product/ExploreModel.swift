@@ -2,6 +2,31 @@ import Foundation
 import Observation
 import TrailMeshMaps
 
+struct MountainRegion: Decodable, Identifiable, Sendable {
+    let id: String
+    let name: String
+    let revision: String
+    let hash: String
+    let latitude: Double
+    let longitude: Double
+    let megabytes: Int
+    let rilaCrossings: [MapPoint]
+
+    static let rila = MountainRegion(id: RilaRegion.id, name: "Rila National Park",
+                                     revision: RilaRegion.revision, hash: RilaRegion.manifestHash,
+                                     latitude: 42.178752, longitude: 23.3689014, megabytes: 64, rilaCrossings: [])
+    static let catalog: [MountainRegion] = {
+        guard let file = Bundle.main.url(forResource: "regions", withExtension: "json", subdirectory: "guides"),
+              let data = try? Data(contentsOf: file),
+              let entries = try? JSONDecoder().decode([MountainRegion].self, from: data) else { return [.rila] }
+        return entries
+    }()
+
+    var directory: URL {
+        URL(string: "https://github.com/DarianGanev/TrailMesh/releases/download/maps-\(id)-\(revision)/")!
+    }
+}
+
 enum RilaRegion {
     static let releaseDirectory = URL(string: "https://github.com/DarianGanev/TrailMesh/releases/download/maps-rila-osm-2026-11-16-v1/")!
     static let manifestHash = "862f354fa7ee81ba88c841767773607efc91f5c875c564e9faedcb196ac2c10f"
@@ -9,8 +34,9 @@ enum RilaRegion {
     static let revision = "osm-2026-11-16-v1"
     static let attribution = "© OpenStreetMap contributors, ODbL 1.0. Terrain: Mapzen Terrain Tiles, EU-DEM and USGS."
 
+    static let root = URL.applicationSupportDirectory.appendingPathComponent("OfflineRegions")
+
     static func makeStore() -> RegionStore {
-        let root = URL.applicationSupportDirectory.appendingPathComponent("OfflineRegions")
         return RegionStore(root: root)
     }
 }
@@ -20,73 +46,142 @@ final class ExploreMapResources: Sendable {
     let region: InstalledRegion
     let styleURL: URL
     let places: PlaceIndex
+    let details: [String: PlaceFacts]
     private let store: RegionStore
-    private let lease: PackLease
+    let maps: [InstalledRegion]
+    private let leases: [PackLease]
 
-    init(region: InstalledRegion, store: RegionStore, lease: PackLease) throws {
-        let style = try LocalStyle.resolve(
-            Data(contentsOf: region.root.appendingPathComponent("style.json")),
-            root: region.root,
-            files: Set(region.manifest.files.map(\.path))
-        )
-        places = try PlaceIndex(data: Data(contentsOf: region.root.appendingPathComponent("places.json")))
-        styleURL = URL.temporaryDirectory.appendingPathComponent("trailmesh-explore-\(UUID().uuidString).json")
-        try Self.exploreStyle(style).write(to: styleURL, options: .atomic)
-        self.region = region
-        self.store = store
-        self.lease = lease
+    let coverage: DownloadedCoverage
+    var extent: [Int64] { coverage.boundsE7 }
+
+    func contains(_ point: MapPoint) -> Bool { coverage.contains(point) }
+
+    func layerIDs(_ ids: [String]) -> [String] {
+        ids + maps.dropFirst().flatMap { map in ids.map { $0 + ":" + map.manifest.id } }
     }
 
-    func routingLease() async throws -> PackLease {
-        try await store.lease(region)
+    init(region: InstalledRegion, store: RegionStore, lease: PackLease, neighbors: [(InstalledRegion, PackLease)]) throws {
+        let installed = [region] + neighbors.map { $0.0 }
+        maps = installed
+        coverage = DownloadedCoverage(primary: region.manifest, neighbors: neighbors.map { $0.0.manifest })
+        leases = [lease] + neighbors.map { $0.1 }
+        var facts = [String: PlaceFacts]()
+        var styles = [[String: Any]]()
+        var indexes = [PlaceIndex]()
+        for map in installed {
+            let style = try LocalStyle.resolve(
+                Data(contentsOf: map.root.appendingPathComponent("style.json")),
+                root: map.root, files: Set(map.manifest.files.map(\.path))
+            )
+            guard let styled = try JSONSerialization.jsonObject(with: Self.exploreStyle(style)) as? [String: Any]
+            else { throw MapFailure.corrupt }
+            styles.append(styled)
+            facts.merge(PlaceFacts.load(region: map)) { first, _ in first }
+            indexes.append(try PlaceIndex(data: Data(contentsOf: map.root.appendingPathComponent("places.json"))))
+        }
+        details = facts
+        places = PlaceIndex(combining: indexes)
+        styleURL = URL.temporaryDirectory.appendingPathComponent("trailmesh-explore-\(UUID().uuidString).json")
+        try Self.connectedStyle(styles, maps: installed).write(to: styleURL, options: .atomic)
+        self.region = region
+        self.store = store
+    }
+
+    private static func connectedStyle(_ styles: [[String: Any]], maps: [InstalledRegion]) throws -> Data {
+        var base = styles[0]
+        guard var sources = base["sources"] as? [String: Any],
+              let original = base["layers"] as? [[String: Any]] else { throw MapFailure.corrupt }
+        var layers = [[String: Any]]()
+        for layer in original {
+            if let source = layer["source"] as? String, ["osm", "terrain"].contains(source),
+               let id = layer["id"] as? String {
+                for i in styles.indices.dropFirst() {
+                    guard let extras = styles[i]["sources"] as? [String: Any], let extra = extras[source] else { continue }
+                    let suffix = ":" + maps[i].manifest.id
+                    sources[source + suffix] = extra
+                    var copy = layer
+                    copy["source"] = source + suffix
+                    copy["id"] = id + suffix
+                    layers.append(copy)
+                }
+            }
+            layers.append(layer)
+        }
+        base["layers"] = layers
+        base["sources"] = sources
+        return try JSONSerialization.data(withJSONObject: base)
+    }
+
+    func routingLease(for map: InstalledRegion) async throws -> PackLease {
+        try await store.lease(map)
     }
 
     // Presentation changes are applied only after resolving the verified local sources.
     private static func exploreStyle(_ resolved: Data) throws -> Data {
         guard var style = try JSONSerialization.jsonObject(with: resolved) as? [String: Any],
               let layers = style["layers"] as? [[String: Any]] else { return resolved }
-        style["layers"] = layers.map { source in
+        var captions: [[String: Any]] = []
+        var styled = layers.map { source in
             var layer = source
             var paint = layer["paint"] as? [String: Any] ?? [:]
             switch layer["id"] as? String {
+            case "landcover":
+                paint["fill-color"] = ["match", ["get", "class"], "wood", "#dcf6ef", "grass", "#edf9f7", "#f8fbfb"] as [Any]
+            case "trail-halo":
+                paint["line-color"] = "#ffffff"
             case "paper":
-                paint["background-color"] = "#e9e6d6"
+                paint["background-color"] = "#f9fcfc"
             case "mountain-relief":
-                paint["hillshade-shadow-color"] = "#586664"
-                paint["hillshade-highlight-color"] = "#fffdf5"
-                paint["hillshade-exaggeration"] = 0.49
+                paint["hillshade-shadow-color"] = "#799293"
+                paint["hillshade-highlight-color"] = "#ffffff"
+                paint["hillshade-exaggeration"] = 0.32
             case "footpaths":
-                paint["line-color"] = "#4b5350"
-                paint["line-width"] = ["interpolate", ["linear"], ["zoom"], 10, 1.05, 15, 2.1] as [Any]
-                paint["line-dasharray"] = [2.1, 1.65]
+                paint["line-color"] = "#40585c"
+                paint["line-width"] = 2.8
+                paint["line-dasharray"] = [1.85, 1.5]
             case "tracks":
-                paint["line-color"] = "#827d63"
+                paint["line-color"] = "#677c7b"
             case "trail-names":
                 layer["minzoom"] = 13.5
-                paint["text-color"] = "#4b5350"
+                paint["text-color"] = "#40585c"
             case "water":
-                paint["fill-color"] = "#7aa9bb"
+                paint["fill-color"] = "#6cb6dd"
             case "streams":
-                paint["line-color"] = "#357f9e"
-                paint["line-opacity"] = 0.8
+                paint["line-color"] = "#58a6cd"
+                paint["line-opacity"] = 0.65
+                paint["line-width"] = 1.9
             case "huts", "peaks":
                 guard var layout = layer["layout"] as? [String: Any] else { return source }
-                if let field = layout["text-field"] as? [Any], field.count == 3,
-                   field.first as? String == "concat" {
-                    layout["text-field"] = field[2]
-                }
                 let isHut = (layer["id"] as? String) == "huts"
+                let localName = isHut ? "Malyovitsa Hut" : "Malyovitsa"
+                let local: [Any] = ["==", ["get", "name:en"], localName]
+                var label = source
+                let identifier = isHut ? "hut-caption" : "peak-caption"
+                label["id"] = identifier
+                label["paint"] = nil
+                label["filter"] = source["filter"].map { ["all", $0, local] as [Any] } ?? local
+                label["layout"] = ["icon-image": identifier, "icon-anchor": isHut ? "right" : "bottom-left",
+                                   "icon-offset": isHut ? [-16, 0] : [-15, -14],
+                                   "icon-ignore-placement": true, "icon-allow-overlap": true] as [String: Any]
+                captions.append(label)
+                let name: [Any] = ["coalesce", ["get", "name:en"], ["get", "name:bg"], ["get", "name:latin"], ["get", "name"]]
+                let elevation: [Any] = ["concat", "\n", ["to-string", ["get", "ele"]] as [Any], " m"]
+                let caption: [Any] = ["case", local, "", name]
+                let altitude: [Any] = ["case", local, "", ["has", "ele"], elevation, ""]
+                layout["text-field"] = ["format", caption, [String: Any](), altitude, ["font-scale": 0.84]] as [Any]
+                layout["text-justify"] = isHut ? "right" : "left"
                 layout["icon-image"] = isHut ? "trailmesh-hut" : "trailmesh-peak"
-                layout["text-size"] = isHut ? 13 : 12
+                layout["text-size"] = 14
                 layout["icon-padding"] = 6
-                layout["text-anchor"] = "left"
-                layout["text-offset"] = [0.8, 0]
+                layout["text-anchor"] = isHut ? "right" : "bottom-left"
+                layout["text-offset"] = isHut ? [-1.2, 0] : [-0.8, -1]
                 layout["text-max-width"] = 12
                 layout["text-padding"] = 5
                 layout["text-optional"] = true
-                paint["text-color"] = "#252c26"
-                paint["text-halo-width"] = 1.5
-                paint["text-halo-color"] = "#fffdf3"
+                paint["text-color"] = "#10293a"
+                paint["text-halo-blur"] = 1.0
+                paint["text-halo-width"] = 1.2
+                paint["text-halo-color"] = "#ffffff"
                 layer["layout"] = layout
             default:
                 return source
@@ -94,6 +189,18 @@ final class ExploreMapResources: Sendable {
             layer["paint"] = paint
             return layer
         }
+        // The offline water_name layer only includes this point from z14.
+        if var sources = style["sources"] as? [String: Any] {
+            let geometry: [String: Any] = ["type": "Point", "coordinates": [23.36876214, 42.17213872]]
+            let lake: [String: Any] = ["type": "Feature", "properties": ["name": "Elenino Lake"], "geometry": geometry]
+            sources["elenino"] = ["type": "geojson", "data": lake] as [String: Any]
+            style["sources"] = sources
+            let layout: [String: Any] = ["icon-image": "lake-caption", "icon-offset": [0, -49],
+                                         "icon-ignore-placement": true]
+            styled.append(["id": "elenino-label", "source": "elenino", "type": "symbol",
+                           "minzoom": 13.83, "maxzoom": 14, "layout": layout])
+        }
+        style["layers"] = styled + captions
         return try JSONSerialization.data(withJSONObject: style, options: [.sortedKeys])
     }
 
@@ -115,8 +222,34 @@ final class ExploreModel {
     }
 
     private let store: RegionStore
-    private let revision: String
-    private let manifestHash: String
+    private(set) var selected: MountainRegion
+    private var revision: String { selected.revision }
+    private var manifestHash: String { selected.hash }
+    private let root: URL
+    private let rememberSelection: Bool
+
+    func saved(_ region: MountainRegion) -> Bool {
+        let file = root.appendingPathComponent("\(region.id)/\(region.revision)/manifest.json")
+        return FileManager.default.fileExists(atPath: file.path)
+    }
+
+    var hasOtherMaps: Bool {
+        MountainRegion.catalog.contains { $0.id != selected.id && saved($0) }
+    }
+
+    var canSwitch: Bool {
+        switch state {
+        case .checking, .downloading, .removing: false
+        default: true
+        }
+    }
+
+    func select(_ region: MountainRegion) async {
+        guard canSwitch, operation == nil, !opening, region.id != selected.id else { return }
+        storageNotice = nil
+        selected = region
+        await reopen()
+    }
     private(set) var state: State = .checking
     private(set) var storageNotice: String?
     var hasDownloadedMap: Bool {
@@ -157,8 +290,16 @@ final class ExploreModel {
         manifestHash: String = RilaRegion.manifestHash
     ) {
         self.store = store
-        self.revision = revision
-        self.manifestHash = manifestHash
+        root = RilaRegion.root
+        let production = revision == RilaRegion.revision && manifestHash == RilaRegion.manifestHash
+        rememberSelection = production
+        if production {
+            let previous = UserDefaults.standard.string(forKey: "offline.region")
+            selected = MountainRegion.catalog.first { $0.id == previous } ?? .rila
+        } else {
+            selected = MountainRegion(id: "rila", name: "Rila National Park", revision: revision,
+                                      hash: manifestHash, latitude: 42.178752, longitude: 23.3689014, megabytes: 64, rilaCrossings: [])
+        }
     }
 
     func reopen() async {
@@ -168,7 +309,7 @@ final class ExploreModel {
         state = .checking
         do {
             let region = try await store.openInstalled(
-                id: RilaRegion.id, revision: revision, expectedSHA256: manifestHash
+                id: selected.id, revision: revision, expectedSHA256: manifestHash
             )
             await prepareMap(region)
         } catch MapFailure.unavailable {
@@ -192,17 +333,18 @@ final class ExploreModel {
             defer { operation = nil; cancellation = nil }
             var needsReplacement = replacing
             do {
-                let manifest = try await HTTPSPackTransport().fetchManifest(from: RilaRegion.releaseDirectory, cancellation: token)
-                _ = try RegionManifest.parse(manifest, expectedSHA256: manifestHash)
+                let manifest = try await HTTPSPackTransport().fetchManifest(from: selected.directory, cancellation: token)
+                let parsed = try RegionManifest.parse(manifest, expectedSHA256: manifestHash)
+                guard parsed.id == selected.id, parsed.revision == revision else { throw MapFailure.corrupt }
                 try token.check()
                 if replacing {
-                    do { try await store.remove(id: RilaRegion.id, revision: revision) }
+                    do { try await store.remove(id: selected.id, revision: revision) }
                     catch MapFailure.unavailable {}
                     needsReplacement = false
                 }
                 let region = try await store.install(
                     manifestData: manifest, expectedSHA256: manifestHash,
-                    releaseDirectory: RilaRegion.releaseDirectory, cancellation: token
+                    releaseDirectory: selected.directory, cancellation: token
                 )
                 await prepareMap(region)
             } catch MapFailure.space {
@@ -210,7 +352,7 @@ final class ExploreModel {
             } catch MapFailure.corrupt {
                 downloadDidFail("The download couldn’t be verified. Try again.", needsReplacement: needsReplacement)
             } catch MapFailure.busy {
-                downloadDidFail("Close other views using Rila, then try again.", needsReplacement: needsReplacement)
+                downloadDidFail("Close other views using this map, then try again.", needsReplacement: needsReplacement)
             } catch {
                 if Task.isCancelled || (error as? MapFailure) == .cancelled {
                     state = needsReplacement ? .needsRepair("The saved map couldn’t be verified.") : .needsDownload
@@ -235,7 +377,7 @@ final class ExploreModel {
             // A busy store never deletes files that a renderer or another consumer still holds.
             for attempt in 0..<12 {
                 do {
-                    try await store.remove(id: RilaRegion.id, revision: revision)
+                    try await store.remove(id: selected.id, revision: revision)
                     state = .needsDownload
                     break
                 } catch MapFailure.unavailable {
@@ -266,12 +408,50 @@ final class ExploreModel {
     private func prepareMap(_ region: InstalledRegion) async {
         do {
             let lease = try await store.lease(region)
+            let catalog = MountainRegion.catalog
             let resources = try await Task.detached(priority: .userInitiated) { [store] in
-                try ExploreMapResources(region: region, store: store, lease: lease)
+                var neighbors: [(InstalledRegion, PackLease)] = []
+                for item in catalog where item.id != region.manifest.id {
+                    guard let neighbor = try? await store.openInstalled(id: item.id, revision: item.revision, expectedSHA256: item.hash),
+                          let extra = try? await store.lease(neighbor) else { continue }
+                    neighbors.append((neighbor, extra))
+                }
+                return try ExploreMapResources(region: region, store: store, lease: lease, neighbors: neighbors)
             }.value
+            if rememberSelection { UserDefaults.standard.set(selected.id, forKey: "offline.region") }
             state = .ready(resources)
         } catch {
             state = .mapFailed
         }
+    }
+}
+
+
+struct PlaceFacts: Decodable, Sendable {
+    struct Landmark: Decodable, Sendable {
+        let name: String
+        let metres: Int
+    }
+
+    let kind: String
+    let elevation: Int?
+    let summary: String?
+    let attributes: [String: String]?
+    let nearby: [Landmark]?
+    let article: URL?
+    let image: URL?
+    let wikidata: String?
+    let excerpt: Bool?
+
+    static func load(region: InstalledRegion) -> [String: PlaceFacts] {
+        let source: URL?
+        if let file = region.manifest.files.first(where: { $0.path == "details.json" }) {
+            guard file.bytes <= 8 * 1024 * 1024 else { return [:] }
+            source = region.root.appendingPathComponent(file.path)
+        } else {
+            source = Bundle.main.url(forResource: "details", withExtension: "json", subdirectory: "guides")
+        }
+        guard let source, let data = try? Data(contentsOf: source) else { return [:] }
+        return (try? JSONDecoder().decode([String: PlaceFacts].self, from: data)) ?? [:]
     }
 }

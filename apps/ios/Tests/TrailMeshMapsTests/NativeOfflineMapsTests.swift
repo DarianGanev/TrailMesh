@@ -99,6 +99,12 @@ final class NativeOfflineMapsTests: XCTestCase {
             )
             XCTAssertGreaterThan(route.points.count, 2)
             XCTAssertGreaterThan(route.distanceKm, 0)
+            XCTAssertTrue((7200...12600).contains(route.timeSeconds))
+            let sampled = HikingRoute(points: route.points, distanceKm: route.distanceKm, timeSeconds: 0)
+                .withHikingTime(terrain: copy.appendingPathComponent("terrain.pmtiles"))
+            XCTAssertGreaterThan(sampled.elevationMeters.count, 100)
+            XCTAssertTrue((1900...2050).contains(try XCTUnwrap(sampled.elevationMeters.first)))
+            XCTAssertTrue((2600...2800).contains(try XCTUnwrap(sampled.elevationMeters.last)))
             let context = RelevanceContext(route: try route.reportRelevance())
             let near = route.points[route.points.count / 2]
             let nearReport = RelevanceReport(id: "rila-route", observedAt: 100, expiresAt: 200, latitude: near.latE7, longitude: near.lonE7)
@@ -133,7 +139,7 @@ final class NativeOfflineMapsTests: XCTestCase {
         XCTAssertTrue(resources.styleURL.isFileURL)
         let style = try String(contentsOf: resources.styleURL, encoding: .utf8)
         XCTAssertTrue(style.contains("file:"))
-        let routeLease = try await resources.routingLease()
+        let routeLease = try await resources.routingLease(for: resources.region)
         routeLease.close()
     }
 
