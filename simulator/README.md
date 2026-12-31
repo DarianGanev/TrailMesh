@@ -1,6 +1,9 @@
 # Offline message routing
 
-Run from the repository root with Git and Python 3.11 or later. No extra packages are required.
+Run the simulator from the repository root with Git and Python 3.11 or later.
+The baseline scenarios use the standard library. Install NumPy for the statistical tests and Matplotlib for charts.
+
+For the final evaluation in Bulgarian, see [public reports](M6.md), [private messages](M6-private.md) and [phone tests](M6-field.md).
 
 ```sh
 python -m unittest discover -s simulator
@@ -80,7 +83,7 @@ The analysis checks completeness and target counts, then resamples whole seeds w
 
 ## GeoRoute v1
 
-Run `python -m simulator.geo_experiment` then `python -m simulator.geo_summary` (NumPy). The default output is `simulator/results/georoute`. Each of 30 seeds (4100-4129) runs on four layouts with baseline links and a constrained profile (8 KiB, 64 bytes/s). Every policy in a comparison sees identical reports, contacts and eligible readers. The summary subtracts each policy's coverage from full GeoRoute coverage using paired seed intervals.
+Run `python -m simulator.geo_experiment` then `python -m simulator.geo_experiment --summary` (NumPy). The default output is `simulator/results/georoute`. Each of 30 seeds (4100-4129) runs on four layouts with baseline links and a constrained profile (8 KiB, 64 bytes/s). Every policy in a comparison sees identical reports, contacts and eligible readers. The summary subtracts each policy's coverage from full GeoRoute coverage using paired seed intervals.
 
 GeoRoute ranks public offers within the existing terminal and relay classes. It uses the same eight-token budget as limited copies. Section 12.4 supplies the weights. Half-life is half the report lifetime. Severity and evidence are synthetic draws, independent of recipient interest. Diversity uses the inverse count of reports in the same local cell. Carrier gain measures positive improvement in area proximity when both hikers share an area.
 
@@ -97,7 +100,7 @@ python -m pip install osmium==4.4.0 networkx==3.6 numpy
 gh release download maps-rila-osm-2026-11-16-v1 -p rila-source.osm.pbf -D simulator/results
 python -m simulator.trails simulator/results/rila-source.osm.pbf
 python -m simulator.corridor_experiment --workers 4
-python -m simulator.corridor_summary
+python -m simulator.corridor_experiment --summary
 ```
 
 The extractor checks the source hash and selects ten shortest network paths from near Malyovitsa Hut to trails within 100 m of distinct named peaks. Distances use a local flat projection. The paths (4.4-14.4 km one way) are simulation inputs only.
@@ -115,7 +118,7 @@ At eight tokens, limited copies reached 35.18% of eligible pairs on baseline lin
 ## Can readers carry reports?
 
 After building `trails.json` above, run `python -m simulator.reader_experiment` and
-`python -m simulator.reader_summary`. Results go to `simulator/results/readers`.
+`python -m simulator.reader_experiment --summary`. Results go to `simulator/results/readers`.
 The original experiments still give interested readers terminal copies.
 
 GeoRoute v1 sorts offers within a contact. If all offers fit, that order rarely
@@ -162,7 +165,7 @@ These runs measure first saves, without extra credit for urgent reports.
 ## Warning delivery speed
 
 Run `python -m simulator.urgent_experiment` after extracting the trails, then
-`python -m simulator.urgent_summary` with NumPy. See `simulator/results/urgent`.
+`python -m simulator.urgent_experiment --summary` with NumPy. See `simulator/results/urgent`.
 The pilot used seeds 7000-7002. The comparison used 7200-7229, five layouts,
 three link profiles and ten policies. All use protected reader forwarding and
 eight tokens. The highest synthetic severity marks a warning (about one third
@@ -209,7 +212,7 @@ is an evaluation choice, not a delivery guarantee.
 ## M5 final comparison
 
 After extracting trails, run `python -m simulator.m5_evaluation` followed by
-`python -m simulator.m5_summary`. Outputs are in `simulator/results/m5`.
+`python -m simulator.m5_evaluation --summary`. Outputs are in `simulator/results/m5`.
 The manifest records the source commit, geometry hash and parameters.
 Use Python 3.11+ and NumPy for analysis.
 

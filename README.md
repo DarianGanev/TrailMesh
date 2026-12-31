@@ -14,7 +14,7 @@ For optional online sharing, see the [public report gateway setup](gateway/READM
 
 These are development builds. Android APKs and unsigned iPhone IPAs are available from [successful Quality runs](https://github.com/DarianGanev/TrailMesh/actions/workflows/quality.yml). The [install guide](TrailMesh.md#64-build-install-and-test-cycle) covers signing and installing the iPhone build.
 
-The [M1 phone tests](probes/transport/evidence-physical-v1.json) record transfers of test data between an iPhone and an Android phone. The signed-report relay test across three phones, including a restart of the middle phone, is tracked separately in [#4](https://github.com/DarianGanev/TrailMesh/issues/4) and [#54](https://github.com/DarianGanev/TrailMesh/issues/54). Encrypted private messages are planned.
+The [M1 phone tests](probes/transport/evidence-physical-v1.json) record transfers of test data between an iPhone and an Android phone. The signed-report relay test across three phones, including a restart of the middle phone, is tracked separately in [#4](https://github.com/DarianGanev/TrailMesh/issues/4) and [#54](https://github.com/DarianGanev/TrailMesh/issues/54). Both apps support QR pairing and encrypted private messages. Physical relay testing is still pending.
 
 ## Build and test
 
@@ -54,6 +54,7 @@ python -m unittest discover -s tools/ci -p 'test_*.py'
 - `apps/` contains the iPhone and Android apps.
 - `protocol/` contains shared wire formats and test vectors.
 - `probes/transport/` contains separate radio test apps and the physical test records.
+- [Routing simulator](simulator/README.md) includes reproducible experiments and the [M6 evaluation](simulator/M6.md).
 - [Map tools](tools/maps/README.md) explains how to build and verify an offline pack.
 - [TrailMesh.md](TrailMesh.md) describes the design. The [milestones](https://github.com/DarianGanev/TrailMesh/milestones) track what remains.
 

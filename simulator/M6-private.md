@@ -66,7 +66,7 @@
 
 ~~~sh
 python -m simulator.m6_private
-python -m simulator.m6_private_summary
+python -m simulator.m6_private --summary
 ~~~
 
 В simulator/results/m6/private се създават конфигурацията и контролната

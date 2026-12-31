@@ -2,11 +2,11 @@
 
 import argparse
 import csv
+import json
+import subprocess
 from dataclasses import asdict
 from hashlib import sha256
-import json
 from pathlib import Path
-import subprocess
 
 from .mobility import SCENARIOS
 from .reachability import coverage, earliest_arrivals
@@ -15,6 +15,14 @@ from .routing import POLICIES, REPORT_POLICIES, generate, replay
 
 def write_json(path, value):
     path.write_text(json.dumps(value, sort_keys=True, indent=2) + "\n", encoding="utf-8", newline="\n")
+
+
+def write_summary(folder, rows):
+    rows = list(rows)
+    with (folder / "summary.csv").open("w", newline="", encoding="utf-8") as file:
+        writer = csv.DictWriter(file, fieldnames=rows[0])
+        writer.writeheader()
+        writer.writerows(rows)
 
 
 def main():

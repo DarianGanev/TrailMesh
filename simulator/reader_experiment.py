@@ -1,21 +1,22 @@
 """Evaluate public reader forwarding independently of offer ranking."""
 
 import argparse
-from concurrent.futures import ProcessPoolExecutor
 import csv
+import json
+import subprocess
+from collections import defaultdict
+from concurrent.futures import ProcessPoolExecutor
 from dataclasses import replace
 from hashlib import sha256
-import json
 from pathlib import Path
-import subprocess
 
-from .corridors import CorridorRanker, RADIUS_M, Trail, disclose, trace
+from .corridors import RADIUS_M, CorridorRanker, Trail, disclose, trace
 from .geo_experiment import PROFILES
 from .georoute import GeoRoute, subscriptions, synthetic_attributes
 from .mobility import SCENARIOS
 from .reachability import coverage, earliest_arrivals
 from .routing import generate, inject_failures, replay
-from .run import write_json
+from .run import write_json, write_summary
 from .trails import ORIGIN, SOURCE
 
 OUTPUT = Path("simulator/results/readers")
@@ -107,10 +108,69 @@ def run_matrix(compare_job, output, seeds, workers, *, layouts=LAYOUTS, profiles
     write_json(output / "manifest.json", manifest | {"runs_sha256": sha256(path.read_bytes()).hexdigest()})
 
 
+POLICIES = ("direct", "epidemic", "spray", "v1", "split", "protected", "ranked", "padded", "shared")
+
+
+def summarize(folder):
+    import numpy as np
+
+    from .analysis import BOOTSTRAP_SEED, BOOTSTRAPS
+
+    manifest = json.loads((folder / "manifest.json").read_text())
+    path = folder / "runs.csv"
+    if sha256(path.read_bytes()).hexdigest() != manifest["runs_sha256"]:
+        raise ValueError("Runs do not match manifest")
+    groups = defaultdict(dict)
+    targets = {}
+    seeds = manifest["seeds"]
+    with path.open(newline="") as file:
+        for row in csv.DictReader(file):
+            case = row["scenario"], row["profile"]
+            seed = int(row["seed"])
+            key = *case, row["policy"]
+            counts = int(row["targets"]), int(row["reachable"]), int(row["contacts"])
+            if seed in groups[key] or targets.setdefault((case, seed), counts) != counts:
+                raise ValueError(f"Unpaired walk for {case} seed {seed}")
+            groups[key][seed] = row
+    cases = [(layout, profile) for layout in manifest["scenarios"] for profile in manifest["profiles"]]
+    if set(groups) != {(*case, p) for case in cases for p in POLICIES} or any(
+            set(rows) != set(seeds) for rows in groups.values()):
+        raise ValueError("Incomplete reader forwarding experiment")
+
+    rng = np.random.default_rng(BOOTSTRAP_SEED)
+    draws = rng.multinomial(len(seeds), np.full(len(seeds), 1 / len(seeds)), size=BOOTSTRAPS)
+    for layout, profile in cases:
+        def values(policy, field):
+            rows = groups[layout, profile, policy]
+            return np.array([int(rows[s][field]) for s in seeds])
+
+        eligible = values("spray", "targets")
+        reachable = values("spray", "reachable").sum()
+        denominators = draws @ eligible
+        deliveries = {policy: values(policy, "delivered") for policy in POLICIES}
+        for policy, delivered in deliveries.items():
+            traffic = values(policy, "radio_bytes")
+            row = dict(scenario=layout, profile=profile, policy=policy,
+                       coverage_pct=100 * delivered.sum() / eligible.sum(),
+                       reachable_pct=100 * delivered.sum() / reachable if reachable else None,
+                       mb_per_run=traffic.mean() / 1e6,
+                       deliveries_per_mb=delivered.sum() * 1e6 / traffic.sum())
+            for reference in ("spray", "v1", "split", "protected", "ranked", "padded"):
+                delta = delivered - deliveries[reference]
+                samples = 100 * (draws @ delta) / denominators
+                row[f"vs_{reference}_pp"] = 100 * delta.sum() / eligible.sum()
+                row[f"{reference}_low"], row[f"{reference}_high"] = np.percentile(samples, [2.5, 97.5])
+            yield row
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--workers", type=int, default=4)
+    parser.add_argument("--summary", action="store_true", help="Summarize existing runs without rerunning the simulation")
     args = parser.parse_args()
+    if args.summary:
+        write_summary(OUTPUT, summarize(OUTPUT))
+        return
     run_matrix(compare, OUTPUT, SEEDS, args.workers)
 
 
