@@ -20,7 +20,7 @@ Encode a QR as the literal prefix `trailmesh:contact:1:` followed by standard pa
 
 ## Message and receipt
 
-Use RFC 9180 HPKE base mode with X25519, HKDF-SHA256 and ChaCha20-Poly1305. This draft uses the existing Tink and CryptoKit implementations in place of the proposed libsodium sealed boxes in TrailMesh.md В§14.2. The two formats are incompatible.
+Use RFC 9180 HPKE base mode with X25519, HKDF-SHA256 and ChaCha20-Poly1305. This draft uses the existing Tink and CryptoKit implementations in place of the proposed libsodium sealed boxes in [the original proposal](../docs/security.md#142-original-encryption-proposal). The two formats are incompatible.
 
 1. Form the header from version 1 (one byte), the 32-byte destination tag, creation time and expiry. Times are nonnegative signed 64-bit big-endian Unix milliseconds. Send with a 24-hour lifetime. Reject expired packets, later-than-24-hour expiry, and creation more than five minutes ahead.
 2. Form the body from kind (one byte), a random 32-byte message ID and a random 32-byte receipt secret. For kind 1 append 1вЂ“1024 bytes of UTF-8 text. For kind 2 echo the original ID and secret with no text.

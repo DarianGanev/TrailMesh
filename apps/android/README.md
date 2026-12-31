@@ -1,6 +1,6 @@
 # Android product report storage
 
-This is the native Android product target (`org.trailmesh.app`), separate from `probes/transport/android`. Its debug-only development panel exposes signed synthetic report creation, a consented public Nearby session, explicit clock recovery/cleanup, and redacted diagnostic export. Hiking workflows and operational maps remain deferred. Local tests do not establish physical signed-report exchange.
+This is the native Android product target (`org.trailmesh.app`), separate from `probes/transport/android`. Its debug-only development panel exposes signed synthetic report creation, a consented public Nearby session, explicit clock recovery/cleanup, and redacted diagnostic export. The product includes offline maps, route planning, hike navigation and private messaging. Local tests do not establish physical signed-report exchange.
 
 ## Build and verify
 
@@ -11,7 +11,7 @@ Use JDK 17 and Android SDK 36 to compile. The supported minimum is API 26. Depen
 .\gradlew.bat connectedDebugAndroidTest
 ```
 
-The application APK is `app/build/outputs/apk/debug/app-debug.apk`; the test APK is `app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk`. CI publishes them under distinct `TrailMeshProduct` artifact names, verifies nonzero passing tests, and independently checks an Android-authored public test report and every valid native-encoded exchange frame with Python. Shared authoritative vectors are loaded directly from `protocol/` through source sets, rather than maintained as a second copy.
+The application APK is `app/build/outputs/apk/debug/app-debug.apk`; the test APK is `app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk`. CI publishes them together in the `TrailMeshProduct-android-debug` artifact, verifies nonzero passing tests, and independently checks an Android-authored public test report and every valid native-encoded exchange frame with Python. Shared authoritative vectors are loaded directly from `protocol/` through source sets, rather than maintained as a second copy.
 
 ## Report encounter contract
 
