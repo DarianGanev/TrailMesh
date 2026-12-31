@@ -93,7 +93,6 @@ jobs:
           python-version: '3.11'
       - name: Install protocol and map tooling
         run: |
-          bash tools/restore-python-tools.sh
           python -m pip install --disable-pip-version-check --requirement tools/protocol/requirements.txt --requirement tools/maps/requirements.txt
       - name: Validate fixture JSON
         run: python -m json.tool protocol/fixture-v1.json >/dev/null
@@ -196,7 +195,6 @@ jobs:
           python-version: '3.11'
       - name: Require passing tests and unchanged Room schema exports
         run: |
-          bash ../../tools/restore-python-tools.sh
           python ../../tools/ci/check_junit.py app/build/test-results/testDebugUnitTest
           read -r version build <<< "$(sh ../version.sh)"
           metadata=app/build/outputs/apk/debug/output-metadata.json
@@ -441,7 +439,6 @@ jobs:
       - name: Verify the authored report using the Python reference
         shell: bash
         run: |
-          bash ../../tools/restore-python-tools.sh
           python3 -m venv "$RUNNER_TEMP/trailmesh-python"
           "$RUNNER_TEMP/trailmesh-python/bin/python" -m pip install --disable-pip-version-check -r ../../tools/protocol/requirements.txt
           PYTHONPATH=../.. "$RUNNER_TEMP/trailmesh-python/bin/python" - <<'PY'

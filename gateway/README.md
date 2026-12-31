@@ -4,10 +4,9 @@ This is a pilot gateway for a small group of testers. Both apps start in Offline
 
 ## Run locally
 
-From the repository root with Python 3.11 or newer and Git Bash or a POSIX shell, run
+With Python 3.11 or newer, run these commands from the repository root.
 
 ```sh
-bash tools/restore-python-tools.sh
 python -m pip install -r tools/protocol/requirements.txt
 python -m unittest discover -s tools/protocol -p test_gateway.py
 python -m gateway.reports

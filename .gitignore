@@ -8,8 +8,12 @@ __pycache__/
 *.py[cod]
 *.swp
 
-# Local and restored Python scripts
+# Local experiments stay out of version control.
 *.py
+!/tools/**/*.py
+!/gateway/**/*.py
+!/simulator/**/*.py
+.venv/
 
 # Secrets and signing material
 .env

@@ -3,7 +3,6 @@
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 OUT=$(realpath -m "${1:?usage: prepare_rila.sh /absolute/output}")
-bash "$ROOT/tools/restore-python-tools.sh"
 mkdir -p "$OUT/work" "$OUT/pack" "$OUT/release-assets"
 PM_SHA=3ed7dbf4ec2e6dfe5e25b6f70d1ffc932729f93c86db353bf514dd71010a312f
 IMAGE=ghcr.io/valhalla/valhalla:3.9.2@sha256:1c68a8c0f870a018b3b04dddee4b21ef2f41d24bbda68fa7b48e2bee053d5eef
@@ -27,11 +26,7 @@ python3 "$ROOT/tools/maps/validate_mbtiles.py" rila.mbtiles "$META" > "$OUT/mbti
 cp -R "$ROOT/tools/maps/assets/." "$OUT/pack/"
 cp "$ROOT/tools/maps/style.json" "$OUT/pack/style.json"
 cp "$ROOT/tools/maps/upstream/NOTICE.txt" "$OUT/pack/licenses/Tilemaker-OpenMapTiles.txt"
-if [[ $REGION == rila ]]; then
-  python3 "$ROOT/tools/maps/extract_places.py" rila.osm.pbf "$OUT/pack/places.json" "$OUT/route-smoke.json"
-else
-  python3 "$ROOT/tools/maps/mountain_places.py" "$META" "$OUT"
-fi
+python3 "$ROOT/tools/maps/mountain_places.py" "$META" "$OUT"
 python3 "$ROOT/tools/maps/enrich_places.py" rila.osm.pbf "$OUT/pack/places.json" "$OUT/pack/details.json"
 python3 "$ROOT/tools/maps/routing_elevation.py" "$OUT/work"
 request=$(python3 - "$OUT/route-smoke.json" <<'PYTHON'

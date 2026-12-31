@@ -37,13 +37,16 @@ Open `apps/ios/Product/TrailMesh.xcodeproj` on a Mac. The product requires iOS 1
 
 ### Shared checks
 
-Use Python 3.11 or newer. Run the restore command in Git Bash on Windows.
+Use Python 3.11 or newer in a virtual environment. The CI helper tests use Bash (Git for Windows on Windows). Install Lua 5.4 and a C++20 compiler to run the map and native bridge checks without skips. On Windows, put the compiler's runtime libraries first on PATH.
+
+Run these commands from the repository root.
 
 ```sh
-bash tools/restore-python-tools.sh
-python -m pip install -r tools/protocol/requirements.txt
+python -m pip install -r tools/protocol/requirements.txt -r tools/maps/requirements.txt
 python -m unittest discover -s tools/protocol -p 'test_*.py'
 python -m unittest discover -s tools/transport -p 'test_*.py'
+python -m unittest discover -s tools/maps -p 'test_*.py'
+python -m unittest discover -s tools/ci -p 'test_*.py'
 ```
 
 ## Repository guide
