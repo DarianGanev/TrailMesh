@@ -1,18 +1,24 @@
 <p align="center">
-  <a href="docs/media/trailmesh.mp4?raw=true"><img src="docs/media/trailmesh.jpg" width="100%" alt="TrailMesh — watch the 16-second offline hiking demo for iPhone and Android"></a>
+  <img src="apps/ios/Product/Assets.xcassets/AppIcon.appiconset/AppIcon.png" width="82" alt="">
+</p>
+
+<h1 align="center">TrailMesh</h1>
+
+<p align="center">
+  <strong>Offline hiking maps and trail reports that travel from phone to phone.</strong><br>
+  iPhone · Android · Rila, Pirin and Vitosha
 </p>
 
 <p align="center">
-  <strong>Plan hikes in Rila, Pirin and Vitosha. Share trail reports from phone to phone without cell service.</strong>
-</p>
-
-<p align="center">
-  <a href="docs/media/trailmesh.mp4?raw=true"><strong>Watch the demo (16s, MP4)</strong></a> ·
-  <a href="#get-a-development-build">Install a build</a> ·
-  <a href="#run-the-simulator">Run the simulator</a> ·
+  <a href="#get-a-development-build">Install</a> ·
+  <a href="#run-the-simulator">Simulator</a> ·
   <a href="TrailMesh.md">Documentation</a> ·
   <a href="CHANGELOG.md">Changelog</a>
 </p>
+
+<p align="center"><strong>English</strong> | <a href="README.bg.md">Български</a></p>
+
+https://github.com/user-attachments/assets/b7675567-c82b-4bc7-83c2-38a4193836d0
 
 <details>
 <summary>App screenshots and demo credits</summary>
@@ -24,6 +30,8 @@
 </p>
 
 <p align="center"><sub>Rila on the <a href="https://github.com/DarianGanev/TrailMesh/actions/runs/52326088698">iPhone simulator</a> · Map data © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a></sub></p>
+
+[Download the video](docs/media/trailmesh.mp4?raw=true) (16 seconds, 9 MB)
 
 The demo uses the sample hike to Malyovitsa Peak. The loose rocks warning is an example. The animation shows how a passing hiker could carry it from the lake to the hut. Sound effects by [Kenney](https://kenney.nl/assets/interface-sounds) (CC0).
 
