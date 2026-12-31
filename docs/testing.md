@@ -25,11 +25,11 @@ The [milestones](https://github.com/DarianGanev/TrailMesh/milestones) track prog
 Use an iPhone (A), an Android relay (B), and a compatible recipient phone (C). Prepare the region and contacts in advance. Use fictional identities and clearly label synthetic reports.
 
 1. Keep A and C out of direct radio range. Disable internet access and the gateway while keeping the required local radios enabled. Verify the downloaded map opens and record the setup.
-2. Start the public trail session once on A. Check which public data can be shared and how to stop sharing.
+2. On **each phone (A, B and C)**, open Nearby, choose the same map area around the test report, enable public reports and tap **Start sharing**. Check that sharing is active on each phone and locate the stop control. Keep the apps in the foreground.
 3. On A, create the report "Demo: spring reported dry" and a separate private message addressed to C. Record the original observation time.
-4. Bring A and B within range. Check whether B receives the eligible report without per-encounter approval and stores the private bundle as opaque ciphertext.
-5. Move A out of range. Restart B to check persistence, or mark persistence untested if a restart is impractical.
-6. Bring B and C within range. Check whether C receives the original report and decrypts the message. Verify that B never displays the private text.
+4. Keep C out of range of both phones while bringing A and B together. Check whether B receives the eligible report without per-encounter approval and stores the private bundle as opaque ciphertext.
+5. Move A out of range of both phones. Restart B, reopen TrailMesh and check that the report survived. If sharing stopped, start it again for the same area and record that step. If you skip the restart, mark persistence untested.
+6. Confirm sharing is active on B and C, then bring them within range. Check whether C receives the original report and decrypts the message. Verify that B never displays the private text.
 7. Check the relay's saved status and report age. Compare bundle IDs where available. Confirm that forwarding did not change the observation time. Record any foreground or manual steps required.
 
 For the routing comparison, plot useful coverage against bytes transferred under identical conditions. Include a scenario where GeoRoute loses or offers no benefit.

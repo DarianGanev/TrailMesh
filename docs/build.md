@@ -45,7 +45,7 @@ Open `apps/ios/Product/TrailMesh.xcodeproj` on a Mac. The product requires iOS 1
 
 ### Shared checks
 
-Use Python 3.11 or newer in a virtual environment. The CI helper tests use Bash (Git for Windows on Windows). Install Lua 5.4 and a C++20 compiler to run the map and native bridge checks without skips. On Windows, check which programs PowerShell finds with `Get-Command python, bash, g++, lua`. An application such as Inkscape may provide its own Python or a different copy of the C++ runtime. A bridge test that compiles but exits with `0xC0000139` can indicate a runtime mismatch.
+Use Python 3.11 or newer in a virtual environment. The CI helper tests use Bash (Git for Windows on Windows). Install Lua 5.4 and a C++20 compiler to run the map and native bridge checks without skips. On Windows, check which programs PowerShell finds with `Get-Command python, bash, g++`. An application such as Inkscape may provide its own Python or a different copy of the C++ runtime. A bridge test that compiles but exits with `0xC0000139` can indicate a runtime mismatch.
 
 For MSYS2 UCRT64 and Git for Windows in their default locations, run this in the current PowerShell session before activating the Python environment. Adjust the paths if you installed them elsewhere.
 
@@ -55,7 +55,7 @@ py -3 -m venv .venv
 .\.venv\Scripts\Activate.ps1
 ```
 
-Check that `lua -v` reports Lua 5.4. The map source test also accepts an executable named `lua5.4`.
+Check the Lua version in the same order as the map test. Run `Get-Command lua5.4 -ErrorAction SilentlyContinue`. If it finds an executable, run `lua5.4 -v`. Otherwise run `lua -v`. The output should identify Lua 5.4.
 
 Run these commands from the repository root.
 
