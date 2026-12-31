@@ -349,7 +349,7 @@ Simulator tests verify supported UI and domain behavior. Bluetooth interoperabil
 Check the two v2 device exports from the repository root:
 
 ```text
-python -m tools.transport.validate_probe_logs path/to/first-log.json path/to/second-log.json
+python -m tools.transport.validate_logs probe path/to/first-log.json path/to/second-log.json
 ```
 
 The validator checks both complete 20-attempt batches, unique logical indices, current peer/session correlation, generated-byte digests and corresponding receiver evidence. Use `--payload-size 256` or `--payload-size 8192` for the optional sizes. Logs cannot establish radio settings, lack of internet or screen/background conditions; record those observations separately. Keep raw device exports in an ignored `device-logs/` folder.
@@ -369,7 +369,7 @@ Each phone admits up to four connecting or active links, including completion re
 Corroborate a connected group using three through nine exports. Every observed peer needs its own export, and every observed pair needs both complete 20-attempt batches. Passing exactly two exports preserves selected-pair validation and ignores encounters with other peers.
 
 ```text
-python -m tools.transport.validate_probe_logs path/to/phone-a.json path/to/phone-b.json path/to/phone-c.json
+python -m tools.transport.validate_logs probe path/to/phone-a.json path/to/phone-b.json path/to/phone-c.json
 ```
 
 Group validation checks logical deliveries independently for each peer pair. Physical notes and overlapping link observations establish concurrency, radio settings and lifecycle conditions. The probe's automatic code acceptance is confined to generated-byte testing. Production trust and metadata privacy require explicit review during #27 integration. [Nearby verification](https://developers.google.com/nearby/connections/swift/manage-connections)
@@ -656,7 +656,7 @@ In Explore, open **Developer tools**, then **Research diagnostics** (iPhone) or 
 6. Run a separate three-phone concurrent test. Observe at least one phone with two active neighbors, then disconnect one neighbor while another continues. Record connection overlap, slot refill, Stop and radio/permission recovery outcomes.
 
 ```text
-python -m tools.transport.validate_report_logs phone-a.json phone-b-after-restart.json phone-c.json --bundle-id ORIGINAL_REPORT_ID
+python -m tools.transport.validate_logs report phone-a.json phone-b-after-restart.json phone-c.json --bundle-id ORIGINAL_REPORT_ID
 ```
 
 Automated coordinator tests exercise concurrent signed-report transfers, duplicate admission, interruption, clock changes and bounded recovery with fake radios and native databases. Physical radio, range and lifecycle acceptance is recorded under #4 and #54. The hiking interface and prepared-map acceptance remain under #26 and #52.

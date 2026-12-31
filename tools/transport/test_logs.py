@@ -1,5 +1,5 @@
-import copy
 import contextlib
+import copy
 import io
 import json
 import sys
@@ -8,9 +8,9 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+from tools.transport import validate_logs
 from tools.transport.foreground_exchange import ExchangeError, make_test_payload, sha256_hex
-from tools.transport.validate_probe_logs import validate_pair
-from tools.transport import validate_probe_logs, validate_report_logs
+from tools.transport.validate_logs import validate_pair
 
 
 class ProbeLogValidationTests(unittest.TestCase):
@@ -146,7 +146,7 @@ class ProbeLogValidationTests(unittest.TestCase):
         return logs
 
     def test_group_corroborates_each_observed_link_with_separate_peer_evidence(self):
-        self.assertEqual(validate_probe_logs.validate_group(self.group()), {
+        self.assertEqual(validate_logs.validate_group(self.group()), {
             "ios[1]-to-android[2]": 20, "android[2]-to-ios[1]": 20,
             "ios[1]-to-ios[3]": 20, "ios[3]-to-ios[1]": 20,
         })
@@ -155,18 +155,18 @@ class ProbeLogValidationTests(unittest.TestCase):
         logs = self.group()
         logs[2]["attempts"] = [r for r in logs[2]["attempts"] if r["event"] != "payload_received"]
         with self.assertRaises(ExchangeError):
-            validate_probe_logs.validate_group(logs)
+            validate_logs.validate_group(logs)
 
     def test_group_requires_unique_sessions_and_every_referenced_export(self):
         for logs in (self.group()[:2], self.group() + [self.group()[0]]):
             with self.assertRaises(ExchangeError):
-                validate_probe_logs.validate_group(logs)
+                validate_logs.validate_group(logs)
 
     def test_group_rejects_disconnected_or_empty_device_exports(self):
         logs = self.group()
         logs.append({**logs[0], "session_id": "4" * 32, "attempts": []})
         with self.assertRaises(ExchangeError):
-            validate_probe_logs.validate_group(logs)
+            validate_logs.validate_group(logs)
 
     def test_group_rejects_two_disconnected_pairs_with_complete_results(self):
         first_pair = list(self.pair())
@@ -177,22 +177,22 @@ class ProbeLogValidationTests(unittest.TestCase):
             for record in log["attempts"]:
                 record["peer_session_id"] = renamed[record["peer_session_id"]]
         with self.assertRaises(ExchangeError):
-            validate_probe_logs.validate_group(first_pair + second_pair)
+            validate_logs.validate_group(first_pair + second_pair)
 
     def test_group_rejects_unknown_malformed_or_self_peer_references(self):
         for peer in ("f" * 32, [], "1" * 32):
             logs = self.group()
             logs[0]["attempts"][0]["peer_session_id"] = peer
             with self.subTest(peer=peer), self.assertRaises(ExchangeError):
-                validate_probe_logs.validate_group(logs)
+                validate_logs.validate_group(logs)
 
     def test_group_enforces_bounded_count_and_validation_parameters(self):
         for logs in ([], self.group()[:1], self.group() * 4):
             with self.assertRaises(ExchangeError):
-                validate_probe_logs.validate_group(logs)
+                validate_logs.validate_group(logs)
         for gate in (-1, True, 21):
             with self.assertRaises(ExchangeError):
-                validate_probe_logs.validate_group(self.group(), minimum_successes=gate)
+                validate_logs.validate_group(self.group(), minimum_successes=gate)
 
     def test_cli_accepts_three_exports_and_preserves_two_export_output(self):
         for logs in (self.group(), list(self.pair())):
@@ -203,14 +203,14 @@ class ProbeLogValidationTests(unittest.TestCase):
                     path.write_text(json.dumps(log), encoding="utf-8")
                     paths.append(str(path))
                 output = io.StringIO()
-                with patch.object(sys, "argv", ["validate_probe_logs", *paths]), contextlib.redirect_stdout(output):
-                    self.assertEqual(validate_probe_logs.main(), 0)
+                with patch.object(sys, "argv", ["validate_logs", "probe", *paths]), contextlib.redirect_stdout(output):
+                    self.assertEqual(validate_logs.main(), 0)
                 expected = "ios[1]-to-android[2]" if len(logs) == 3 else "ios-to-android"
                 self.assertIn(f"{expected}: 20/20 corroborated successful attempts", output.getvalue())
 
     def test_cli_rejects_file_count_before_reading_exports(self):
-        with patch.object(sys, "argv", ["validate_probe_logs", "missing.json"]), contextlib.redirect_stdout(io.StringIO()):
-            self.assertEqual(validate_probe_logs.main(), 1)
+        with patch.object(sys, "argv", ["validate_logs", "probe", "missing.json"]), contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(validate_logs.main(), 1)
 
 
 class ReportLogTests(unittest.TestCase):
@@ -232,7 +232,7 @@ class ReportLogTests(unittest.TestCase):
         ]
 
     def test_three_saved_copies_match_original_hashes_and_observation(self):
-        result = validate_report_logs.validate_relay(*self.exports(), bundle_id="a" * 64)
+        result = validate_logs.validate_relay(*self.exports(), bundle_id="a" * 64)
         self.assertEqual(result["bundle_id"], "a" * 64)
         self.assertEqual(result["observed_at_ms"], 1000)
         self.assertEqual(result["saved_copies"], 3)
@@ -243,22 +243,22 @@ class ReportLogTests(unittest.TestCase):
             logs = self.exports()
             logs[2]["saved_test_reports"][0][field] = value
             with self.subTest(field=field), self.assertRaises(ExchangeError):
-                validate_report_logs.validate_relay(*logs, bundle_id="a" * 64)
+                validate_logs.validate_relay(*logs, bundle_id="a" * 64)
         logs = self.exports()
         logs[1]["saved_test_reports"] = []
         with self.assertRaises(ExchangeError):
-            validate_report_logs.validate_relay(*logs, bundle_id="a" * 64)
+            validate_logs.validate_relay(*logs, bundle_id="a" * 64)
 
     def test_expired_quarantined_or_conflicting_duplicate_evidence_is_rejected(self):
         for field in ("is_expired", "is_quarantined"):
             logs = self.exports()
             logs[2]["saved_test_reports"][0][field] = True
             with self.subTest(field=field), self.assertRaises(ExchangeError):
-                validate_report_logs.validate_relay(*logs, bundle_id="a" * 64)
+                validate_logs.validate_relay(*logs, bundle_id="a" * 64)
         logs = self.exports()
         logs[1]["saved_test_reports"] *= 2
         with self.assertRaises(ExchangeError):
-            validate_report_logs.validate_relay(*logs, bundle_id="a" * 64)
+            validate_logs.validate_relay(*logs, bundle_id="a" * 64)
 
     def test_boolean_numbers_unbounded_records_and_reused_exports_are_rejected(self):
         for field, value in (("observed_at_ms", True), ("remaining_hops", True),
@@ -266,31 +266,31 @@ class ReportLogTests(unittest.TestCase):
             logs = self.exports()
             logs[0]["saved_test_reports"][0][field] = value
             with self.subTest(field=field), self.assertRaises(ExchangeError):
-                validate_report_logs.validate_relay(*logs, bundle_id="a" * 64)
+                validate_logs.validate_relay(*logs, bundle_id="a" * 64)
         for field, count in (("events", 513), ("saved_test_reports", 65)):
             logs = self.exports()
             item = {} if field == "events" else logs[0][field][0]
             logs[0][field] = [copy.deepcopy(item) for _ in range(count)]
             with self.subTest(field=field), self.assertRaises(ExchangeError):
-                validate_report_logs.validate_relay(*logs, bundle_id="a" * 64)
+                validate_logs.validate_relay(*logs, bundle_id="a" * 64)
         logs = self.exports()
         logs[1]["exportID"] = logs[0]["exportID"]
         with self.assertRaises(ExchangeError):
-            validate_report_logs.validate_relay(*logs, bundle_id="a" * 64)
+            validate_logs.validate_relay(*logs, bundle_id="a" * 64)
 
     def test_native_event_fields_and_optional_source_commit_are_accepted(self):
         logs = self.exports()
         logs[0]["sourceCommit"] = "e" * 40
         logs[0]["events"] = [{"code": "report_authored", "timestamp_ms": 1000,
                               "bundle_id": "a" * 64}]
-        self.assertEqual(validate_report_logs.validate_relay(*logs, bundle_id="a" * 64)["saved_copies"], 3)
+        self.assertEqual(validate_logs.validate_relay(*logs, bundle_id="a" * 64)["saved_copies"], 3)
 
     def test_unknown_export_fields_cannot_hide_raw_routes_or_report_text(self):
         for field in ("route", "report_text", "private_key"):
             logs = self.exports()
             logs[0][field] = "unexpected diagnostic content"
             with self.subTest(field=field), self.assertRaises(ExchangeError):
-                validate_report_logs.validate_relay(*logs, bundle_id="a" * 64)
+                validate_logs.validate_relay(*logs, bundle_id="a" * 64)
 
     def test_cli_reads_native_shape_and_states_physical_evidence_limit(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -300,10 +300,10 @@ class ReportLogTests(unittest.TestCase):
                 path.write_text(json.dumps(log), encoding="utf-8")
                 paths.append(str(path))
             output = io.StringIO()
-            with patch.object(sys, "argv", ["validate_report_logs", *paths, "--bundle-id", "a" * 64]), contextlib.redirect_stdout(output):
-                self.assertEqual(validate_report_logs.main(), 0)
+            with patch.object(sys, "argv", ["validate_logs", "report", *paths, "--bundle-id", "a" * 64]), contextlib.redirect_stdout(output):
+                self.assertEqual(validate_logs.main(), 0)
             self.assertIn("three saved copies", output.getvalue())
             self.assertIn("Record physical range", output.getvalue())
             Path(paths[1]).write_text('{"schema": 1, "schema": 2}', encoding="utf-8")
-            with patch.object(sys, "argv", ["validate_report_logs", *paths, "--bundle-id", "a" * 64]), contextlib.redirect_stdout(io.StringIO()):
-                self.assertEqual(validate_report_logs.main(), 1)
+            with patch.object(sys, "argv", ["validate_logs", "report", *paths, "--bundle-id", "a" * 64]), contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(validate_logs.main(), 1)

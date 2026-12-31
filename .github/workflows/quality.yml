@@ -104,7 +104,7 @@ jobs:
           import sys
 
           sys.path.insert(0, '.')
-          from tools.protocol.vector import parse_json_strict
+          from tools.protocol.report import parse_json_strict
 
           fixture = parse_json_strict(Path('protocol/fixture-v1.json').read_text(encoding='utf-8'))
           required = {

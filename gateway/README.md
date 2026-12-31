@@ -8,7 +8,7 @@ With Python 3.11 or newer, run these commands from the repository root.
 
 ```sh
 python -m pip install -r tools/protocol/requirements.txt
-python -m unittest discover -s tools/protocol -p test_gateway.py
+python -m unittest tools.protocol.test_report.FeedTests
 python -m gateway.reports
 ```
 
