@@ -3,7 +3,6 @@
 **Version:** 1.4 — M1 complete; M2 implementation baseline\
 **Prepared:** 17 September 2026\
 **Updated:** 14 October 2026\
-**Planning horizon:** nine months from project start\
 **Primary platform:** iPhone\
 **Secondary platform:** Android, with a smaller but interoperable application\
 **Document purpose:** product specification, technical design, research plan, and handoff to an AI coding agent.
@@ -36,11 +35,11 @@
 22. [Observability and diagnostics](#22-observability-and-diagnostics)
 23. [Stack and repository structure](#23-stack-and-repository-structure)
 24. [CI/CD and release process](#24-cicd-and-release-process)
-25. [Nine-month milestones](#25-nine-month-milestones)
+25. [Acceptance criteria](#25-acceptance-criteria)
 26. [MVP, diploma completion, and stretch scope](#26-mvp-diploma-completion-and-stretch-scope)
 27. [Risks and decision register](#27-risks-and-decision-register)
-28. [Diploma structure and evaluation plan](#28-diploma-structure-and-evaluation-plan)
-29. [Presentation and demonstration](#29-presentation-and-demonstration)
+28. [Reproducibility](#28-reproducibility)
+29. [Three-device test](#29-three-device-test)
 30. [Contributor guidance](#30-contributor-guidance)
 31. [References and evidence boundaries](#31-references-and-evidence-boundaries)
 
@@ -70,11 +69,11 @@ Use these terms consistently:
 | Diploma completion | MVP plus routing research, evaluation, documentation, and a repeatable demonstration. |
 | Stretch | Work attempted only after the diploma completion criteria are secure. |
 
-The coding agent must inspect the current repository, device evidence, and open milestone issues before making changes. Preserve the completed M1 baseline and extend it with bounded vertical slices; repeat device gates when transport, platform support, or lifecycle behavior changes.
+Repeat device tests when the transport, platform support, or lifecycle behavior changes.
 
-The user has committed to the TrailMesh concept and to an iPhone-primary presentation. Preserve these priorities. The exact SDK, persistence wrapper, and optional gateway framework are replaceable implementation choices.
+The exact SDK, persistence wrapper, and optional gateway framework are replaceable implementation choices.
 
-Working assumptions: one student, nine months, periodic mentor support, one iPhone, access to an Android device, and a third compatible device for a genuine physical two-hop demonstration. A simulator can supplement device tests, but must never be described as a third physical phone. All platform behavior is treated as a hypothesis until measured on the selected devices and OS versions.
+The two-hop test requires an iPhone, an Android relay, and a third compatible phone. A simulator can supplement device tests, but must never be described as a third physical phone. All platform behavior is treated as a hypothesis until measured on the selected devices and OS versions.
 
 ### 1.1 Plain-language glossary
 
@@ -176,7 +175,6 @@ An account, payment, or cloud login MUST NOT be required to use a downloaded map
 | Small hiking group | Exchange short private messages | Group members may separate and never get a timely relay path. |
 | Frequent local hiker | Contribute fresh observations | Fast report entry and transparent evidence handling. |
 | Hut operator or trail volunteer | Publish a time-limited status | Identity verification must be separate from self-description. |
-| Student demonstrator | Show actual cross-platform relaying | Predictable foreground interaction and visible provenance. |
 | Research evaluator | Compare algorithms fairly | Repeatable traces, source code, metrics, and limitations. |
 
 ### 4.1 Prepare for a hike
@@ -220,7 +218,7 @@ If gateway sync is enabled, the phone uploads eligible public bundles and fetche
 7. **Settings:** sharing and route-privacy choices, permissions, storage and battery limits, gateway sync, and data deletion.
 8. **Research diagnostics:** separate from ordinary hiking screens; available through a deliberate developer entry and exports redacted encounter statistics.
 
-The iPhone interface is the presentation priority. Android initially needs a simpler map/list, report form, nearby session, message inbox/outbox, and diagnostics.
+Android initially needs a simpler map/list, report form, nearby session, message inbox/outbox, and diagnostics.
 
 Use actual licensed cartographic data in the product and preserve its required attribution. A design prototype or generated map image is not proof of a permitted or operational map source.
 
@@ -469,7 +467,7 @@ Test 256-byte, 2-KiB, and 8-KiB application objects; validate hashes. Run at lea
 
 Evidence: hardware/OS/SDK versions, permission setup, strategy, per-attempt discovery/setup/transfer times, success counts, and packet/object hashes.
 
-If Nearby fails, allow at most two additional weeks for a BLE GATT foreground spike. If neither works, document the blocking issue and agree a scope change with the project owner/mentor. A LAN demonstration is an explicitly reduced transport scope, not evidence that spontaneous cross-platform trail exchange works.
+If Nearby fails, test BLE GATT in the foreground. Document any blockers if both transports fail. A LAN demonstration is an explicitly reduced transport scope, not evidence that spontaneous cross-platform trail exchange works.
 
 ### 8.2 Gate B — lifecycle matrix
 
@@ -507,7 +505,7 @@ Measure an idle baseline and a 60-minute exchange session under controlled scree
 
 ### 8.5 Gate E — architecture freeze
 
-By the end of month two, produce a short architecture decision record selecting the foreground adapter, device support set, cryptographic library/profile, map source, and measured background capabilities. The default if background results are poor is **foreground exchange plus optional best-effort active session**, preserving the diploma's routing contribution.
+Produce a short architecture decision record selecting the foreground adapter, device support set, cryptographic library/profile, map source, and measured background capabilities. The default if background results are poor is **foreground exchange plus optional best-effort active session**.
 
 ## 9. System architecture
 
@@ -1266,8 +1264,6 @@ Compare GeoRoute without route relevance, without freshness, without carrier imp
 
 Exploratory target: achieve 15% higher useful-information yield than bounded epidemic at a comparable relevant coverage, or materially lower bytes at comparable coverage. This is a **research hypothesis**, not an acceptance condition that justifies selective reporting. If it fails, explain where and why.
 
-A successful diploma requires a functioning system and credible evaluation, not a predetermined win.
-
 ## 22. Observability and diagnostics
 
 Structured local events should capture session ID, adapter/version, lifecycle state, stage durations, byte counts, bundle kind counts, rejection codes, and storage usage. Do not log message text, secret keys, complete contact cards, exact routes, or raw inbox tags.
@@ -1354,31 +1350,25 @@ Current checks:
 
 Documentation-only changes do not run native builds. Markdown formatting and document-heading checks are not CI gates. GitHub secret scanning and push protection complement the repository's secret exclusions. Dependabot targets `develop` for scheduled Actions, Python, and Android dependency updates, grouping routine updates to reduce noise.
 
-Normal feature work uses short-lived branches from `develop`, focused commits, and pull requests linked to an issue, milestone, and project card. Assign the pull request only to the repository owner and apply relevant labels. Request CodeRabbit review, wait for CI and the actual review decision, address valid findings, then merge with a merge commit and delete the feature branch. Preserve logical commits rather than squash merging.
-
 Add database migration tests, simulator checks, and product-app builds as those components are introduced. Protocol or crypto changes require shared cross-platform vectors and an explicit compatibility decision. CI results do not substitute for physical radio tests.
 
-Use the current unsigned IPA/AltStore installation cycle for device iteration. Introduce a signed beta distribution pipeline when needed, with credentials held in protected secret storage. Each tagged demonstration release records the commit, protocol version, supported device matrix, known failures, reset instructions, and matching experiment manifest. Preserve a known-good build before rehearsals.
+Use the current unsigned IPA/AltStore installation cycle for device iteration. Introduce a signed beta distribution pipeline when needed, with credentials held in protected secret storage. Each tagged demonstration release records the commit, protocol version, supported device matrix, known failures, reset instructions, and matching experiment manifest. Preserve a known-good build for rollback.
 
-## 25. Nine-month milestones
+## 25. Acceptance criteria
 
-**Current position:** M1 Foundation is complete; M2 Durable exchange is the next implementation milestone. GitHub milestones and issues are the live work tracker. The nine-month table below describes the overall schedule, not nine separate GitHub milestones. The GitHub sequence is M1 Foundation, M2 Durable exchange, M3 Private messaging, M4 Research simulator, M5 GeoRoute, M6 Evaluation, and M7 Demo and release.
+The [milestones](https://github.com/DarianGanev/TrailMesh/milestones) track progress. These checks describe what each area requires. Recorded results are separate from acceptance criteria.
 
-Plan for roughly 36 weeks with variable school workload. This assumes consistent part-time effort and mentor access; it is not a guaranteed estimate. Keep 15–20% of the schedule for integration, writing, and unexpected failures.
-
-| Month | Deliverables | Exit evidence | Scope control |
+| Area | Deliverables | Evidence | Scope |
 |---|---|---|---|
-| 1 | Device/tooling inventory, protocol fixture, field UI/UX baseline, foreground transport spike, initial lifecycle matrix | Install/update/log-export cycle; documented map-first screen and session behavior; actual iPhone/Android foreground bytes with hashes | No background guarantee; no polished secondary flows before feasibility evidence. |
-| 2 | Transport decision, durable signed report storage, report/map vertical slice, session controls, permitted offline map spike | Stored and deduplicated report survives restart; prepared map works offline; active public-report session behavior and limitations recorded | Freeze the first adapter only after physical evidence; no per-encounter prompt in the target public-report UX. |
-| 3 | iPhone map/report experience, Android companion, expiry and three-device relay | A -> B -> C public report with A absent; restart B; usable field workflow on both platforms | Keep Android interface smaller; no photos or social feed. |
-| 4 | Verified contacts, private message screens and encrypted envelope, delivery receipts, quotas | Relay cannot decrypt; false receipt rejected; public-report sharing remains separate | One-to-one text only. |
-| 5 | Deterministic simulator, bounded epidemic and limited-copy baselines, measured contact profiles | Repeatable traces and token-conservation tests | Simulator supports research before visual animation. |
-| 6 | PRoPHET-style comparison, GeoRoute, privacy controls, initial ablations | Shared-policy fixtures and preliminary held-out results | Freeze tuning procedure. |
-| 7 | Field/lifecycle measurements, accessibility walkthrough, integration hardening, optional public gateway | Failure injection passes; field tasks are understandable; gateway-off core still works | Drop gateway if critical work slips. |
-| 8 | Final experiments, statistical analysis, thesis draft, usability evaluation | Reproducible result package with failures, limitations, and usability findings | Feature freeze. |
-| 9 | Defect fixes, thesis revision, mentor review, presentation rehearsals | Tagged build, finished report, repeatable demo and backup recording | No major new transport or crypto scheme. |
-
-Monthly mentor review: demonstrate one working capability, inspect evidence, review risks, and decide the next bounded milestone. Begin writing background/methodology chapters early; do not leave the whole diploma document for month nine.
+| Transport | Device/tooling inventory, protocol fixture, field UI/UX baseline, foreground transport spike, initial lifecycle matrix | Install/update/log-export cycle; documented map-first screen and session behavior; actual iPhone/Android foreground bytes with hashes | No background guarantee; no polished secondary flows before feasibility evidence. |
+| Storage and maps | Transport decision, durable signed report storage, report/map vertical slice, session controls, permitted offline map spike | Stored and deduplicated report survives restart; prepared map works offline; active public-report session behavior and limitations recorded | Freeze the first adapter only after physical evidence; no per-encounter prompt in the target public-report UX. |
+| Relay | iPhone map/report experience, Android companion, expiry and three-device relay | A -> B -> C public report with A absent; restart B; usable field workflow on both platforms | Keep Android interface smaller; no photos or social feed. |
+| Private messages | Verified contacts, private message screens and encrypted envelope, delivery receipts, quotas | Relay cannot decrypt; false receipt rejected; public-report sharing remains separate | One-to-one text only. |
+| Simulation | Deterministic simulator, bounded epidemic and limited-copy baselines, measured contact profiles | Repeatable traces and token-conservation tests | Simulator supports research before visual animation. |
+| Routing | PRoPHET-style comparison, GeoRoute, privacy controls, initial ablations | Shared-policy fixtures and preliminary held-out results | Freeze tuning procedure. |
+| Field tests | Field/lifecycle measurements, accessibility walkthrough, integration hardening, optional public gateway | Failure injection passes; field tasks are understandable; gateway-off core still works | Gateway is optional. |
+| Evaluation | Final experiments, statistical analysis, usability evaluation | Reproducible result package with failures, limitations, and usability findings | Feature freeze. |
+| Release | Defect fixes and release verification | Tagged build, finished report, repeatable demo and backup recording | No major new transport or crypto scheme. |
 
 ## 26. MVP, diploma completion, and stretch scope
 
@@ -1424,11 +1414,11 @@ Cut animations, large media, global identity/reputation, live tracking, sophisti
 | Risk | Likelihood/impact | Response and trigger |
 |---|---|---|
 | iOS screen-off discovery unreliable | High / high | Foreground baseline; Gate B evidence; no silent-background promise. |
-| Apple build/sign/install pipeline not yet validated | Unresolved / high | Prove section 6.6 in month one. |
+| Apple build/sign/install pipeline not yet validated | Unresolved / high | Run the checks in section 6.6. |
 | Remote iteration delays or hosting/account costs | Medium / medium | Measure turnaround, add early log export, automate builds, and avoid a long rental commitment before the gate passes. |
 | Target Android SDK/hardware incompatibility | Medium / high | Gate A on actual device; test alternative device/adapter. |
 | Sparse adoption creates no paths | High / high | Controlled groups, simulation, truthful delivery states. |
-| Scope exceeds one student | High / high | Android companion scope, one region, optional gateway, feature freeze. |
+| Scope exceeds available resources | High / high | Android companion scope, one region, optional gateway, feature freeze. |
 | Custom crypto mistake | Medium / critical | Established primitives/library, fixed profile, review and vectors. |
 | Battery cost too high | Medium / high | Explicit sessions, measured duty cycles, pause controls. |
 | Bad reports create misplaced confidence | High / high | Age/evidence display, no safety guarantee, conflicts visible. |
@@ -1437,34 +1427,13 @@ Cut animations, large media, global identity/reputation, live tracking, sophisti
 | Copy tokens multiply after failures | Medium / high | Durable grant protocol and crash-boundary testing. |
 | Protocol diverges across languages | Medium / high | Shared vectors in CI and frozen schema. |
 | SDK or OS changes mid-project | Medium / high | Pin demo versions, record changes, rerun device matrix. |
-| Demo venue radio interference | Medium / high | Rehearse, reduce data, use foreground, preserve recorded evidence. |
+| Radio interference | Medium / high | Test with smaller payloads in the foreground and preserve transfer logs. |
 
 Required architecture decisions: transport selection; minimum OS versions; key/encryption profile; canonical encoding; route-sharing representation; map provider; routing parameters; gateway inclusion; background feature wording.
 
 Each decision record contains context, alternatives, measured evidence, choice, limitations, and conditions for revisiting. Unknowns remain named experiments, never invisible assumptions.
 
-## 28. Diploma structure and evaluation plan
-
-Suggested title:
-
-**TrailMesh: Geography-Aware Opportunistic Dissemination of Outdoor Reports and Encrypted Messages Across Mobile Devices**
-
-Suggested chapters:
-
-1. Problem and motivation: fresh information without reliable infrastructure.
-2. Related work: offline maps, opportunistic networks, flooding, limited-copy routing, PRoPHET, mobile lifecycle restrictions, and encrypted relaying.
-3. Requirements and scope: user needs, privacy, resources, and platform boundaries.
-4. Architecture and protocol: immutable bundles, transfer state machine, persistence, and messaging.
-5. Proposed GeoRoute policy: mathematical definition, privacy inputs, and complexity.
-6. Implementation: iPhone-primary application and Android interoperability.
-7. Methodology: simulator, contact calibration, scenarios, metrics, seeds, and fairness.
-8. Results: numerical comparisons, ablations, physical measurements, and failures.
-9. Threats to validity: device sample, synthetic mobility, route assumptions, key identities, clocks, and user density.
-10. Conclusions and future work: supported claims and remaining questions.
-
-Explain how this differs from a quick map-and-Bluetooth prototype: it specifies and validates a distributed persistence protocol, distinguishes link transfer from end-to-end delivery, evaluates routing choices under measured constraints, and manages security and uncertain evidence.
-
-### 28.1 Reproducibility package
+## 28. Reproducibility
 
 - Tagged source revision and dependency lockfiles.
 - Protocol schema and valid/invalid vectors.
@@ -1475,41 +1444,31 @@ Explain how this differs from a quick map-and-Bluetooth prototype: it specifies 
 - List of failed experiments and deviations from the original plan.
 - Demonstration recording and written procedure.
 
-Do not claim academic novelty without reviewing related work. Cite inspirations honestly. The earlier idea discussion referenced other projects; independently verify those before using their descriptions or performance in the thesis.
+## 29. Three-device test
 
-### 28.2 Completion rubric
+Use an iPhone (A), an Android relay (B), and a compatible recipient phone (C). Prepare the region and contacts in advance. Use fictional identities and clearly label synthetic reports.
 
-The diploma should be judged on functioning cross-platform offline exchange, correctness under interruptions, protection of private content, sound experimental method, clarity of the proposed routing contribution, and candid limitations. High visual polish helps the presentation but cannot substitute for those criteria.
+1. Keep A and C out of direct radio range. Disable internet access and the gateway while keeping the required local radios enabled. Verify the downloaded map opens and record the setup.
+2. Start the public trail session once on A. Check which public data can be shared and how to stop sharing.
+3. On A, create the report "Demo: spring reported dry" and a separate private message addressed to C. Record the original observation time.
+4. Bring A and B within range. Check whether B receives the eligible report without per-encounter approval and stores the private bundle as opaque ciphertext.
+5. Move A out of range. Restart B to check persistence, or mark persistence untested if a restart is impractical.
+6. Bring B and C within range. Check whether C receives the original report and decrypts the message. Verify that B never displays the private text.
+7. Check the relay's saved status and report age. Compare bundle IDs where available. Confirm that forwarding did not change the observation time. Record any foreground or manual steps required.
 
-## 29. Presentation and demonstration
+For the routing comparison, plot useful coverage against bytes transferred under identical conditions. Include a scenario where GeoRoute loses or offers no benefit.
 
-### 29.1 Main seven-minute scenario
+### 29.1 Interpretation
 
-Use three physical devices: A is the primary iPhone, B an Android relay, and C a compatible recipient phone. Prepare the region and contacts before the demonstration. Use fictional test identities and a clearly labeled synthetic report.
-
-1. **Explain the problem:** the map shows a spring, but the map cannot say whether water is flowing today.
-2. **Prove preparation:** disable internet while keeping the transport's required local radios enabled. Show the downloaded map and gateway-disabled state. Document the actual setup.
-3. **Start once:** A's hiker starts the clearly labeled trail session before putting the phone away. Explain what public data can be exchanged and how to stop the session.
-4. **Create:** A records "Demo: spring reported dry" and a separate private message addressed to C.
-5. **First encounter:** A and B pass within range while the session is active. The intended public-report flow transfers the eligible report without per-encounter approval. B stores the separate private bundle as opaque ciphertext.
-6. **Separate:** A leaves radio range. If practical, restart B to demonstrate persistence.
-7. **Second encounter:** B later meets C; C receives the original report and decrypts the private message. B never displays private text.
-8. **Explain delivery and evidence:** show durable relay status and report age. If the tested transport still requires a foreground screen or peer action, state that limitation and demonstrate the strongest verified behavior instead of presenting the target UX as already achieved.
-9. **Show research:** display a chart comparing useful coverage and bytes under the same scenario and explain one case where GeoRoute loses or offers no benefit.
-
-Keep the report's original observation timestamp visible to demonstrate that forwarding does not make it fresh again. Show identical bundle IDs in a researcher view if useful, without overwhelming the audience with implementation details.
-
-### 29.2 What the demo proves
-
-It proves offline local exchange, persistent multi-hop carriage, and recipient-only decryption on the demonstrated configuration. It does not prove unlimited range, guaranteed delivery, unrestricted background discovery, or real emergency reliability.
+A successful run with a relay restart demonstrates offline local exchange, persistent multi-hop carriage, and recipient-only decryption on the demonstrated configuration. It does not prove unlimited range, guaranteed delivery, unrestricted background discovery, or real emergency reliability.
 
 Two phones can prove cross-platform exchange and a relay's persistence, but cannot prove a physical three-node A→B→C chain. If only two phones are available, explicitly separate that demonstration from a simulated third node.
 
-### 29.3 Backup plan
+### 29.2 Evidence and reset
 
 Preserve a screen recording of the exact physical scenario, plus redacted transfer logs and a deterministic simulator replay. Label the recording and simulation clearly. A local-LAN fallback can demonstrate application protocol behavior, but must be described as a different transport setup.
 
-Rehearse with the same phones, OS versions, build, permissions, map data, and expected venue conditions. Keep a reset procedure that clears only test data, reinstalls test contact cards, and does not delete personal keys.
+Record the phones, OS versions, build, permissions, map data, and radio conditions. Keep a reset procedure that clears only test data, reinstalls test contact cards, and does not delete personal keys.
 
 ## 30. Contributor guidance
 
