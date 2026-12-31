@@ -36,7 +36,22 @@ android {
 
 ksp { arg("room.schemaLocation", "$projectDir/schemas") }
 
+// Resolve the API 28 runtime once through Gradle, including on fresh CI runners.
+val robolectricSdk by configurations.creating {
+    isCanBeConsumed = false
+    isTransitive = false
+}
+val prepareRobolectricSdk by tasks.registering(Sync::class) {
+    from(robolectricSdk)
+    into(layout.buildDirectory.dir("robolectric-sdk"))
+}
+tasks.withType<Test>().configureEach {
+    dependsOn(prepareRobolectricSdk)
+    systemProperty("robolectric.dependency.dir", layout.buildDirectory.dir("robolectric-sdk").get().asFile.absolutePath)
+}
+
 dependencies {
+    robolectricSdk("org.robolectric:android-all-instrumented:9-robolectric-4913185-2-i7")
     implementation("org.maplibre.gl:android-sdk-opengl:13.5.4")
     implementation("io.github.rallista:valhalla-mobile:0.6.6")
     implementation("com.journeyapps:zxing-android-embedded:4.3.0")

@@ -12,8 +12,6 @@ fi
 
 if grep -Fq 'Plugin Repositories (could not resolve plugin artifact' "$log"; then
   echo 'Gradle could not download a build plugin. Retrying once.' >&2
-elif grep -A 2 'java.lang.AssertionError at MavenArtifactFetcher.java:' "$log" | grep -q 'Caused by: java.io.IOException at HttpURLConnection.java:'; then
-  echo 'Robolectric could not download the Android SDK. Retrying once.' >&2
 else
   exit "$status"
 fi
