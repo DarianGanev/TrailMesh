@@ -53,7 +53,7 @@ internal fun FieldReports.compose(form: ReportForm) {
         setText(form.note)
         setTextColor(INK)
         setHintTextColor(atlas.muted)
-        setPadding(dp(10), dp(10), dp(10), dp(10))
+        setPadding(atlas.dp(10), atlas.dp(10), atlas.dp(10), atlas.dp(10))
         background = atlas.surface(TINT, 12)
     }
     val status = atlas.text("", 15f, atlas.muted).apply {
@@ -68,7 +68,7 @@ internal fun FieldReports.compose(form: ReportForm) {
         text = "I understand this is a public report"
         setTextColor(INK)
         isChecked = form.publicConsent
-        minHeight = dp(48)
+        minHeight = atlas.dp(48)
     }
     val submit = atlas.button("Save report", primary = true) {}
     var waitingForLocation = false
@@ -100,7 +100,7 @@ internal fun FieldReports.compose(form: ReportForm) {
     sheet.section("Condition")
     sheet.content(pickerField(conditions))
     sheet.section("Report location")
-    sheet.content(column().apply {
+    sheet.content(atlas.column().apply {
         background = atlas.surface(TINT, 16)
         addView(locationOption("Choose a point on the map", mapChoice, R.drawable.ic_report_pin) {
             if (saving) return@locationOption
@@ -116,7 +116,7 @@ internal fun FieldReports.compose(form: ReportForm) {
             )
         })
         addView(View(activity).apply { setBackgroundColor(LINE) },
-            LinearLayout.LayoutParams(-1, dp(1)).apply { marginStart = dp(48); marginEnd = dp(12) })
+            LinearLayout.LayoutParams(-1, atlas.dp(1)).apply { marginStart = atlas.dp(48); marginEnd = atlas.dp(12) })
         addView(locationOption("Use current location", gpsChoice, R.drawable.ic_atlas_locate) {
             if (waitingForLocation || saving) return@locationOption
             waitingForLocation = true
@@ -199,32 +199,32 @@ internal class ReportForm {
 private fun FieldReports.pickerField(spinner: Spinner) = FrameLayout(activity).apply {
     background = atlas.surface(TINT, 14)
     spinner.background = controlBackground(Color.TRANSPARENT, 12)
-    spinner.minimumHeight = dp(48)
-    spinner.setPaddingRelative(dp(12), dp(4), dp(40), dp(4))
+    spinner.minimumHeight = atlas.dp(48)
+    spinner.setPaddingRelative(atlas.dp(12), atlas.dp(4), atlas.dp(40), atlas.dp(4))
     addView(spinner, FrameLayout.LayoutParams(-1, -2))
     addView(ImageView(activity).apply {
         setImageResource(R.drawable.ic_report_forward)
         setColorFilter(atlas.muted)
         rotation = 90f
         importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-    }, FrameLayout.LayoutParams(dp(18), dp(18), Gravity.END or Gravity.CENTER_VERTICAL).apply {
-        marginEnd = dp(12)
+    }, FrameLayout.LayoutParams(atlas.dp(18), atlas.dp(18), Gravity.END or Gravity.CENTER_VERTICAL).apply {
+        marginEnd = atlas.dp(12)
     })
 }
 
 private fun FieldReports.locationOption(title: String, subtitle: TextView, icon: Int, click: () -> Unit) =
     LinearLayout(activity).apply {
-        minimumHeight = dp(56)
+        minimumHeight = atlas.dp(56)
         gravity = Gravity.CENTER_VERTICAL
         isFocusable = true
         background = controlBackground(Color.TRANSPARENT, 14)
-        setPadding(dp(12), dp(10), dp(12), dp(10))
+        setPadding(atlas.dp(12), atlas.dp(10), atlas.dp(12), atlas.dp(10))
         addView(ImageView(activity).apply {
             setImageResource(icon)
             setColorFilter(ACCENT)
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-        }, LinearLayout.LayoutParams(dp(22), dp(22)).apply { marginEnd = dp(12) })
-        addView(column().apply {
+        }, LinearLayout.LayoutParams(atlas.dp(22), atlas.dp(22)).apply { marginEnd = atlas.dp(12) })
+        addView(atlas.column().apply {
             addView(atlas.text(title, 16f, bold = true))
             addView(subtitle)
         }, LinearLayout.LayoutParams(0, -2, 1f))
@@ -232,6 +232,6 @@ private fun FieldReports.locationOption(title: String, subtitle: TextView, icon:
             setImageResource(R.drawable.ic_report_forward)
             setColorFilter(atlas.muted)
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-        }, LinearLayout.LayoutParams(dp(18), dp(18)).apply { marginStart = dp(8) })
+        }, LinearLayout.LayoutParams(atlas.dp(18), atlas.dp(18)).apply { marginStart = atlas.dp(8) })
         setOnClickListener { click() }
     }

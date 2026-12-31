@@ -65,9 +65,8 @@ struct ExploreScopedReports: View {
                 HStack {
                     AtlasRow(title: ReportCategory.title(for: report),
                              subtitle: report.status.capitalized,
-                             icon: ReportCategory(rawValue: report.category)?.icon ?? "text.bubble",
-                             detail: ExploreReportDetails.date(report.observedAt)
-                                .formatted(.relative(presentation: .named, unitsStyle: .abbreviated)))
+                             icon: ReportCategory.icon(for: report),
+                             detail: ExploreReportDetails.observedTime(for: report))
                     Image(systemName: "chevron.right").font(.caption).accessibilityHidden(true)
                 }
             }
