@@ -298,7 +298,9 @@ class FeedTests(unittest.TestCase):
 
         with patch("gateway.reports.time.time_ns", return_value=case["now_ms"] * 1_000_000) as clock:
             self.assertEqual(request("POST", b"private message")[0], 422)
-            self.assertEqual(request("POST", headers={"Content-Length": "8193"})[0], 413)
+            for size in ("0", "8193", "00001", "-1"):
+                with self.subTest(size=size):
+                    self.assertEqual(request("POST", headers={"Content-Length": size})[0], 413)
             self.assertEqual(request("POST", wire)[0], 201)
             self.assertEqual(request("POST", wire)[0], 200)
             self.assertEqual(request("GET"), (200, base64.b64encode(wire) + b"\n"))
