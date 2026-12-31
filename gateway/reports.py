@@ -5,7 +5,13 @@ import time
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
-from tools.protocol.report import ValidatedReport, validate_report
+from tools.protocol.report import MAX_ENVELOPE_BYTES, ValidatedReport, validate_report
+
+
+REPORT_PATH = "/v1/reports"
+AUTHOR_LIMIT = 20
+FEED_CAPACITY = 4096
+RECENT_LIMIT = 32
 
 
 class Feed:
@@ -23,9 +29,12 @@ class Feed:
             db.execute("DELETE FROM reports WHERE expires <= ?", (now,))
             if db.execute("SELECT 1 FROM reports WHERE id=?", (report.bundle_id,)).fetchone():
                 return 200
-            if db.execute("SELECT count(*) FROM reports WHERE author=?", (report.author_key,)).fetchone()[0] >= 20:
+            author_count = db.execute(
+                "SELECT count(*) FROM reports WHERE author=?", (report.author_key,)
+            ).fetchone()[0]
+            if author_count >= AUTHOR_LIMIT:
                 return 429
-            if db.execute("SELECT count(*) FROM reports").fetchone()[0] >= 4096:
+            if db.execute("SELECT count(*) FROM reports").fetchone()[0] >= FEED_CAPACITY:
                 return 503
             db.execute("INSERT INTO reports VALUES (?,?,?,?)",
                        (report.bundle_id, report.expires_at_ms, report.author_key, wire))
@@ -34,7 +43,7 @@ class Feed:
     def recent(self, now):
         with self.db as db:
             db.execute("DELETE FROM reports WHERE expires <= ?", (now,))
-            rows = db.execute("SELECT wire FROM reports ORDER BY rowid DESC LIMIT 32")
+            rows = db.execute("SELECT wire FROM reports ORDER BY rowid DESC LIMIT ?", (RECENT_LIMIT,))
             return b"".join(base64.b64encode(wire) + b"\n" for wire, in rows)
 
 
@@ -56,21 +65,24 @@ class Reports(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def do_GET(self):
-        if self.path != "/v1/reports":
+        if self.path != REPORT_PATH:
             return self.reply(404)
         self.reply(200, self.server.feed.recent(time.time_ns() // 1_000_000))
 
     def do_POST(self):
-        if self.path != "/v1/reports":
+        if self.path != REPORT_PATH:
             return self.reply(404)
         lengths = self.headers.get_all("Content-Length", [])
         if len(lengths) != 1 or self.headers.get("Transfer-Encoding"):
             return self.reply(400)
-        size = lengths[0]
-        if not size.isdecimal() or len(size) > 4 or not 1 <= int(size) <= 8192:
+        length = lengths[0]
+        if not length.isdecimal() or len(length) > len(str(MAX_ENVELOPE_BYTES)):
             return self.reply(413)
-        wire = self.rfile.read(int(size))
-        if len(wire) != int(size):
+        size = int(length)
+        if not 1 <= size <= MAX_ENVELOPE_BYTES:
+            return self.reply(413)
+        wire = self.rfile.read(size)
+        if len(wire) != size:
             return self.reply(400)
         self.reply(self.server.feed.publish(wire, time.time_ns() // 1_000_000))
 

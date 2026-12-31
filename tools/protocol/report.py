@@ -103,6 +103,7 @@ def verify_core(public_key: bytes, core_bytes: bytes, signature: str) -> None:
 _PROFILE = json.loads((Path(__file__).resolve().parents[2] /
                        "protocol/report-v1-profile.json").read_text(encoding="utf-8"))
 _LIMITS = _PROFILE["limits"]
+MAX_ENVELOPE_BYTES = _LIMITS["envelope_bytes"]
 _ID = re.compile(r"[0-9a-f]{64}\Z")
 
 
@@ -209,7 +210,7 @@ def validate_report(raw: bytes, *, now_ms: int) -> ValidatedReport | ReportRejec
 
     if not isinstance(raw, bytes):
         return invalid("encoding")
-    if len(raw) > _LIMITS["envelope_bytes"]:
+    if len(raw) > MAX_ENVELOPE_BYTES:
         return invalid("size")
     try:
         text = raw.decode("utf-8", errors="strict")

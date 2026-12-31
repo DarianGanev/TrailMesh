@@ -78,8 +78,22 @@ enum ReportCategory: String, CaseIterable, Identifiable {
         }
     }
 
+    static func icon(for report: StoredReport) -> String {
+        ReportCategory(rawValue: report.category)?.icon ?? "text.bubble"
+    }
+
     static func title(for report: StoredReport) -> String {
         ReportCategory(rawValue: report.category)?.title ?? "Trail report"
+    }
+}
+
+private extension View {
+    func reportPickerStyle() -> some View {
+        pickerStyle(.menu)
+            .frame(maxWidth: .infinity, minHeight: 50, alignment: .leading)
+            .padding(.horizontal, 12)
+            .background(AtlasStyle.subtle, in: RoundedRectangle(cornerRadius: 14))
+            .tint(AtlasStyle.ink)
     }
 }
 
@@ -105,20 +119,12 @@ struct ExploreReportComposer: View {
                     Text(category.title).tag(category)
                 }
             }
-            .pickerStyle(.menu)
-            .frame(maxWidth: .infinity, minHeight: 50, alignment: .leading)
-            .padding(.horizontal, 12)
-            .background(AtlasStyle.subtle, in: RoundedRectangle(cornerRadius: 14))
-            .tint(AtlasStyle.ink)
+            .reportPickerStyle()
             Text("Condition").font(.subheadline.weight(.semibold))
             Picker("Condition", selection: $form.status) {
                 ForEach(form.category.statuses, id: \.self) { Text($0.capitalized) }
             }
-            .pickerStyle(.menu)
-            .frame(maxWidth: .infinity, minHeight: 50, alignment: .leading)
-            .padding(.horizontal, 12)
-            .background(AtlasStyle.subtle, in: RoundedRectangle(cornerRadius: 14))
-            .tint(AtlasStyle.ink)
+            .reportPickerStyle()
             Text("Report location").font(.subheadline.weight(.semibold)).accessibilityAddTraits(.isHeader)
             VStack(spacing: 0) {
                 Button(action: pickPin) {

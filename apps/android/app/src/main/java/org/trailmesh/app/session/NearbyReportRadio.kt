@@ -1,6 +1,8 @@
 package org.trailmesh.app.session
 
 import android.content.Context
+import android.os.Build
+import com.google.android.gms.common.api.ApiException
 import com.google.android.gms.nearby.Nearby
 import com.google.android.gms.nearby.connection.*
 import java.util.concurrent.ConcurrentHashMap
@@ -32,7 +34,7 @@ class NearbyReportRadio(
                         .setLowPower(true)
                         .build(),
                 )
-                .addOnFailureListener { failure(epoch, it) }
+                .addOnFailureListener { startupFailed(epoch, it) }
             client
                 .startDiscovery(
                     serviceId,
@@ -53,29 +55,37 @@ class NearbyReportRadio(
                         .setLowPower(true)
                         .build(),
                 )
-                .addOnFailureListener { failure(epoch, it) }
+                .addOnFailureListener { startupFailed(epoch, it) }
         } catch (_: SecurityException) {
             if (owner().epoch == epoch) owner().pause(ReportSessionState.permissionDenied)
         } catch (_: Exception) {
-            unavailable(epoch)
+            owner().radioFailed(epoch)
         }
     }
 
-    private fun failure(epoch: Long, error: Exception) {
+    private fun missingPermissions(error: Exception) =
+        ReportNearbyPermissions.compatibility(Build.VERSION.SDK_INT, (error as? ApiException)?.statusCode)
+
+    private fun startupFailed(epoch: Long, error: Exception) {
         if (owner().epoch != epoch) return
-        val extra =
-            ReportNearbyPermissions.compatibility(
-                android.os.Build.VERSION.SDK_INT,
-                (error as? com.google.android.gms.common.api.ApiException)?.statusCode,
-            )
-        if (extra.isNotEmpty()) {
-            permissionsRequired(extra)
-            owner().pause(ReportSessionState.permissionDenied)
-        } else unavailable(epoch)
+        val extra = missingPermissions(error)
+        if (extra.isEmpty()) {
+            owner().radioFailed(epoch)
+            return
+        }
+        permissionsRequired(extra)
+        owner().pause(ReportSessionState.permissionDenied)
     }
 
-    private fun unavailable(epoch: Long) {
-        owner().radioFailed(epoch)
+    private fun connectionFailed(token: ReportLinkToken, error: Exception) {
+        if (!owner().isLive(token)) return
+        val extra = missingPermissions(error)
+        if (extra.isEmpty()) {
+            owner().failed(token)
+            return
+        }
+        permissionsRequired(extra)
+        owner().pauseIfLive(token, ReportSessionState.permissionDenied)
     }
 
     override fun stop() {
@@ -101,19 +111,7 @@ class NearbyReportRadio(
                         .setLowPower(true)
                         .build(),
                 )
-                .addOnFailureListener {
-                    if (owner().isLive(token)) {
-                        val extra =
-                            ReportNearbyPermissions.compatibility(
-                                android.os.Build.VERSION.SDK_INT,
-                                (it as? com.google.android.gms.common.api.ApiException)?.statusCode,
-                            )
-                        if (extra.isNotEmpty()) {
-                            permissionsRequired(extra)
-                            owner().pauseIfLive(token, ReportSessionState.permissionDenied)
-                        } else owner().failed(token)
-                    }
-                }
+                .addOnFailureListener { connectionFailed(token, it) }
         } catch (_: SecurityException) {
             owner().pauseIfLive(token, ReportSessionState.permissionDenied)
         } catch (_: Exception) {
@@ -184,19 +182,7 @@ class NearbyReportRadio(
                         }
                     },
                 )
-                .addOnFailureListener {
-                    if (owner().isLive(token)) {
-                        val extra =
-                            ReportNearbyPermissions.compatibility(
-                                android.os.Build.VERSION.SDK_INT,
-                                (it as? com.google.android.gms.common.api.ApiException)?.statusCode,
-                            )
-                        if (extra.isNotEmpty()) {
-                            permissionsRequired(extra)
-                            owner().pauseIfLive(token, ReportSessionState.permissionDenied)
-                        } else owner().failed(token)
-                    }
-                }
+                .addOnFailureListener { connectionFailed(token, it) }
         } catch (_: SecurityException) {
             owner().pauseIfLive(token, ReportSessionState.permissionDenied)
         } catch (_: Exception) {

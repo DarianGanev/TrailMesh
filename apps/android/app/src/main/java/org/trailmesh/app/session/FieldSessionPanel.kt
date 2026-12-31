@@ -109,12 +109,12 @@ internal class FieldSessionPanel(
         val area = availablePlans.firstOrNull { it.context.manualArea != null }
         val route = availablePlans.firstOrNull { it.context.route != null }
         selection = area ?: route
-        nearbySheet.content(column().apply {
+        nearbySheet.content(atlas.column().apply {
             addView(createStatusRow())
             detailView = atlas.text("", 15f, atlas.muted).also { addView(it) }
             setup = setupChoices(route, area).also { addView(it, margin(top = 16)) }
         })
-        nearbySheet.footer(column().apply {
+        nearbySheet.footer(atlas.column().apply {
             primary = atlas.button("", primary = true) {}.also { addView(it) }
             stopAction = atlas.secondaryButton("Stop sharing", destructive = true, action = ::stop).also {
                 addView(it)
@@ -148,7 +148,7 @@ internal class FieldSessionPanel(
             scaleType = ImageView.ScaleType.CENTER
             background = atlas.surface(atlas.paper, 12)
         }, LinearLayout.LayoutParams(dp(40), dp(40)).apply { marginEnd = dp(12) })
-        addView(column().apply {
+        addView(atlas.column().apply {
             statusTitle = atlas.text("", 17f, bold = true).also {
                 it.accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
                 addView(it)
@@ -157,7 +157,7 @@ internal class FieldSessionPanel(
         }, LinearLayout.LayoutParams(0, -2, 1f))
     }.also { statusRow = it }
 
-    private fun setupChoices(route: FieldSessionPlan?, area: FieldSessionPlan?) = column().apply {
+    private fun setupChoices(route: FieldSessionPlan?, area: FieldSessionPlan?) = atlas.column().apply {
         val routeChoice = scopeChoice("Your planned route", route)
         val areaChoice = area?.let { scopeChoice("Selected map area", it) }
         val choices = RadioGroup(activity).apply {
@@ -456,8 +456,6 @@ internal class FieldSessionPanel(
         refresh()
     }
 
-    private fun column() = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
-
     private fun margin(top: Int) = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(top) }
     private fun dp(value: Int) = (value * activity.resources.displayMetrics.density).roundToInt()
 
@@ -471,5 +469,4 @@ internal class FieldSessionPanel(
     )
 
     private enum class Command { Choose, Resume, Stop, Clock, Bluetooth, Connect, Settings }
-
 }

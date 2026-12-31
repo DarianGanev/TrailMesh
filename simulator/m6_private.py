@@ -5,7 +5,6 @@ import csv
 import json
 import subprocess
 from collections import Counter
-from concurrent.futures import ProcessPoolExecutor
 from dataclasses import asdict
 from hashlib import sha256
 from itertools import product
@@ -17,7 +16,7 @@ from .m6_evaluation import write
 from .mobility import SCENARIOS
 from .reachability import coverage, earliest_arrivals
 from .routing import POLICIES, Contact, Message, Report, generate, replay
-from .run import write_json
+from .run import write_json, write_runs
 
 OUTPUT = Path("simulator/results/m6/private")
 SEEDS = range(17200, 17230)
@@ -229,13 +228,7 @@ def main():
     OUTPUT.mkdir(parents=True, exist_ok=True)
     jobs = [(layout, seed) for layout in SCENARIOS for seed in SEEDS]
     path = OUTPUT / "runs.csv"
-    with ProcessPoolExecutor(4) as pool, path.open("w", newline="", encoding="utf-8") as file:
-        writer = None
-        for rows in pool.map(compare, jobs):
-            if writer is None:
-                writer = csv.DictWriter(file, fieldnames=rows[0])
-                writer.writeheader()
-            writer.writerows(rows)
+    write_runs(path, compare, jobs, 4)
     write_json(OUTPUT / "demo.json", demo())
     write_json(OUTPUT / "manifest.json", dict(
         commit=subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip(),

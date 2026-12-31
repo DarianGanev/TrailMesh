@@ -126,8 +126,8 @@ struct ExploreReportsList: View {
         Button { selectedReport = report } label: {
             HStack(spacing: 12) {
                 AtlasRow(title: ReportCategory.title(for: report), subtitle: report.status.capitalized,
-                         icon: ReportCategory(rawValue: report.category)?.icon ?? "text.bubble")
-                Text(ExploreReportDetails.date(report.observedAt).formatted(.relative(presentation: .named, unitsStyle: .abbreviated)))
+                         icon: ReportCategory.icon(for: report))
+                Text(ExploreReportDetails.observedTime(for: report))
                     .font(.caption).foregroundStyle(AtlasStyle.muted)
             }
             .contentShape(Rectangle())
@@ -247,6 +247,10 @@ struct ExploreReportDetails: View {
             guard let db = try? await ProductReportStorage.shared.repository() else { return }
             if (try? await db.isLocalReport(report.bundleID)) == true { localID = report.bundleID }
         }
+    }
+
+    static func observedTime(for report: StoredReport) -> String {
+        date(report.observedAt).formatted(.relative(presentation: .named, unitsStyle: .abbreviated))
     }
 
     static func date(_ ms: Int64) -> Date {

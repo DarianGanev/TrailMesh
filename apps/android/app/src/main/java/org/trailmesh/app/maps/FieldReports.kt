@@ -106,12 +106,12 @@ internal class FieldReports(
         initialExpired: Boolean = false,
         initialPage: ReportPageCursor? = null,
     ) {
-        val panel = column()
+        val panel = atlas.column()
         val filters = LinearLayout(activity).apply {
             background = InsetDrawable(atlas.surface(TINT, 28), 0, 0, 0, 0)
-            setPadding(dp(4), 0, dp(4), 0)
+            setPadding(atlas.dp(4), 0, atlas.dp(4), 0)
         }
-        val rows = column()
+        val rows = atlas.column()
         var history = false
         var next: ReportPageCursor? = null
         var currentPage: ReportPageCursor? = null
@@ -121,13 +121,13 @@ internal class FieldReports(
         var clockRecoveryNeeded = false
         val sheet = atlas.sheet("Trail reports")
         val dialog = sheet.dialog
-        val storage = column().apply { visibility = View.GONE }
+        val storage = atlas.column().apply { visibility = View.GONE }
         val storageMessage = text("").apply { visibility = View.GONE }
         val recoverClock = atlas.button("Recover after a clock change", primary = true) {}
         val removeExpired = atlas.secondaryButton("Remove expired reports", destructive = true) {}.apply {
             setLeadingIcon(R.drawable.ic_report_trash, textColors)
             background = controlBackground(Color.TRANSPARENT, 8)
-            setPaddingRelative(dp(8), dp(8), dp(8), dp(8))
+            setPaddingRelative(atlas.dp(8), atlas.dp(8), atlas.dp(8), atlas.dp(8))
         }
         fun updateStorage() {
             recoverClock.visibility = if (clockRecoveryNeeded) View.VISIBLE else View.GONE
@@ -167,7 +167,7 @@ internal class FieldReports(
                         if (reports.isEmpty()) {
                             rows.addView(text(if (reportPage.hasMore) "No matching reports on this page."
                                 else if (history) "No expired reports here." else "No recent reports here yet.").apply {
-                                setPadding(0, dp(12), 0, dp(6))
+                                setPadding(0, atlas.dp(12), 0, atlas.dp(6))
                             })
                             if (!history && !reportPage.hasMore && withoutMap == null) {
                                 rows.addView(atlas.text("Share trail or water conditions when you have something to add.", 15f, atlas.muted))
@@ -186,7 +186,7 @@ internal class FieldReports(
                                 })
                             })
                             if (index < reports.lastIndex) rows.addView(
-                                View(activity).apply { setBackgroundColor(LINE) }, LinearLayout.LayoutParams(-1, dp(1)),
+                                View(activity).apply { setBackgroundColor(LINE) }, LinearLayout.LayoutParams(-1, atlas.dp(1)),
                             )
                         }
                         if (next != null) rows.addView(action("More reports") { load(next) })
@@ -260,8 +260,8 @@ internal class FieldReports(
         }
         recoverClock.setOnClickListener { confirmStorage(recover = true) }
         removeExpired.setOnClickListener { confirmStorage(recover = false) }
-        storage.addView(recoverClock, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(6) })
-        storage.addView(removeExpired, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) })
+        storage.addView(recoverClock, LinearLayout.LayoutParams(-2, -2).apply { topMargin = atlas.dp(6) })
+        storage.addView(removeExpired, LinearLayout.LayoutParams(-1, -2).apply { topMargin = atlas.dp(6) })
         storage.addView(storageMessage)
         updateStorage()
         sheet.show(registerRefresh(dialog, { load(currentPage) }, { loading?.cancel() }))
@@ -276,7 +276,7 @@ internal class FieldReports(
         cursor: ReportPageCursor? = null,
     ) {
         val sheet = atlas.sheet(title, back = back, translucent = false)
-        val rows = column().apply { addView(text("Loading reports…")) }
+        val rows = atlas.column().apply { addView(text("Loading reports…")) }
         var loading: Job? = null
         sheet.content(rows)
 
@@ -343,7 +343,7 @@ internal class FieldReports(
     ) {
         val time = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT)
         val location = if (report.accuracyM == 0L) "Accuracy unavailable" else "About ${report.accuracyM} m accuracy"
-        val status = atlas.text("", 15f, atlas.muted).apply { setLineSpacing(dp(2).toFloat(), 1f) }
+        val status = atlas.text("", 15f, atlas.muted).apply { setLineSpacing(atlas.dp(2).toFloat(), 1f) }
         fun updateStatus(now: Long = System.currentTimeMillis()) {
             val observed = "Observed ${age(report.observedAt).replaceFirstChar { it.lowercase() }}"
             status.text = when {
@@ -358,8 +358,8 @@ internal class FieldReports(
         }
         updateStatus()
         val sheet = atlas.sheet(categoryName(report.category), back = back, translucent = false)
-        sheet.content(column().apply {
-            setPadding(0, dp(4), 0, dp(4))
+        sheet.content(atlas.column().apply {
+            setPadding(0, atlas.dp(4), 0, atlas.dp(4))
             addView(LinearLayout(activity).apply {
                 gravity = Gravity.CENTER_VERTICAL
                 addView(ImageView(activity).apply {
@@ -368,15 +368,15 @@ internal class FieldReports(
                     setColorFilter(ACCENT)
                     scaleType = ImageView.ScaleType.CENTER
                     importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-                }, LinearLayout.LayoutParams(dp(40), dp(40)).apply { marginEnd = dp(12) })
+                }, LinearLayout.LayoutParams(atlas.dp(40), atlas.dp(40)).apply { marginEnd = atlas.dp(12) })
                 addView(atlas.text(display(report.status), 24f, bold = true), LinearLayout.LayoutParams(0, -2, 1f))
             })
             if (report.note.isNotBlank()) {
-                addView(atlas.text(report.note, 17f), LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) })
+                addView(atlas.text(report.note, 17f), LinearLayout.LayoutParams(-1, -2).apply { topMargin = atlas.dp(12) })
             }
-            addView(status, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) })
+            addView(status, LinearLayout.LayoutParams(-1, -2).apply { topMargin = atlas.dp(12) })
         })
-        val metadata = column().apply {
+        val metadata = atlas.column().apply {
             addView(atlas.detailRow("Observed", detail = time.format(Date(report.observedAt))))
             addView(atlas.detailRow("Saved here", detail = time.format(Date(report.admittedAt))))
             addView(atlas.detailRow("Expires", detail = time.format(Date(report.effectiveExpiresAt))))
@@ -424,15 +424,15 @@ internal class FieldReports(
         text = value
         textSize = 16f
         setTextColor(INK)
-        setPadding(dp(4), dp(8), dp(4), dp(8))
+        setPadding(atlas.dp(4), atlas.dp(8), atlas.dp(4), atlas.dp(8))
     }
 
     private fun action(value: String, click: () -> Unit) = Button(activity).apply {
         text = value
         isAllCaps = false
-        minimumHeight = dp(48)
+        minimumHeight = atlas.dp(48)
         stateListAnimator = null
-        setPadding(dp(10), dp(6), dp(10), dp(6))
+        setPadding(atlas.dp(10), atlas.dp(6), atlas.dp(10), atlas.dp(6))
         background = controlBackground(Color.TRANSPARENT, 8)
         setTextColor(INK)
         setOnClickListener { click() }
@@ -441,18 +441,16 @@ internal class FieldReports(
     private fun Button.setLeadingIcon(icon: Int, tint: ColorStateList) {
         val drawable = activity.getDrawable(icon)?.mutate() ?: return
         drawable.setTintList(tint)
-        drawable.setBounds(0, 0, dp(20), dp(20))
+        drawable.setBounds(0, 0, atlas.dp(20), atlas.dp(20))
         setCompoundDrawablesRelative(drawable, null, null, null)
-        compoundDrawablePadding = dp(10)
+        compoundDrawablePadding = atlas.dp(10)
         gravity = Gravity.START or Gravity.CENTER_VERTICAL
-        setPadding(dp(16), dp(8), dp(16), dp(8))
+        setPadding(atlas.dp(16), atlas.dp(8), atlas.dp(16), atlas.dp(8))
     }
 
-    internal fun column() = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
-
     private fun reportFilter(label: String) = action(label) {}.apply {
-        minimumWidth = dp(96)
-        minWidth = dp(96)
+        minimumWidth = atlas.dp(96)
+        minWidth = atlas.dp(96)
         textSize = 14f
     }
 
@@ -461,19 +459,17 @@ internal class FieldReports(
         button.setTextColor(if (selected) ACCENT else atlas.muted)
         button.typeface = if (selected) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
         val thumb = if (selected) atlas.paper else Color.TRANSPARENT
-        button.background = InsetDrawable(controlBackground(thumb, 24), 0, dp(4), 0, dp(4))
-        button.setPadding(dp(12), dp(2), dp(12), dp(2))
+        button.background = InsetDrawable(controlBackground(thumb, 24), 0, atlas.dp(4), 0, atlas.dp(4))
+        button.setPadding(atlas.dp(12), atlas.dp(2), atlas.dp(12), atlas.dp(2))
     }
 
     internal fun controlBackground(color: Int, radius: Int, outlined: Boolean = false) = RippleDrawable(
         ColorStateList.valueOf(0x23718383),
         atlas.surface(color, radius).apply {
-            if (outlined) setStroke(dp(1), LINE)
+            if (outlined) setStroke(atlas.dp(1), LINE)
         },
         atlas.surface(Color.WHITE, radius),
     )
-
-    internal fun dp(value: Int) = (value * activity.resources.displayMetrics.density + 0.5f).toInt()
 
     fun reportTitle(report: StoredReport): String = "${categoryName(report.category)}: ${display(report.status)}"
 

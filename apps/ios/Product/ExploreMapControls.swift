@@ -11,11 +11,15 @@ extension ExploreView {
         return ([start] + routeStops.map(\.displayName) + [routeEnd?.displayName ?? route.destination]).joined(separator: " → ")
     }
 
+    private var settingsButton: some View {
+        mapTool("Settings", icon: "slider.horizontal.3") { showingSettings = true }
+            .exploreGlass(in: Circle())
+    }
+
     var previewNavigation: some View {
         HStack {
             Spacer()
-            mapTool("Settings", icon: "slider.horizontal.3") { showingSettings = true }
-                .exploreGlass(in: Circle())
+            settingsButton
         }
         .padding(.horizontal, 16)
         .padding(.top, 4)
@@ -46,8 +50,7 @@ extension ExploreView {
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(14)
             .background(AtlasStyle.surface, in: RoundedRectangle(cornerRadius: 20))
-            mapTool("Settings", icon: "slider.horizontal.3") { showingSettings = true }
-                .exploreGlass(in: Circle())
+            settingsButton
         }
         .padding(.horizontal, 16)
         .padding(.top, 4)
@@ -123,7 +126,10 @@ extension ExploreView {
                     .accessibilityLabel("Find a place")
                     .exploreGlass(in: Circle())
                 }.fixedSize()
-                VStack(alignment: .leading, spacing: 8) { planButton; search }
+                VStack(alignment: .leading, spacing: 8) {
+                    planButton
+                    search
+                }
             }
             .disabled(!mapLoaded)
             Spacer(minLength: 0)

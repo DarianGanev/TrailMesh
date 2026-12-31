@@ -1,17 +1,14 @@
 """Compare warning deadlines and ordinary deliveries on paired walks."""
 
-import argparse
 import csv
-import json
 from collections import defaultdict
 from dataclasses import dataclass, replace
-from hashlib import sha256
 from pathlib import Path
 
 from .reachability import coverage, earliest_arrivals
-from .reader_experiment import LINKS, run_matrix, walk_inputs
+from .reader_experiment import LINKS, matrix_args, run_matrix, walk_inputs
 from .routing import inject_failures, replay
-from .run import write_summary
+from .run import checked_runs, write_summary
 
 OUTPUT = Path("simulator/results/urgent")
 SEEDS = range(7200, 7230)
@@ -117,12 +114,9 @@ def compare(job):
 def summarize(folder):
     import numpy as np
 
-    from .analysis import BOOTSTRAP_SEED, BOOTSTRAPS
+    from .analysis import bootstrap_weights
 
-    manifest = json.loads((folder / "manifest.json").read_text())
-    path = folder / "runs.csv"
-    if sha256(path.read_bytes()).hexdigest() != manifest["runs_sha256"]:
-        raise ValueError("Runs do not match manifest")
+    manifest, path = checked_runs(folder)
     groups = defaultdict(dict)
     targets = {}
     seeds = manifest["seeds"]
@@ -142,8 +136,7 @@ def summarize(folder):
             set(rows) != set(seeds) for rows in groups.values()):
         raise ValueError("Incomplete warning comparison")
 
-    rng = np.random.default_rng(BOOTSTRAP_SEED)
-    draws = rng.multinomial(len(seeds), np.full(len(seeds), 1 / len(seeds)), size=BOOTSTRAPS)
+    draws = bootstrap_weights(len(seeds))
     for layout, profile in cases:
         def values(policy, field):
             rows = groups[layout, profile, policy]
@@ -174,10 +167,7 @@ def summarize(folder):
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--workers", type=int, default=4)
-    parser.add_argument("--summary", action="store_true", help="Summarize existing runs without rerunning the simulation")
-    args = parser.parse_args()
+    args = matrix_args(__doc__)
     if args.summary:
         write_summary(OUTPUT, summarize(OUTPUT))
         return

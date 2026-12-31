@@ -5,7 +5,6 @@ import csv
 import json
 import subprocess
 from collections import defaultdict
-from concurrent.futures import ProcessPoolExecutor
 from dataclasses import replace
 from hashlib import sha256
 from pathlib import Path
@@ -16,7 +15,7 @@ from .georoute import GeoRoute, subscriptions, synthetic_attributes
 from .mobility import SCENARIOS
 from .reachability import coverage, earliest_arrivals
 from .routing import generate, inject_failures, replay
-from .run import write_json, write_summary
+from .run import checked_runs, write_json, write_runs, write_summary
 from .trails import ORIGIN, SOURCE
 
 OUTPUT = Path("simulator/results/readers")
@@ -83,6 +82,13 @@ def compare(job):
     return rows
 
 
+def matrix_args(description):
+    parser = argparse.ArgumentParser(description=description)
+    parser.add_argument("--workers", type=int, default=4)
+    parser.add_argument("--summary", action="store_true", help="Summarize existing runs without rerunning the simulation")
+    return parser.parse_args()
+
+
 def run_matrix(compare_job, output, seeds, workers, *, layouts=LAYOUTS, profiles=LINKS, overrides=None):
     raw = (OUTPUT.parent / "trails.json").read_bytes()
     data = json.loads(raw)
@@ -98,13 +104,7 @@ def run_matrix(compare_job, output, seeds, workers, *, layouts=LAYOUTS, profiles
             for seed in seeds for layout in layouts]
     output.mkdir(parents=True, exist_ok=True)
     path = output / "runs.csv"
-    with ProcessPoolExecutor(workers) as pool, path.open("w", newline="", encoding="utf-8") as file:
-        writer = None
-        for rows in pool.map(compare_job, jobs):
-            if writer is None:
-                writer = csv.DictWriter(file, fieldnames=rows[0])
-                writer.writeheader()
-            writer.writerows(rows)
+    write_runs(path, compare_job, jobs, workers)
     write_json(output / "manifest.json", manifest | {"runs_sha256": sha256(path.read_bytes()).hexdigest()})
 
 
@@ -114,12 +114,9 @@ POLICIES = ("direct", "epidemic", "spray", "v1", "split", "protected", "ranked",
 def summarize(folder):
     import numpy as np
 
-    from .analysis import BOOTSTRAP_SEED, BOOTSTRAPS
+    from .analysis import bootstrap_weights
 
-    manifest = json.loads((folder / "manifest.json").read_text())
-    path = folder / "runs.csv"
-    if sha256(path.read_bytes()).hexdigest() != manifest["runs_sha256"]:
-        raise ValueError("Runs do not match manifest")
+    manifest, path = checked_runs(folder)
     groups = defaultdict(dict)
     targets = {}
     seeds = manifest["seeds"]
@@ -137,8 +134,7 @@ def summarize(folder):
             set(rows) != set(seeds) for rows in groups.values()):
         raise ValueError("Incomplete reader forwarding experiment")
 
-    rng = np.random.default_rng(BOOTSTRAP_SEED)
-    draws = rng.multinomial(len(seeds), np.full(len(seeds), 1 / len(seeds)), size=BOOTSTRAPS)
+    draws = bootstrap_weights(len(seeds))
     for layout, profile in cases:
         def values(policy, field):
             rows = groups[layout, profile, policy]
@@ -164,10 +160,7 @@ def summarize(folder):
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--workers", type=int, default=4)
-    parser.add_argument("--summary", action="store_true", help="Summarize existing runs without rerunning the simulation")
-    args = parser.parse_args()
+    args = matrix_args(__doc__)
     if args.summary:
         write_summary(OUTPUT, summarize(OUTPUT))
         return

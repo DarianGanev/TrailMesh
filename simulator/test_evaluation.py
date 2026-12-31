@@ -1,7 +1,9 @@
 import json
 import unittest
+from hashlib import sha256
 from importlib.util import find_spec
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 from simulator.georoute import INPUTS
 from simulator.m5_evaluation import POLICIES
@@ -12,7 +14,27 @@ from simulator.m6_evaluation import PROFILES, SEEDS, evaluate
 from simulator.m6_private import BASE, compare, demo, sample
 from simulator.routing import POLICIES as PRIVATE_POLICIES
 from simulator.routing import Message
+from simulator.run import checked_runs, write_runs
 from simulator.sensitivity import experiment, profiles
+
+
+class RunFileTests(unittest.TestCase):
+    def test_batches_keep_seed_order_and_detect_edits(self):
+        with TemporaryDirectory() as directory:
+            folder = Path(directory)
+            path = folder / "runs.csv"
+            batches = [({"seed": 3, "policy": "direct"}, {"seed": 3, "policy": "spray"}),
+                       ({"seed": 1, "policy": "direct"},)]
+            write_runs(path, list, batches, workers=2)
+            self.assertEqual(path.read_text().splitlines(),
+                             ["seed,policy", "3,direct", "3,spray", "1,direct"])
+
+            manifest = {"runs_sha256": sha256(path.read_bytes()).hexdigest()}
+            (folder / "manifest.json").write_text(json.dumps(manifest))
+            self.assertEqual(checked_runs(folder), (manifest, path))
+            path.write_bytes(b"seed,policy")
+            with self.assertRaisesRegex(ValueError, "Runs do not match manifest"):
+                checked_runs(folder)
 
 
 class SensitivityTests(unittest.TestCase):

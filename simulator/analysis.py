@@ -15,6 +15,13 @@ BOOTSTRAPS = 10_000
 BOOTSTRAP_SEED = 1042
 
 
+def bootstrap_weights(seed_count):
+    """Resample whole seeds so all layouts and policies stay paired."""
+    rng = np.random.default_rng(BOOTSTRAP_SEED)
+    probabilities = np.full(seed_count, 1 / seed_count)
+    return rng.multinomial(seed_count, probabilities, size=BOOTSTRAPS)
+
+
 def load_runs(folder):
     manifest = json.loads((folder / "manifest.json").read_text())
     path = folder / "runs.csv"
@@ -46,9 +53,7 @@ def load_runs(folder):
 
 def summarize(manifest, groups):
     seeds, layouts = manifest["seeds"], manifest["scenarios"]
-    rng = np.random.default_rng(BOOTSTRAP_SEED)
-    # A draw includes every layout and policy for the selected seed.
-    draws = rng.multinomial(len(seeds), np.full(len(seeds), 1 / len(seeds)), size=BOOTSTRAPS)
+    draws = bootstrap_weights(len(seeds))
     stats, samples = {}, {}
     for key, rows in groups.items():
         def totals(field):

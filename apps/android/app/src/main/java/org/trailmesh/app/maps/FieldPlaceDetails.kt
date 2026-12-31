@@ -100,7 +100,7 @@ internal class FieldPlaceDetails(
             focus(place, false)
         }
         if (facts != null && facts.nearby.isNotEmpty()) {
-            sheet.disclosure("Nearby landmarks", column().apply {
+            sheet.disclosure("Nearby landmarks", atlas.column().apply {
                 addView(atlas.text("Straight-line distances", 14f, atlas.muted))
                 for ((name, metres) in facts.nearby) {
                     val distance = if (metres < 1000) "$metres m" else "%.1f km".format(metres / 1000.0)
@@ -140,8 +140,8 @@ internal class FieldPlaceDetails(
                 scaleType = ImageView.ScaleType.CENTER_CROP
                 isFocusable = true
                 setOnClickListener { openPhoto(index) }
-            }, LinearLayout.LayoutParams(0, dp(178), if (index == 0) .62f else .38f).apply {
-                if (index > 0) marginStart = dp(4)
+            }, LinearLayout.LayoutParams(0, atlas.dp(178), if (index == 0) .62f else .38f).apply {
+                if (index > 0) marginStart = atlas.dp(4)
             })
         }
     }
@@ -163,7 +163,7 @@ internal class FieldPlaceDetails(
             atlas.secondaryButton("Previous photo") { another(index - 1) }.apply { isEnabled = index > 0 },
             atlas.secondaryButton("Next photo") { another(index + 1) }.apply { isEnabled = index < images.lastIndex },
         ))
-        sheet.disclosure("Source and license", column().apply {
+        sheet.disclosure("Source and license", atlas.column().apply {
             addView(atlas.secondaryButton("${photo.credit} · Wikimedia Commons") { open(photo.source) })
             val license = photo.licenseURL
             if (license == null) addView(atlas.text(photo.license, 15f))
@@ -177,8 +177,6 @@ internal class FieldPlaceDetails(
         sheet.show { if (dialog === sheet.dialog) dialog = null }
     }
 
-    private fun column() = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
-
     private fun open(url: String, action: String = Intent.ACTION_VIEW) {
         try {
             activity.startActivity(Intent(action, Uri.parse(url)))
@@ -186,8 +184,6 @@ internal class FieldPlaceDetails(
             android.widget.Toast.makeText(activity, url, android.widget.Toast.LENGTH_LONG).show()
         }
     }
-
-    private fun dp(value: Int) = (value * activity.resources.displayMetrics.density + 0.5f).toInt()
 
     private fun ImageView.display(photo: GuidePhoto) {
         when (photo.asset) {
