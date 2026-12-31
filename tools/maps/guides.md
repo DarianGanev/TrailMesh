@@ -13,8 +13,8 @@ The optional details file is keyed by OSM type and ID. Nearby distances are stra
 Append `--refresh` to the command above to query Wikimedia and replace the Wikidata and article snapshots for the input region. Keep separate snapshots for other regions. Review ambiguous names, coordinates and article changes before publishing. Copy the resulting details.json to apps/shared/guides for the fallback, then run the following to rebuild the offline photo index.
 
 ```sh
-python tools/maps/guide_photos.py apps/shared/guides
-python -m unittest discover -s tools/maps -p test_enrich_places.py
+python tools/maps/guides.py photos apps/shared/guides
+python -m unittest discover -s tools/maps -p test_pack.py
 ```
 
 Review the credits and include the JPEGs referenced in photos.json. Phones do not contact Wikimedia to populate a place.

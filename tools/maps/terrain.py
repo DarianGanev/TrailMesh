@@ -6,17 +6,18 @@ It produces PNG MBTiles for conversion with the pinned PMTiles CLI.
 """
 
 import argparse
-from concurrent.futures import ThreadPoolExecutor
-from datetime import datetime, timezone
+import gzip
 import hashlib
 import json
-import os
 import math
-from pathlib import Path
+import os
 import sqlite3
 import struct
 import urllib.request
 import zlib
+from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timezone
+from pathlib import Path
 
 SOURCE = "https://elevation-tiles-prod.s3.amazonaws.com/terrarium"
 MAX_TILE_BYTES = 1024 * 1024
@@ -179,13 +180,49 @@ def build_mbtiles(output, bounds, min_zoom=10, max_zoom=12, *, fetch=fetch_tile,
             "bounds": list(bounds), "minZoom": min_zoom, "maxZoom": max_zoom, "tiles": records}
 
 
+SKADI_SOURCE = "https://elevation-tiles-prod.s3.amazonaws.com/skadi"
+# The six degree squares intersecting 22.95,41.75,24.05,42.50.
+TILES = {
+    "N41E022": (13455671, "9dfdacbc421b0d0993b6f710cf5a41900c8929609ac014d5a7d19d708ea28e19"),
+    "N41E023": (14453355, "c989b8c705ef651f59a06d64e2061ce5f45024a01015d0c2e70b68b983d518f6"),
+    "N41E024": (14655295, "ad3bbb8447ee9ae53cb9a32f5f23782c0b91e3e58c6a80ba69cf28080af67260"),
+    "N42E022": (14440349, "ed5468d9536dc550b55685291d5995fc35f2b48c68678f791faf7eafd0fd5365"),
+    "N42E023": (13309442, "513c9c4b49b5623555e4cd150f95a8b8c53dde80d28721cd8054b0bf70aa516e"),
+    "N42E024": (11478038, "47dc11b0f13cd39e7916bd5bcd0694692cbd755710d0e327a2b5e8a061ee4b3f"),
+}
+HGT_BYTES = 3601 * 3601 * 2
+
+
+def prepare_elevation(work_dir):
+    from pack import cache_source
+
+    cache = work_dir / "skadi-cache"
+    cache.mkdir(parents=True, exist_ok=True)
+    for tile, (size, digest) in TILES.items():
+        latitude = tile[:3]
+        archive = cache / f"{tile}.hgt.gz"
+        cache_source(archive, f"{SKADI_SOURCE}/{latitude}/{archive.name}", size, digest)
+        with gzip.open(archive, "rb") as compressed:
+            samples = compressed.read(HGT_BYTES + 1)
+        if len(samples) != HGT_BYTES:
+            raise ValueError(f"{tile}: unexpected height grid size")
+        destination = work_dir / "routing-elevation" / latitude / f"{tile}.hgt"
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        destination.write_bytes(samples)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path)
     parser.add_argument("--bounds", nargs=4, type=float, default=[22.95, 41.75, 24.05, 42.50])
     parser.add_argument("--lock", type=Path)
-    parser.add_argument("--write-lock", type=Path, required=True)
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--write-lock", type=Path)
+    mode.add_argument("--routing", action="store_true", help="Prepare Skadi grids for Valhalla")
     args = parser.parse_args()
+    if args.routing:
+        prepare_elevation(args.output)
+        return
     lock = json.loads(args.lock.read_text(encoding="utf-8")) if args.lock else None
     result = build_mbtiles(args.output, args.bounds, lock=lock)
     args.write_lock.write_text(json.dumps(result, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")

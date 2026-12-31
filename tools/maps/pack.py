@@ -3,7 +3,11 @@ import argparse
 import datetime
 import hashlib
 import json
+import platform
 import re
+import subprocess
+import sys
+import tempfile
 from pathlib import Path
 
 MAX_TOTAL = 2147483647
@@ -165,7 +169,91 @@ def generate(root, metadata):
     return hashlib.sha256(raw).hexdigest()
 
 
-if __name__=='__main__':
-    parser=argparse.ArgumentParser(); parser.add_argument('root'); parser.add_argument('metadata')
-    args=parser.parse_args()
-    print(generate(args.root,parse_json(Path(args.metadata).read_bytes(),262144)))
+SOURCE_URL = "https://download.geofabrik.de/europe/bulgaria-261116.osm.pbf"
+SOURCE_ARCHIVE_URL = (
+    "https://github.com/DarianGanev/TrailMesh/releases/download/"
+    "map-source-bulgaria-2026-11-16/bulgaria-261116.osm.pbf"
+)
+SOURCE_SHA256 = "032898493cabce0157fd3e3b907dd7fab78dd1e8ec220759a7b113c67a9b71fe"
+SOURCE_BYTES = 177664451
+RETRYABLE_CURL_ERRORS = {5, 6, 7, 18, 28, 52, 55, 56}
+UNAVAILABLE_HTTP_STATUS = {"404", "408", "410", "429", "500", "502", "503", "504"}
+
+
+def cache_source(output, url, size, digest, *, fallback_url=None):
+    def verified(path):
+        return path.is_file() and path.stat().st_size == size and sha256_file(path) == digest
+
+    def download_from(url, target):
+        subprocess.run([
+            "curl", "--fail", "--location", "--retry", "3", "--max-filesize", str(size),
+            "--write-out", "%{http_code}", "--output", str(target), url,
+        ], check=True, stdout=subprocess.PIPE, text=True)
+
+    if verified(output):
+        return
+    with tempfile.TemporaryDirectory(prefix=".pbf-", dir=output.parent) as directory:
+        download = Path(directory) / output.name
+        try:
+            download_from(url, download)
+        except subprocess.CalledProcessError as error:
+            unavailable = error.returncode in RETRYABLE_CURL_ERRORS or (
+                error.returncode == 22 and error.stdout in UNAVAILABLE_HTTP_STATUS
+            )
+            if not fallback_url or not unavailable:
+                raise
+            reason = "unavailable"
+        else:
+            if verified(download):
+                download.replace(output)
+                return
+            if not fallback_url:
+                raise ValueError("frozen PBF size or SHA256 mismatch")
+            reason = "failed size or SHA256 verification"
+        print(f"Frozen Geofabrik extract {reason}. Trying its pinned archive.", file=sys.stderr)
+        download.unlink(missing_ok=True)
+        download_from(fallback_url, download)
+        if not verified(download):
+            raise ValueError("frozen PBF size or SHA256 mismatch")
+        download.replace(output)
+
+
+def finalize_style(out):
+    style=json.loads((out/'pack/style.json').read_text())
+    if (out/'pack/terrain.pmtiles').exists():
+        style['sources']['terrain']={'type':'raster-dem','url':'pmtiles://{PACK_ROOT}/terrain.pmtiles','tileSize':256,'encoding':'terrarium','minzoom':10,'maxzoom':12}
+        style['layers'].insert(3,{'id':'mountain-relief','type':'hillshade','source':'terrain','paint':{'hillshade-shadow-color':'#6d715e','hillshade-highlight-color':'#fffbea','hillshade-accent-color':'#9a927a','hillshade-exaggeration':0.42,'hillshade-illumination-direction':315}})
+    (out/'pack/style.json').write_bytes(encode(style))
+
+
+def finalize(out, root):
+    finalize_style(out)
+    evidence={
+        'format':1,'scope':'regional-data-build; native offline renderer/router and physical acceptance recorded separately',
+        'source':{'url':SOURCE_URL,'archiveUrl':SOURCE_ARCHIVE_URL,'sha256':sha256_file(out/'work/bulgaria.osm.pbf'),'bytes':(out/'work/bulgaria.osm.pbf').stat().st_size,'extractSha256':sha256_file(out/'work/rila.osm.pbf'),'extractAsset':'rila-source.osm.pbf','boundsE7':[229500000,417500000,240500000,425000000]},
+        'tooling':{'osmium':subprocess.check_output(['osmium','--version'],text=True).splitlines()[0], 'tilemaker':'2.4.0-1build4','pmtiles':'1.31.2','valhalla':'3.9.2','valhallaImageDigest':'sha256:1c68a8c0f870a018b3b04dddee4b21ef2f41d24bbda68fa7b48e2bee053d5eef','python':platform.python_version()},
+        'inputs':{p.relative_to(root).as_posix():sha256_file(p) for p in sorted((root/'tools/maps').rglob('*')) if p.is_file() and not {'__pycache__', 'node_modules'}.intersection(p.parts)},
+        'places':{'count':len(json.loads((out/'pack/places.json').read_text())['places']),'smokeEndpoints':'route-smoke.json','endpointProvenance':'OSM named hut and peak from the identical routing/map PBF'},
+        'checks':{'pmtilesVerify':True,'graphExtractBuilt':(out/'pack/routing.tar').stat().st_size>0,'nativeOfflineRoute':'not run by data build','nativeOfflineSnapshot':'not run by data build'},
+    }
+    (out/'build-evidence.json').write_bytes(encode(evidence))
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument("--fetch", action="store_true", help="Download the pinned Bulgaria extract")
+    modes.add_argument("--finalize", action="store_true", help="Finish the style and record build evidence")
+    parser.add_argument("path", type=Path)
+    parser.add_argument("metadata_or_repo", type=Path, nargs="?")
+    args = parser.parse_args()
+    if args.fetch:
+        if args.metadata_or_repo:
+            parser.error("--fetch takes only an output path")
+        cache_source(args.path, SOURCE_URL, SOURCE_BYTES, SOURCE_SHA256, fallback_url=SOURCE_ARCHIVE_URL)
+    elif not args.metadata_or_repo:
+        parser.error("Provide the metadata file or, with --finalize, the repository root")
+    elif args.finalize:
+        finalize(args.path, args.metadata_or_repo)
+    else:
+        print(generate(args.path, parse_json(args.metadata_or_repo.read_bytes(), 262144)))

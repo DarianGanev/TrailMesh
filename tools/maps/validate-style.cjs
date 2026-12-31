@@ -17,7 +17,7 @@ else {
     fs.mkdirSync(path.join(temporary, 'pack'));
     fs.copyFileSync(path.join(__dirname, 'style.json'), path.join(temporary, 'pack/style.json'));
     fs.writeFileSync(path.join(temporary, 'pack/terrain.pmtiles'), 'fixture');
-    execFileSync(process.env.PYTHON || 'python', ['-c', 'from finalize import finalize_style; from pathlib import Path; import sys; finalize_style(Path(sys.argv[1]))', temporary], {cwd: __dirname});
+    execFileSync(process.env.PYTHON || 'python', ['-c', 'from pack import finalize_style; from pathlib import Path; import sys; finalize_style(Path(sys.argv[1]))', temporary], {cwd: __dirname});
     check(path.join(temporary, 'pack/style.json'));
     // Regression: the legacy !in operator must never accept expression operands.
     const invalid = JSON.parse(fs.readFileSync(path.join(__dirname, 'style.json'), 'utf8'));
