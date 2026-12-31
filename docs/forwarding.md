@@ -4,7 +4,17 @@
 
 These algorithms decide which messages to carry between phones. The [simulator](../simulator/README.md) compares them. For hiking directions, see [offline maps](../docs/maps.md).
 
+## What runs on the phones
+
+When two phones have little time to exchange reports, the order matters. Both apps give priority to a storm, an icy or blocked trail, or a blocking obstruction observed less than 15 minutes ago. One fresh warning can move ahead in the queue. The report can still be relevant after the priority window closes.
+
+When proximity ranking is enabled, the phone checks a narrower area around its selected route or map location. It uses a quarter of the selected radius or corridor width, with a minimum of 100 metres.
+
+[Android priority rules](../apps/android/app/src/main/java/org/trailmesh/app/persistence/ReportPriority.kt) · [iPhone priority rules](../apps/ios/Sources/TrailMeshReports/ReportPriority.swift) · [Measured trade-offs in simulation](../simulator/M6.md)
+
 ## 12. Routing algorithms
+
+The sections below describe the design alternatives and experimental policies. The simulator compares strategies that are not all available in the mobile apps.
 
 Implement routing behind one interface. Separate **admission**, **replication permission**, **transfer priority**, and **eviction**. A high priority score does not authorize unlimited replication.
 

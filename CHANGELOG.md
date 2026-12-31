@@ -12,13 +12,13 @@
 ### Reports and messaging
 
 - Use reports across downloaded maps. Nearby simplifies long routes for matching while navigation keeps the full route. A 5 km area is available when the route is too detailed.
-- Give a fresh warning priority during an encounter.
+- Let one warning about a storm, ice or a blocked trail move ahead in the exchange queue during its first 15 minutes.
 - Download public reports or publish individual observations through an optional [gateway](gateway/README.md).
 
 ### Simulation and development
 
 - Add [routing experiments](simulator/README.md) for trail layouts, interrupted transfers, storage limits and recovery. Publish the evaluation of [reports](simulator/M6.md) and [private messages](simulator/M6-private.md).
-- Include the required Python tools in a fresh checkout. Run an experiment with `--summary` to analyze its saved runs where supported.
+- Include the required Python tools in a fresh checkout. Run the M5 and M6 experiments with `--summary` to analyze saved runs without repeating the simulation.
 - Resolve the Android API 28 test runtime through Gradle before running Robolectric tests.
 
 ## Application tags

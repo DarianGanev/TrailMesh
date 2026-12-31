@@ -6,7 +6,26 @@ See the [map build](../tools/maps/README.md), [guide generation](../tools/maps/g
 
 ## 15. Offline maps and routes
 
-Prepare downloadable mountain regions rather than requiring a detailed map of the entire Earth. The first region is Rila, including the Malyovitsa hut-to-peak example. After preparation, the app must render the region, search named places, and calculate a new hiking route with the internet completely disabled. Region preparation requires connectivity. Offline use must require no paid routing API, card, or billing account.
+Download Rila, Pirin and Vitosha separately. Once a region is installed, the phone can render the map, search named places and calculate walking routes without a network connection or a routing account. The [region catalog](../apps/shared/guides/regions.json) identifies the available packs.
+
+### Crossing a region boundary
+
+For each pair of stops, the planner first checks whether one installed map covers both points. If it does, the planner tries the direct route in each matching region. Otherwise it looks for crossings shared with Rila. A hike from Pirin to Vitosha needs all three maps.
+
+The planner ranks crossings by the sum of their distances from the two endpoints. It tries up to three combinations. Finding the fastest route among these candidates does not guarantee the shortest possible hike across all trails.
+
+[Android route selection](../apps/android/app/src/main/java/org/trailmesh/app/maps/ConnectedRoute.kt) · [iPhone route selection](../apps/ios/Sources/TrailMeshMaps/ConnectedRoute.swift)
+
+### Estimated walking time
+
+Both apps estimate time along the elevation profile. Each segment contributes its horizontal distance, ascent or descent, and an allowance for steep terrain and altitude. The steepness adjustment applies to the part of the elevation change beyond a 15% grade.
+
+During the hike the app compares the time spent walking with the estimate for the distance covered. It starts adapting after at least 500 metres of progress and 10 minutes of **estimated** walking time. A long location gap, an implausible jump or significant backtracking resets the pace sample. The app falls back to the terrain estimate until it has enough new observations.
+
+| Implementation | Terrain estimate | Pace adjustment |
+| --- | --- | --- |
+| Android | [HikingTime.kt](../apps/android/app/src/main/java/org/trailmesh/app/maps/HikingTime.kt) | [HikingPace.kt](../apps/android/app/src/main/java/org/trailmesh/app/maps/HikingPace.kt) |
+| iPhone | [HikingTime.swift](../apps/ios/Sources/TrailMeshMaps/HikingTime.swift) | [HikingPace.swift](../apps/ios/Sources/TrailMeshMaps/HikingPace.swift) |
 
 The selected renderer candidates are MapLibre Native Android 13.5.4 and iOS 7.0.0, which explicitly support local PMTiles files. Valhalla Mobile 0.6.6 supplies the on-device route engine, paired with graph data built by Valhalla 3.9.2. The iPhone product requires iOS 17.0 or later for the C++ runtime used by the route engine. These are implementation selections. Successful native rendering, routing, and physical-device acceptance require recorded tests. [Android PMTiles support](https://github.com/maplibre/maplibre-native/blob/android-v13.5.4/platform/android/docs/data/PMTiles.md), [iPhone PMTiles support](https://github.com/maplibre/maplibre-native/blob/ios-v7.0.0/platform/ios/MapLibre.docc/PMTiles.md), [Valhalla Mobile](https://github.com/Rallista/valhalla-mobile/tree/0.6.6)
 
