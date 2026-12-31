@@ -123,12 +123,7 @@ class ProbeSessionService : Service() {
     override fun onDestroy() {
         scope.stop()
         active = false
-        cancelTimers()
-        links.values.forEach { it.cancelTimers(handler); it.transfers.clear() }
-        registry.clear()
-        scheduler.clear()
-        stopSdk()
-        unregisterMonitoring()
+        releaseConnections()
         observers.clear()
         super.onDestroy()
     }
@@ -159,12 +154,7 @@ class ProbeSessionService : Service() {
         permissionTicket++
         scope.stop()
         active = false
-        cancelTimers()
-        links.values.forEach { it.cancelTimers(handler); it.transfers.clear() }
-        registry.clear()
-        scheduler.clear()
-        stopSdk()
-        unregisterMonitoring()
+        releaseConnections()
         try {
             ledger?.record(ProbeEvent("session_stopped", Instant.now().toString()))
             ledger?.close()
@@ -484,6 +474,18 @@ class ProbeSessionService : Service() {
         stopSdk()
     }
 
+    private fun releaseConnections() {
+        cancelTimers()
+        links.values.forEach { link ->
+            link.cancelTimers(handler)
+            link.transfers.clear()
+        }
+        registry.clear()
+        scheduler.clear()
+        stopSdk()
+        unregisterMonitoring()
+    }
+
     private fun stopSdk() {
         try { client.stopDiscovery(); client.stopAdvertising(); client.stopAllEndpoints() } catch (_: Exception) { }
     }
@@ -491,12 +493,7 @@ class ProbeSessionService : Service() {
     private fun pause(reason: String) {
         active = false
         scope.stop()
-        cancelTimers()
-        links.values.forEach { it.cancelTimers(handler); it.transfers.clear() }
-        registry.clear()
-        scheduler.clear()
-        stopSdk()
-        unregisterMonitoring()
+        releaseConnections()
         permissionsNeeded = emptyList()
         status(reason)
         leaveForeground()
