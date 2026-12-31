@@ -1,20 +1,21 @@
 <p align="center">
-  <img src="apps/ios/Product/Assets.xcassets/AppIcon.appiconset/AppIcon.png" width="88" alt="">
-</p>
-
-<h1 align="center">TrailMesh</h1>
-
-<p align="center">
-  <strong>Offline hiking maps and trail reports that travel from phone to phone.</strong><br>
-  iPhone · Android · Rila, Pirin and Vitosha
+  <a href="docs/media/trailmesh.mp4?raw=true"><img src="docs/media/trailmesh.jpg" width="100%" alt="TrailMesh — watch the 16-second offline hiking demo for iPhone and Android"></a>
 </p>
 
 <p align="center">
-  <a href="docs/build.md">Install a build</a> ·
+  <strong>Plan hikes in Rila, Pirin and Vitosha. Share trail reports from phone to phone without cell service.</strong>
+</p>
+
+<p align="center">
+  <a href="docs/media/trailmesh.mp4?raw=true"><strong>Watch the demo (16s, MP4)</strong></a> ·
+  <a href="#get-a-development-build">Install a build</a> ·
   <a href="#run-the-simulator">Run the simulator</a> ·
   <a href="TrailMesh.md">Documentation</a> ·
   <a href="CHANGELOG.md">Changelog</a>
 </p>
+
+<details>
+<summary>App screenshots and demo credits</summary>
 
 <p align="center">
   <img src="docs/images/map.png" width="31%" alt="Offline map of the trail between Malyovitsa Hut and Malyovitsa Peak">
@@ -24,9 +25,13 @@
 
 <p align="center"><sub>Rila on the <a href="https://github.com/DarianGanev/TrailMesh/actions/runs/52326088698">iPhone simulator</a> · Map data © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a></sub></p>
 
+The demo uses the sample hike to Malyovitsa Peak. The loose rocks warning is an example. The animation shows how a passing hiker could carry it from the lake to the hut. Sound effects by [Kenney](https://kenney.nl/assets/interface-sounds) (CC0).
+
+</details>
+
 ## How a report travels without signal
 
-Imagine you find a fallen tree on the way to Malyovitsa Peak. You mark it on the map. A hiker heading downhill picks up your report through **Nearby**. At the hut, their phone can pass it to someone about to start the climb. You and that third hiker never have to meet.
+Imagine you spot loose rocks on the path above the lake. You mark it on the map. A hiker heading downhill picks up your report through **Nearby**. At the hut, their phone can pass it to someone about to start the climb. You and that third hiker never have to meet.
 
 Each phone stores a copy between encounters. A report can travel only if participating phones meet before it expires. A signature lets the receiving phone check that the report hasn't changed. The observation itself comes from a hiker.
 
