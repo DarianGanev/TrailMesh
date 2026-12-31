@@ -2,7 +2,9 @@
 
 [TrailMesh documentation](../TrailMesh.md)
 
-The original use cases and interface requirements explain the intended hiking experience. See the [app guide](../README.md) for what you can try today.
+The [iPhone](../apps/ios/Product/) and [Android](../apps/android/) apps both let hikers download maps, plan routes with stops, follow a hike, share reports and exchange private messages. See the [app guide](../README.md) for a walkthrough and the [field tests](testing.md) for the checks that require phones.
+
+The requirements below describe the design targets. For example, a three-phone relay needs its own test even when the simulator delivers the same report.
 
 ## 2. Vision and research contribution
 
@@ -33,9 +35,9 @@ Alice and Carol never need to be near each other.
 
 The transport only moves bytes between devices currently in contact. TrailMesh itself supplies persistence, expiry, forwarding decisions, duplicate suppression, and eventual delivery semantics. The application protocol takes inspiration from DTN literature but is not an implementation of Bundle Protocol Version 7 and must not claim BPv7 interoperability. [RFC 9171](https://www.rfc-editor.org/rfc/rfc9171)
 
-### 2.3 Proposed original contribution
+### 2.3 Routing research
 
-The diploma should investigate **geography- and route-aware scheduling and forwarding under short contacts and mobile operating-system constraints**.
+When two hikers pass each other, their phones may have time to exchange only a few reports. The [simulator](../simulator/README.md) compares which reports each policy sends first and how far they travel. The [evaluation](../simulator/M6.md) measures the effect on delivery time and traffic.
 
 Research question:
 
@@ -49,14 +51,14 @@ Supporting questions:
 4. When does improved simulation performance survive measured phone limitations?
 5. What is the tradeoff between delivery, resource consumption, and uncertainty?
 
-Novelty is not “inventing mesh networking,” “inventing encryption,” or proving a universally superior routing protocol. It is a carefully defined adaptation, implementation, comparison, and honest analysis of its limits. Negative results are legitimate diploma findings.
+The [forwarding guide](forwarding.md) distinguishes the rules used on phones from the policies evaluated in simulation.
 
 ## 3. Scope and non-goals
 
 ### 3.1 Required scope
 
-- iPhone application with offline map preparation and report creation.
-- Android companion that creates, receives, stores, and forwards the same bundles.
+- Offline maps, route planning and report creation on iPhone and Android.
+- A shared format for storing, exchanging and forwarding reports on both platforms.
 - Cross-platform offline transfer with both applications foregrounded.
 - Persistent store-carry-forward across disconnection and process restarts.
 - Signed public reports, expiry, duplicate suppression, and explainable evidence display.
@@ -130,7 +132,7 @@ If gateway sync is enabled, the phone uploads eligible public bundles and fetche
 7. **Settings:** sharing and route-privacy choices, permissions, storage and battery limits, gateway sync, and data deletion.
 8. **Research diagnostics:** separate from ordinary hiking screens; available through a deliberate developer entry and exports redacted encounter statistics.
 
-Android initially needs a simpler map/list, report form, nearby session, message inbox/outbox, and diagnostics.
+During a hike, opening Reports, Nearby or Settings should leave the active route intact. Returning to the map should restore access to the hike controls on either platform.
 
 Use actual licensed cartographic data in the product and preserve its required attribution. A design prototype or generated map image is not proof of a permitted or operational map source.
 

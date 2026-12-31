@@ -2,11 +2,11 @@
 
 [TrailMesh documentation](../TrailMesh.md)
 
-The scope and risk register record original planning assumptions. See the [changelog](../CHANGELOG.md) for implemented changes.
+The [changelog](../CHANGELOG.md) tracks releases. The [acceptance criteria](testing.md) describe what still needs evidence on phones.
 
 ## 24. CI/CD and release process
 
-The current `Quality` workflow runs on pull requests, pushes to `main`/`develop`, and manual dispatch. It uses read-only repository permissions and pinned action revisions; checkout credentials are not persisted. Superseded runs for the same pull request are cancelled.
+The current `Quality` workflow runs on pull requests, pushes to `main` and `develop`, version tags matching `v[0-9]*.[0-9]*.[0-9]*`, and manual dispatch. It uses read-only repository permissions and pinned action revisions; checkout credentials are not persisted. Superseded runs for the same pull request are cancelled.
 
 Current checks:
 
@@ -23,9 +23,13 @@ The [Quality workflow](../.github/workflows/quality.yml) also builds both produc
 
 Use the current unsigned IPA/AltStore installation cycle for device iteration. Introduce a signed beta distribution pipeline when needed, with credentials held in protected secret storage. Each tagged demonstration release records the commit, protocol version, supported device matrix, known failures, reset instructions, and matching experiment manifest. Preserve a known-good build for rollback.
 
-## 26. MVP, diploma completion, and stretch scope
+## 26. Scope and acceptance
 
-### 26.1 MVP — minimum usable prototype
+Both apps support offline maps for Rila, Pirin and Vitosha. They can [plan a route across connected regions](maps.md). The [public gateway](../gateway/README.md) is optional. Private messages use a separate [encrypted envelope](../protocol/private-letter-v1.md).
+
+The original requirements below provide a baseline for evaluation. GPX display was an early target. The current [route planner](maps.md) uses places and waypoints. The [two-phone probe](transport.md) used generated data. Testing [public report relays](testing.md#29-three-device-test) and private message delivery still requires physical phones.
+
+### 26.1 Original prototype requirements
 
 - One prepared offline region and GPX display on iPhone.
 - Compact public reports with immutable signed envelopes.
@@ -47,9 +51,9 @@ All MVP items plus:
 - Reproducible research artifacts and a documented limitations section.
 - A clear live demonstration and a labeled recorded fallback.
 
-An optional gateway adds value but may be omitted with explanation if device networking and research require the time.
+See the simulator results for [public reports](../simulator/M6.md) and [private messages](../simulator/M6-private.md). Use the [field procedure](../simulator/M6-field.md) to record device measurements separately.
 
-### 26.3 Stretch goals, in priority order
+### 26.3 Original stretch goals
 
 1. Best-effort user-started active sessions on measured supported states.
 2. Optional public gateway and richer regional sync.
@@ -60,18 +64,16 @@ An optional gateway adds value but may be omitted with explanation if device net
 7. Contact-tag rotation and stronger messaging key evolution using an established library.
 8. Carefully bounded photos, organization enrollment, or smarter report clustering.
 
-Cut animations, large media, global identity/reputation, live tracking, sophisticated cloud services, and full navigation before cutting protocol correctness or evaluation quality.
-
 ## 27. Risks and decision register
 
 | Risk | Likelihood/impact | Response and trigger |
 |---|---|---|
 | iOS screen-off discovery unreliable | High / high | Foreground baseline; Gate B evidence; no silent-background promise. |
-| Apple build/sign/install pipeline not yet validated | Unresolved / high | Run the checks in section 6.6. |
+| An iPhone build passes CI but fails to install or update | High impact | Repeat the [build and device checks](transport.md#66-build-and-device-regression-gate) after signing or provisioning changes. |
 | Remote iteration delays or hosting/account costs | Medium / medium | Measure turnaround, add early log export, automate builds, and avoid a long rental commitment before the gate passes. |
 | Target Android SDK/hardware incompatibility | Medium / high | Gate A on actual device; test alternative device/adapter. |
 | Sparse adoption creates no paths | High / high | Controlled groups, simulation, truthful delivery states. |
-| Scope exceeds available resources | High / high | Android companion scope, one region, optional gateway, feature freeze. |
+| Scope exceeds available resources | High / high | Keep the [offline workflow](../README.md#try-it-on-the-trail) usable on both platforms with the gateway disabled. |
 | Custom crypto mistake | Medium / critical | Established primitives/library, fixed profile, review and vectors. |
 | Battery cost too high | Medium / high | Explicit sessions, measured duty cycles, pause controls. |
 | Bad reports create misplaced confidence | High / high | Age/evidence display, no safety guarantee, conflicts visible. |
@@ -88,7 +90,7 @@ Each decision record contains context, alternatives, measured evidence, choice, 
 
 ## 30. Contributor guidance
 
-Use the [GitHub milestones](https://github.com/DarianGanev/TrailMesh/milestones) and [issues](https://github.com/DarianGanev/TrailMesh/issues) for the current plan and acceptance criteria. The [README](../README.md) has build and test commands.
+Use the [GitHub milestones](https://github.com/DarianGanev/TrailMesh/milestones) and [issues](https://github.com/DarianGanev/TrailMesh/issues) for the current plan and acceptance criteria. The [build guide](build.md) lists the tools and test commands.
 
 Keep related changes and regression tests together. Run the shared fixtures when the protocol changes. When a change affects permissions, recovery, storage limits, or diagnostics, test the affected behavior and keep sensitive data out of logs. Record which checks ran in CI, in a simulator, and on physical phones.
 
