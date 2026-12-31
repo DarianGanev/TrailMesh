@@ -1,0 +1,280 @@
+import CoreLocation
+import MapLibre
+import UIKit
+import SwiftUI
+import TrailMeshMaps
+import TrailMeshReports
+
+extension ExploreView {
+    var routeOriginSummary: String {
+        let start = routeStart?.displayName ?? "Current location"
+        return ([start] + routeStops.map(\.displayName) + [routeEnd?.displayName ?? route.destination]).joined(separator: " → ")
+    }
+
+    var previewNavigation: some View {
+        HStack {
+            Spacer()
+            mapTool("Settings", icon: "slider.horizontal.3") { showingSettings = true }
+                .exploreGlass(in: Circle())
+        }
+        .padding(.horizontal, 16)
+        .padding(.top, 4)
+    }
+
+    func placeNavigation(_ place: Place) -> some View {
+        let saved = bookmarks.contains(place.id)
+        return HStack {
+            mapTool("Back to map", icon: "chevron.left") { showingPlaceDetails = false }.exploreGlass(in: Circle())
+            Spacer()
+            mapTool(saved ? "Remove from Saved" : "Save", icon: saved ? "bookmark.fill" : "bookmark") {
+                var ids = bookmarks
+                if saved { ids.remove(place.id) } else { ids.insert(place.id) }
+                savedPlaces = ids.sorted().joined(separator: "|")
+            }.exploreGlass(in: Circle())
+        }
+        .padding(.horizontal, 16)
+        .padding(.top, 4)
+    }
+
+    var hikeNavigation: some View {
+        HStack(alignment: .top) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(routeEnd?.displayName ?? route.destination)
+                    .font(.subheadline.weight(.medium)).foregroundStyle(AtlasStyle.muted)
+                Text(hikeInstruction).font(.title3.bold())
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(14)
+            .background(AtlasStyle.surface, in: RoundedRectangle(cornerRadius: 20))
+            mapTool("Settings", icon: "slider.horizontal.3") { showingSettings = true }
+                .exploreGlass(in: Circle())
+        }
+        .padding(.horizontal, 16)
+        .padding(.top, 4)
+    }
+
+    func mapHeading(_ resources: ExploreMapResources) -> some View {
+        let manifest = resources.region.manifest
+        let region = manifest.id == RilaRegion.id ? "Rila" : manifest.name
+        return VStack(alignment: .leading, spacing: 3) {
+            if let selectedPlace, visiblePlaceID == selectedPlace.id {
+                Text(region).font(.subheadline.weight(.semibold)).foregroundStyle(AtlasStyle.muted)
+                Text(selectedPlace.name).font(.largeTitle.weight(.semibold))
+            } else {
+                Text(region).font(.system(size: 32, weight: .bold)).tracking(-1)
+            }
+        }
+        .foregroundStyle(AtlasStyle.ink)
+        .accessibilityAddTraits(.isHeader)
+    }
+
+    @ViewBuilder private var planButton: some View {
+        if route.navigating {
+            Button { showingHikePanel = true } label: {
+                Label("Active hike", systemImage: "point.topleft.down.to.point.bottomright.curvepath")
+            }
+            .buttonStyle(AtlasActionStyle(expanded: false))
+        } else {
+            newPlanButton
+        }
+    }
+
+    private var newPlanButton: some View {
+        Button {
+            plannerStart = nil
+            plannerStops = []
+            plannerDestination = selectedPlace.flatMap { mapViewport.contains($0) ? $0 : nil }
+            editingRoute = false
+            showingRoutes = true
+        } label: {
+            Label("Plan a hike", systemImage: "point.topleft.down.to.point.bottomright.curvepath")
+                .font(.callout.weight(.semibold))
+                .foregroundStyle(.white)
+                .padding(.horizontal, 18)
+                .frame(minHeight: 52)
+                .background(Color(red: 20/255, green: 79/255, blue: 198/255), in: Capsule())
+        }
+        .buttonStyle(.plain)
+    }
+
+    func mapHomeActions(mapLoaded: Bool) -> some View {
+        let search = Button { showingSearch = true } label: {
+            Label("Search", systemImage: "magnifyingglass")
+                .font(.callout.weight(.medium))
+                .padding(.horizontal, 16)
+                .frame(minHeight: 48)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Find a place")
+        .exploreGlass(in: Capsule())
+
+        return HStack(alignment: .bottom, spacing: 8) {
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 8) {
+                    planButton
+                    search
+                }.fixedSize()
+                HStack(spacing: 8) {
+                    planButton
+                    Button { showingSearch = true } label: {
+                        Image(systemName: "magnifyingglass").frame(width: 48, height: 48)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Find a place")
+                    .exploreGlass(in: Circle())
+                }.fixedSize()
+                VStack(alignment: .leading, spacing: 8) { planButton; search }
+            }
+            .disabled(!mapLoaded)
+            Spacer(minLength: 0)
+            mapTools(mapLoaded: mapLoaded)
+        }
+    }
+
+    var mapTabs: some View {
+        HStack(spacing: 0) {
+            mapTab("Map", "map", selected: true) { selectedPlace = nil }
+            mapTab("Reports", "message", action: openReports)
+            mapTab(nearby.state == .running ? "Sharing" : "Nearby", "antenna.radiowaves.left.and.right") {
+                showingNearby = true
+            }
+            mapTab("Saved", "bookmark") { showingSaved = true }
+        }
+        .padding(4)
+        .exploreGlass(in: Capsule())
+    }
+
+    func mapTab(_ title: String, _ symbol: String, selected: Bool = false,
+                        action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            VStack(spacing: 4) {
+                Image(systemName: symbol).font(.system(size: 18))
+                Text(title).font(.caption.weight(.medium)).lineLimit(1).minimumScaleFactor(0.75)
+            }
+            .frame(maxWidth: .infinity, minHeight: 52)
+            .contentShape(Rectangle())
+            .foregroundStyle(selected ? AtlasStyle.accent : AtlasStyle.ink)
+            .background(selected ? AtlasStyle.subtle : .clear, in: Capsule())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(Text(title))
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+
+    func mapTools(mapLoaded: Bool) -> some View {
+        VStack(spacing: 0) {
+            mapTool("Map layers", icon: "square.3.layers.3d") { showingLayers = true }
+            toolDivider
+            if let result = route.result, !route.navigating {
+                mapTool("Fit route", icon: "viewfinder") {
+                    cameraRequest = ExploreCameraRequest(command: .route(result.points))
+                }
+                toolDivider
+            }
+            mapTool("My location", icon: "scope", action: locateOnMap)
+                .disabled(!mapLoaded)
+        }
+        .padding(.vertical, 2)
+        .exploreGlass(in: RoundedRectangle(cornerRadius: 23))
+    }
+
+    func mapTool(_ title: String, icon: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Label(title, systemImage: icon)
+                .labelStyle(.iconOnly)
+                .foregroundStyle(AtlasStyle.ink)
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    private var toolDivider: some View {
+        Divider().frame(width: 23)
+    }
+
+    private func locateOnMap() {
+        locationNotice = nil
+        if let fix = location.recentFix, let point = MapPoint(coordinate: fix.coordinate) {
+            guard covered(point) else {
+                locationNotice = "Your location is outside this downloaded map."
+                return
+            }
+            centerMap(on: point)
+        } else {
+            locating = true
+            location.requestFix(for: .map)
+            if let issue = location.issue { showLocationIssue(issue) }
+        }
+    }
+
+    func leavePointPicker() {
+        pickCenterRequest = nil
+        pickerNotice = nil
+        if pickingNearbyArea {
+            pickingNearbyArea = false
+            showingNearby = true
+        } else {
+            pickingReportLocation = false
+            reportDestination = .compose
+        }
+    }
+
+    var selectedReportID: String? {
+        if case .details(let report)? = reportDestination { return report.bundleID }
+        return nil
+    }
+
+    func showLocationIssue(_ issue: ExploreLocation.Issue) {
+        locationNotice = issue == .denied ? "Location access is off. You can still search the map." : "Couldn’t get your location."
+        locating = false
+    }
+
+    private var hikeInstruction: String {
+        if location.issue == .denied { return "Location access is off" }
+        guard let fix = location.recentFix else { return "Waiting for your location" }
+        if let point = MapPoint(coordinate: fix.coordinate), !covered(point) {
+            return "You’re outside this downloaded map"
+        }
+        return route.turnInstruction ?? "Follow the trail shown on the map"
+    }
+
+    var mapPickerControls: some View {
+        mapControlPanel {
+            HStack {
+                Button(action: leavePointPicker) {
+                    Image(systemName: "chevron.left").frame(width: 44, height: 44)
+                        .background(AtlasStyle.subtle, in: Circle())
+                }
+                .accessibilityLabel(pickingNearbyArea ? "Back to Nearby" : "Back to report")
+                Text(pickingNearbyArea ? "Set sharing area" : "Set report location")
+                    .font(.title2.bold()).frame(maxWidth: .infinity, alignment: .leading)
+                Button {
+                    pickCenterRequest = nil
+                    pickerNotice = nil
+                    pickingNearbyArea = false
+                    pickingReportLocation = false
+                } label: {
+                    Image(systemName: "xmark").frame(width: 44, height: 44)
+                        .background(AtlasStyle.subtle, in: Circle())
+                }
+                .accessibilityLabel("Close")
+            }
+            HStack(spacing: 14) {
+                if pickingNearbyArea {
+                    Circle().fill(AtlasStyle.accent.opacity(0.1))
+                        .overlay(Circle().stroke(AtlasStyle.accent, lineWidth: 1.5))
+                        .overlay(Circle().fill(AtlasStyle.accent).frame(width: 8, height: 8))
+                        .frame(width: 82, height: 82).accessibilityHidden(true)
+                }
+                Text(pickerNotice ?? (pickingNearbyArea ? "Move the map to set the center of your 5 km sharing area."
+                                                        : "Move the map until the pin marks what you saw."))
+                    .font(.subheadline).foregroundStyle(AtlasStyle.muted)
+            }
+            .padding(.vertical, 8)
+            Button { pickCenterRequest = UUID() } label: {
+                Label("Use map center", systemImage: "checkmark")
+            }.buttonStyle(AtlasActionStyle())
+        }
+    }
+}
