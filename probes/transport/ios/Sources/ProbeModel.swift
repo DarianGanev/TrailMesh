@@ -22,13 +22,13 @@ final class ProbeModel: ObservableObject, ProbeLinkHost {
     var sessionState: ProbeSessionState? { state }
     private let store: ProbeCheckpointStore
     private let serviceID = "org.trailmesh.clusterprobe"
-    private var connectionManager: ConnectionManager?
-    private var discoverer: Discoverer?
-    private var advertiser: Advertiser?
+    private(set) var connectionManager: ConnectionManager?
+    private(set) var discoverer: Discoverer?
+    private(set) var advertiser: Advertiser?
     private var discoveryRunning = false
     private var advertisingRunning = false
-    private var pool = ProbePeerPool()
-    private var links: [String: ProbeLink] = [:]
+    var pool = ProbePeerPool()
+    private(set) var links: [String: ProbeLink] = [:]
     private var retryCounts: [String: Int] = [:]
     private var eligibleAfter: [String: TimeInterval] = [:]
     private var catchUpLinks: [String: Int] = [:]
@@ -61,7 +61,7 @@ final class ProbeModel: ObservableObject, ProbeLinkHost {
     }
 
     var selectedPayloadSize: Int { state?.payloadSize ?? 2048 }
-    private var localContext: ProbePeerContext? {
+    var localContext: ProbePeerContext? {
         state.map { ProbePeerContext(platform: .ios, sessionID: $0.sessionID, payloadSize: $0.payloadSize) }
     }
 
@@ -239,12 +239,12 @@ final class ProbeModel: ObservableObject, ProbeLinkHost {
         return age >= 0 && age < 60 && (catchUpLinks[peer.sessionID] ?? 0) < 1 && (catchUpRequests[peer.sessionID] ?? 0) < 3
     }
 
-    private func candidateIsEligible(_ candidate: ProbePeerCandidate) -> Bool {
+    func candidateIsEligible(_ candidate: ProbePeerCandidate) -> Bool {
         candidateMayContinue(candidate)
             && (eligibleAfter[candidate.context.sessionID] ?? 0) <= ProcessInfo.processInfo.systemUptime
     }
 
-    private func fillSlots() {
+    func fillSlots() {
         guard mayStartWork, !finishingInBackground, restartWork == nil, let scanner = discoverer,
               let manager = connectionManager, let localContext else { return }
         // A full journal cannot admit new identities. Remove permanently blocked
@@ -286,7 +286,7 @@ final class ProbeModel: ObservableObject, ProbeLinkHost {
         }
     }
 
-    private func makeLink(_ reservation: ProbePeerReservation, manager: ConnectionManager) -> ProbeLink? {
+    func makeLink(_ reservation: ProbePeerReservation, manager: ConnectionManager) -> ProbeLink? {
         guard var next = state else { _ = pool.release(reservation); return nil }
         let candidate = reservation.candidate
         do {
@@ -505,7 +505,7 @@ final class ProbeModel: ObservableObject, ProbeLinkHost {
     }
 
     @discardableResult
-    private func record(_ event: String, fields: [String: String] = [:]) -> Bool {
+    func record(_ event: String, fields: [String: String] = [:]) -> Bool {
         guard var next = state else { return false }
         append(event, fields: fields, to: &next)
         return commit(next)
@@ -519,7 +519,7 @@ final class ProbeModel: ObservableObject, ProbeLinkHost {
         return record(event, fields: fields)
     }
 
-    private func refreshPublishedState() {
+    func refreshPublishedState() {
         sessionActive = state?.intendedActive == true
         successfulAttempts = state?.peers.reduce(0) { $0 + $1.successful } ?? 0
         failedAttempts = state?.peers.reduce(0) { $0 + $1.failed } ?? 0
@@ -533,87 +533,5 @@ final class ProbeModel: ObservableObject, ProbeLinkHost {
             let result = $0.fields["success"].map { $0 == "true" ? ": success" : ": failed" } ?? ""
             return "\($0.event)\(attempt)\(result)"
         } ?? []
-    }
-}
-
-extension ProbeModel: DiscovererDelegate, AdvertiserDelegate, ConnectionManagerDelegate {
-    func discoverer(_ discoverer: Discoverer, didFind endpointID: EndpointID, with context: Data) {
-        guard self.discoverer === discoverer, mayStartWork, !finishingInBackground,
-              let remote = ProbePeerContext.parse(context), let localContext,
-              localContext.isCompatible(with: remote), localContext.canInitiate(to: remote) else { return }
-        let candidate = ProbePeerCandidate(endpointID: endpointID, context: remote)
-        guard candidateMayContinue(candidate) else { return }
-        _ = pool.offer(candidate)
-        fillSlots()
-    }
-
-    func discoverer(_ discoverer: Discoverer, didLose endpointID: EndpointID) {
-        guard self.discoverer === discoverer else { return }
-        pool.removeWaiting(endpointID: endpointID)
-        refreshPublishedState()
-        // Discovery loss does not establish that an existing connection has failed.
-    }
-
-    func advertiser(_ advertiser: Advertiser, didReceiveConnectionRequestFrom endpointID: EndpointID,
-                    with context: Data, connectionRequestHandler: @escaping (Bool) -> Void) {
-        guard self.advertiser === advertiser, mayStartWork, !finishingInBackground,
-              let manager = connectionManager, let localContext,
-              let remote = ProbePeerContext.parse(context), remote.canInitiate(to: localContext) else {
-            connectionRequestHandler(false); return
-        }
-        let candidate = ProbePeerCandidate(endpointID: endpointID, context: remote)
-        guard candidateIsEligible(candidate), let reservation = pool.reserveIncoming(candidate),
-              makeLink(reservation, manager: manager) != nil else { connectionRequestHandler(false); return }
-        connectionRequestHandler(true)
-    }
-
-    func connectionManager(_ connectionManager: ConnectionManager, didReceive verificationCode: String,
-                           from endpointID: EndpointID, verificationHandler: @escaping (Bool) -> Void) {
-        guard self.connectionManager === connectionManager, let link = links[endpointID], isCurrent(link), mayStartWork else {
-            verificationHandler(false); return
-        }
-        // Automatic verification remains limited to generated synthetic test bytes.
-        let saved = record("sdk_verification_code_auto_accepted_test_mode", fields: ["peer_session_id": link.remote])
-        verificationHandler(saved && isCurrent(link))
-    }
-
-    func connectionManager(_ connectionManager: ConnectionManager, didReceive data: Data,
-                           withID payloadID: PayloadID, from endpointID: EndpointID) {
-        guard self.connectionManager === connectionManager else { return }
-        links[endpointID]?.receive(data)
-    }
-
-    func connectionManager(_ connectionManager: ConnectionManager, didReceive stream: InputStream, withID payloadID: PayloadID,
-                           from endpointID: EndpointID, cancellationToken token: CancellationToken) {
-        token.cancel()
-        guard self.connectionManager === connectionManager else { return }
-        links[endpointID]?.rejectUnsupportedPayload()
-    }
-
-    func connectionManager(_ connectionManager: ConnectionManager, didStartReceivingResourceWithID payloadID: PayloadID,
-                           from endpointID: EndpointID, at localURL: URL, withName name: String, cancellationToken token: CancellationToken) {
-        token.cancel()
-        guard self.connectionManager === connectionManager else { return }
-        links[endpointID]?.rejectUnsupportedPayload()
-    }
-
-    func connectionManager(_ connectionManager: ConnectionManager, didReceiveTransferUpdate update: TransferUpdate,
-                           from endpointID: EndpointID, forPayload payloadID: PayloadID) {
-        guard self.connectionManager === connectionManager, let link = links[endpointID] else { return }
-        switch update {
-        case .failure, .canceled: link.transferUpdated(payloadID: payloadID, succeeded: false)
-        case .success: link.transferUpdated(payloadID: payloadID, succeeded: true)
-        case .progress: break
-        }
-    }
-
-    func connectionManager(_ connectionManager: ConnectionManager, didChangeTo state: ConnectionState, for endpointID: EndpointID) {
-        guard self.connectionManager === connectionManager, let link = links[endpointID], isCurrent(link) else { return }
-        switch state {
-        case .connected: link.didConnect()
-        case .connecting: break
-        case .disconnected: linkFailed(link, reason: "peer_disconnected")
-        case .rejected: linkFailed(link, reason: "connection_rejected")
-        }
     }
 }

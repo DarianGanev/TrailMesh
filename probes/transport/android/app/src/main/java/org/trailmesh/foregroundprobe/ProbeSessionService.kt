@@ -26,13 +26,13 @@ import android.os.SystemClock
 import com.google.android.gms.common.api.ApiException
 import com.google.android.gms.nearby.Nearby
 import com.google.android.gms.nearby.connection.*
-import org.json.JSONArray
-import org.json.JSONObject
 import java.io.File
 import java.io.IOException
 import java.time.Instant
 import java.util.UUID
 import kotlin.random.Random
+import org.json.JSONArray
+import org.json.JSONObject
 
 internal data class ProbeSnapshot(
     val active: Boolean, val status: String, val checkpoint: SessionCheckpoint?,
@@ -47,12 +47,14 @@ class ProbeSessionService : Service() {
     inner class LocalBinder : Binder() { internal val session: ProbeSessionService get() = this@ProbeSessionService }
     private val binder = LocalBinder()
     private val handler = Handler(Looper.getMainLooper())
-    private val scope = CallbackScope()
-    private val client by lazy { Nearby.getConnectionsClient(applicationContext) }
+    internal val scope = CallbackScope()
+    internal val client by lazy { Nearby.getConnectionsClient(applicationContext) }
     private lateinit var journal: SessionJournal
-    private var ledger: SessionLedger? = null
+    internal var ledger: SessionLedger? = null
+        private set
     private var saved: SessionCheckpoint? = null
-    private var active = false
+    internal var active = false
+        private set
     private var foreground = false
     private var message = "Not running"
     private val observers = linkedSetOf<(ProbeSnapshot) -> Unit>()
@@ -325,7 +327,7 @@ class ProbeSessionService : Service() {
         return link
     }
 
-    private fun current(link: ProbeLink): Boolean = active && registry.current(link.token) === link
+    internal fun current(link: ProbeLink): Boolean = active && registry.current(link.token) === link
 
     private fun lifecycle(origin: CallbackToken, requested: CallbackToken? = null) = object : ConnectionLifecycleCallback() {
         // Tokens are captured when this callback accepts its first initiation for an endpoint.
@@ -405,204 +407,7 @@ class ProbeSessionService : Service() {
         }
     }
 
-    private fun payloadCallback(link: ProbeLink) = object : PayloadCallback() {
-        override fun onPayloadReceived(endpointId: String, payload: Payload) = onLinkMain(link) {
-            if (!current(link) || endpointId != link.endpoint) return@onLinkMain
-            if (!link.exchange.acceptPacket()) {
-                event(link, "peer_frame_limit")
-                if (!current(link)) return@onLinkMain
-                val peer = link.peer
-                if (!durable { ledger!!.abandon(peer.sessionID) }) return@onLinkMain
-                depart(link)
-                if (!active) return@onLinkMain
-                status("Peer sent too many frames. Other cluster links continue; Resume can retry saved progress.")
-                return@onLinkMain
-            }
-            val bytes = payload.asBytes() ?: run {
-                client.cancelPayload(payload.id)
-                event(link, "invalid_frame", "reason" to "non_bytes_cancelled")
-                return@onLinkMain
-            }
-            try {
-                when {
-                    ForegroundFrame.isHelloMessage(bytes) -> hello(link, ForegroundFrame.decodeHelloMessage(bytes))
-                    ForegroundFrame.isFinishMessage(bytes) -> finish(link, ForegroundFrame.decodeFinishMessage(bytes))
-                    ForegroundFrame.isSessionAckMessage(bytes) -> acknowledge(link, ForegroundFrame.decodeSessionAckMessage(bytes))
-                    else -> receive(link, ForegroundFrame.decodeSessionDataMessage(bytes))
-                }
-            } catch (_: IllegalArgumentException) { event(link, "invalid_frame", "reason" to "validation_failed") }
-        }
-        override fun onPayloadTransferUpdate(endpointId: String, update: PayloadTransferUpdate) = onLinkMain(link) {
-            if (!current(link) || endpointId != link.endpoint) return@onLinkMain
-            if (update.status == PayloadTransferUpdate.Status.IN_PROGRESS) return@onLinkMain
-            val transfer = link.transfers.remove(update.payloadId) ?: return@onLinkMain
-            if (!scope.accepts(transfer.token, endpointId)) return@onLinkMain
-            if (update.status == PayloadTransferUpdate.Status.SUCCESS) {
-                if (transfer.purpose == "finish_ack") { link.exchange.finishAckDelivered(); maybeCompletePeer(link) }
-            } else if (transfer.purpose == "data") {
-                if (link.pendingSend?.serial == transfer.sendSerial) retryAttempt(link, "payload_transfer_failed")
-            } else if (transfer.purpose == "hello" || transfer.purpose == "finish") {
-                recover(link, "control_transfer_failed")
-            } else event(link, "acknowledgement_transfer_failed")
-        }
-    }
-
-    private fun hello(link: ProbeLink, value: ForegroundFrame.HelloMessage) {
-        if (link.helloReceived) return
-        link.exchange.hello(value, localContext(), link.peer)
-        cancel(link, "hello")
-        event(link, "hello_validated")
-        if (link.connected) sendNext(link)
-    }
-
-    private fun receive(link: ProbeLink, value: ForegroundFrame.SessionDataMessage) {
-        require(link.helloReceived && value.sessionID == link.peer.sessionID &&
-            value.attemptIndex in 0 until SessionLedger.ATTEMPTS && value.frame.payload.size == localContext().payloadSize)
-        val expected = ForegroundFrame.makeTestPayload(localContext().payloadSize, value.attemptIndex)
-        val matches = expected.contentEquals(value.frame.payload)
-        val previous = ledger!!.peer(value.sessionID)!!.incoming[value.attemptIndex]
-        val accepted = if (previous != 0) previous == 1 else matches
-        val evidence = evidence(link, if (previous != 0) "payload_duplicate" else "payload_received", "attempt_index" to "${value.attemptIndex}",
-            "payload_size_bytes" to "${value.frame.payload.size}", "success" to "$accepted",
-            "direction" to direction(link, false), "expected_sha256" to ForegroundFrame.sha256Hex(expected),
-            "received_sha256" to ForegroundFrame.hex(value.frame.digest))
-        if (!durable { ledger!!.receive(value.sessionID, value.attemptIndex, matches, evidence) }) return
-        if (previous == 0 && accepted && link.timers.containsKey("finish_wait")) {
-            schedule(link, "finish_wait", 60_000) { recover(link, "reciprocal_progress_timeout") }
-        }
-        if (!current(link)) return
-        sendControl(link, ForegroundFrame.encodeSessionAckMessage(value.sessionID, value.attemptIndex,
-            accepted, value.frame.digest), "ack")
-        publish()
-    }
-
-    private fun acknowledge(link: ProbeLink, value: ForegroundFrame.SessionAckMessage) {
-        if (link.pendingSend == null) return
-        if (!link.exchange.matchesAck(value, localContext().sessionID)) {
-            event(link, "stale_acknowledgement_ignored")
-            return
-        }
-        completeAttempt(link, value.accepted, if (value.accepted) "acknowledged" else "peer_rejected", value.digest)
-    }
-
-    private fun sendNext(link: ProbeLink) {
-        if (!current(link) || !link.connected || !link.helloReceived || link.pendingSend != null) return
-        val peer = ledger!!.peer(link.peer.sessionID)!!
-        if (peer.nextOutgoing >= SessionLedger.ATTEMPTS) { sendFinish(link); return }
-        if (peer.transmissions >= SessionLedger.MAX_TRANSMISSIONS) { completeAttempt(link, false, "transmission_limit"); return }
-        if (!durable { ledger!!.beginTransmission(peer.sessionID) }) return
-        val bytes = ForegroundFrame.makeTestPayload(localContext().payloadSize, peer.nextOutgoing)
-        val pending = link.exchange.beginSend(peer.nextOutgoing, ForegroundFrame.sha256(bytes))
-        event(link, "payload_sent", "attempt_index" to "${pending.index}", "transmission" to "${peer.transmissions + 1}",
-            "payload_size_bytes" to "${bytes.size}", "direction" to direction(link, true), "expected_sha256" to ForegroundFrame.hex(pending.digest))
-        if (!current(link)) return
-        sendBytes(link, ForegroundFrame.encodeSessionDataMessage(localContext().sessionID, pending.index, bytes), "data", pending.serial)
-        schedule(link, "ack", ACK_TIMEOUT) { if (link.pendingSend?.serial == pending.serial) retryAttempt(link, "acknowledgement_timeout") }
-    }
-
-    private fun retryAttempt(link: ProbeLink, reason: String) {
-        if (!current(link) || link.pendingSend == null) return
-        val peer = ledger!!.peer(link.peer.sessionID)!!
-        if (peer.transmissions >= SessionLedger.MAX_TRANSMISSIONS) completeAttempt(link, false, reason)
-        else {
-            cancel(link, "ack")
-            link.exchange.clearPending()
-            event(link, "attempt_retry", "reason" to reason)
-            schedule(link, "next_send", 300) { sendNext(link) }
-        }
-    }
-
-    private fun completeAttempt(link: ProbeLink, success: Boolean, reason: String, receivedDigest: ByteArray? = null) {
-        val peer = link.peer
-        val index = ledger!!.peer(peer.sessionID)!!.nextOutgoing
-        cancel(link, "ack")
-        val digest = ForegroundFrame.sha256(ForegroundFrame.makeTestPayload(localContext().payloadSize, index))
-        val result = evidence(link, "attempt_result", "attempt_index" to "$index", "payload_size_bytes" to "${localContext().payloadSize}",
-            "direction" to direction(link, true), "success" to "$success", "failure_reason" to if (success) "none" else reason,
-            "expected_sha256" to ForegroundFrame.hex(digest), "received_sha256" to (receivedDigest?.let(ForegroundFrame::hex) ?: "unavailable"))
-        if (!durable { ledger!!.completeOutgoing(peer.sessionID, success, result) }) return
-        link.exchange.clearPending()
-        link.transfers.entries.removeAll { it.value.purpose == "data" }
-        schedule(link, "next_send", 100) { sendNext(link) }
-        publish()
-    }
-
-    private fun sendFinish(link: ProbeLink) {
-        if (!active || link.localFinishAcknowledged || link.timers.containsKey("finish")) { maybeCompletePeer(link); return }
-        if (link.finishTransmissions >= SessionLedger.MAX_TRANSMISSIONS) { recover(link, "finish_timeout"); return }
-        val peer = ledger!!.peer(link.peer.sessionID)!!
-        if (peer.nextOutgoing != SessionLedger.ATTEMPTS) return
-        link.finishTransmissions++
-        sendControl(link, ForegroundFrame.encodeFinishMessage(localContext().sessionID, peer.sessionID, false,
-            peer.successfulOutgoing, peer.failedOutgoing), "finish")
-        schedule(link, "finish", FINISH_TIMEOUT) { sendFinish(link) }
-    }
-
-    private fun finish(link: ProbeLink, value: ForegroundFrame.FinishMessage) {
-        require(link.helloReceived && value.sessionID == link.peer.sessionID && value.peerSessionID == localContext().sessionID)
-        val peer = ledger!!.peer(link.peer.sessionID)!!
-        if (value.acknowledgement) {
-            link.exchange.finishAck(value, localContext().sessionID, peer)
-            cancel(link, "finish")
-            event(link, "finish_acknowledged")
-        } else {
-            if (!durable { ledger!!.remoteFinished(peer.sessionID, value.successfulAttempts, value.failedAttempts) }) return
-            cancel(link, "departure")
-            link.finishingGrace = false
-            link.exchange.remoteFinished()
-            event(link, "remote_finished", "successful_attempts" to "${value.successfulAttempts}", "failed_attempts" to "${value.failedAttempts}")
-            if (!current(link)) return
-            sendControl(link, ForegroundFrame.encodeFinishMessage(localContext().sessionID, peer.sessionID, true,
-                value.successfulAttempts, value.failedAttempts), "finish_ack")
-        }
-        maybeCompletePeer(link)
-    }
-
-    private fun maybeCompletePeer(link: ProbeLink) {
-        if (!current(link) || !link.connected || link.finishingGrace) return
-        val complete = ledger!!.peer(link.peer.sessionID)!!.nextOutgoing == SessionLedger.ATTEMPTS
-        if (!link.exchange.canDepart(complete) || link.transfers.values.any { it.purpose == "finish_ack" }) {
-            if (complete && !link.timers.containsKey("finish_wait")) schedule(link, "finish_wait", 60_000) { recover(link, "reciprocal_progress_timeout") }
-            return
-        }
-        cancel(link, "finish_wait")
-        link.finishingGrace = true
-        schedule(link, "departure", 2_000) {
-            val peer = link.peer
-            if (!link.exchange.canDepart(ledger!!.peer(peer.sessionID)!!.nextOutgoing == SessionLedger.ATTEMPTS) ||
-                link.transfers.values.any { it.purpose == "finish_ack" }) {
-                link.finishingGrace = false
-                maybeCompletePeer(link)
-                return@schedule
-            }
-            if (!durable { ledger!!.markComplete(peer.sessionID) }) return@schedule
-            event(link, "peer_batch_complete", "sent_successes" to "${ledger!!.peer(peer.sessionID)!!.successfulOutgoing}",
-                "sent_failures" to "${ledger!!.peer(peer.sessionID)!!.failedOutgoing}",
-                "received_unique" to "${ledger!!.peer(peer.sessionID)!!.receivedAccepted}")
-            if (!current(link)) return@schedule
-            status("Peer finished. Other cluster links continue; finding the next compatible peer.")
-            depart(link)
-        }
-    }
-
-    private fun sendControl(link: ProbeLink, bytes: ByteArray, purpose: String) { if (current(link)) sendBytes(link, bytes, purpose) }
-    private fun sendBytes(link: ProbeLink, bytes: ByteArray, purpose: String, serial: Long? = null) {
-        if (!current(link)) return
-        if (link.transfers.size >= 64) { recover(link, "pending_payload_limit"); return }
-        val endpoint = link.endpoint
-        val token = link.token
-        val payload = Payload.fromBytes(bytes)
-        link.transfers[payload.id] = ProbeTransfer(token, purpose, serial)
-        client.sendPayload(endpoint, payload).addOnFailureListener { onMain {
-            val transfer = link.transfers.remove(payload.id) ?: return@onMain
-            if (!scope.accepts(transfer.token, endpoint)) return@onMain
-            event(link, "payload_send_failed", "kind" to purpose)
-            if (purpose == "data" && link.pendingSend?.serial == serial) retryAttempt(link, "payload_send_failed")
-            else if (purpose == "hello" || purpose == "finish") recover(link, "control_send_failed")
-        } }
-    }
-
-    private fun depart(link: ProbeLink, retryAt: Long? = null) {
+    internal fun depart(link: ProbeLink, retryAt: Long? = null) {
         if (!current(link)) return
         registry.retire(link)
         link.cancelTimers(handler)
@@ -613,7 +418,7 @@ class ProbeSessionService : Service() {
         chooseCandidates()
     }
 
-    private fun recover(link: ProbeLink, reason: String) {
+    internal fun recover(link: ProbeLink, reason: String) {
         if (!current(link)) return
         event(link, "connection_recovery", "reason" to reason)
         if (!current(link)) return
@@ -700,40 +505,40 @@ class ProbeSessionService : Service() {
 
     private fun freezeStorage() { pause("Storage checkpoint failed. The session is paused; no success acknowledgement was sent. Check storage, then Resume.") }
 
-    private fun durable(block: () -> Unit): Boolean = try {
+    internal fun durable(block: () -> Unit): Boolean = try {
         block()
         saved = ledger?.checkpoint
         true
     } catch (_: IOException) { freezeStorage(); false }
 
-    private fun evidence(link: ProbeLink?, name: String, vararg fields: Pair<String, String>): ProbeEvent =
+    internal fun evidence(link: ProbeLink?, name: String, vararg fields: Pair<String, String>): ProbeEvent =
         ProbeEvent(name, Instant.now().toString(), mapOf(*fields) +
             (link?.let { mapOf("peer_session_id" to it.peer.sessionID) } ?: emptyMap()))
 
-    private fun direction(link: ProbeLink, outgoing: Boolean): String {
+    internal fun direction(link: ProbeLink, outgoing: Boolean): String {
         val peer = if (link.peer.platform == ProbePlatform.IOS) "iphone" else "android"
         return if (outgoing) "android-to-$peer" else "$peer-to-android"
     }
 
-    private fun event(name: String, vararg fields: Pair<String, String>) = recordEvent(null, name, fields)
-    private fun event(link: ProbeLink, name: String, vararg fields: Pair<String, String>) = recordEvent(link, name, fields)
+    internal fun event(name: String, vararg fields: Pair<String, String>) = recordEvent(null, name, fields)
+    internal fun event(link: ProbeLink, name: String, vararg fields: Pair<String, String>) = recordEvent(link, name, fields)
     private fun recordEvent(link: ProbeLink?, name: String, fields: Array<out Pair<String, String>>) {
         if (ledger == null) return
         durable { ledger!!.record(evidence(link, name, *fields)) }
     }
 
-    private fun localContext() = ProbePeerContext(ProbePlatform.ANDROID, ledger!!.checkpoint.sessionID, ledger!!.checkpoint.payloadSize)
+    internal fun localContext() = ProbePeerContext(ProbePlatform.ANDROID, ledger!!.checkpoint.sessionID, ledger!!.checkpoint.payloadSize)
     private fun bluetoothEnabled(): Boolean = try { getSystemService(BluetoothManager::class.java).adapter?.isEnabled == true }
         catch (_: SecurityException) { false }
 
-    private fun status(value: String) { message = value; publish() }
-    private fun publish() {
+    internal fun status(value: String) { message = value; publish() }
+    internal fun publish() {
         val state = snapshot()
         observers.toList().forEach { it(state) }
         if (foreground) getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, notification())
     }
 
-    private fun schedule(name: String, delay: Long, block: () -> Unit) {
+    internal fun schedule(name: String, delay: Long, block: () -> Unit) {
         if (!active) return
         cancel(name)
         val token = scope.capture()
@@ -744,7 +549,7 @@ class ProbeSessionService : Service() {
         timers[name] = callback
         handler.postDelayed(callback, delay)
     }
-    private fun schedule(link: ProbeLink, name: String, delay: Long, block: () -> Unit) {
+    internal fun schedule(link: ProbeLink, name: String, delay: Long, block: () -> Unit) {
         if (!current(link)) return
         cancel(link, name)
         val callback = Runnable {
@@ -754,10 +559,10 @@ class ProbeSessionService : Service() {
         link.timers[name] = callback
         handler.postDelayed(callback, delay)
     }
-    private fun cancel(link: ProbeLink, name: String) { link.timers.remove(name)?.let(handler::removeCallbacks) }
-    private fun cancel(name: String) { timers.remove(name)?.let(handler::removeCallbacks) }
+    internal fun cancel(link: ProbeLink, name: String) { link.timers.remove(name)?.let(handler::removeCallbacks) }
+    internal fun cancel(name: String) { timers.remove(name)?.let(handler::removeCallbacks) }
     private fun cancelTimers() { timers.values.forEach(handler::removeCallbacks); timers.clear() }
-    private fun onLinkMain(link: ProbeLink, block: () -> Unit) {
+    internal fun onLinkMain(link: ProbeLink, block: () -> Unit) {
         if (!link.ingress.acquire()) {
             if (link.ingress.claimOverflowNotice()) onMain {
                 if (current(link)) recover(link, "callback_queue_limit")
@@ -769,7 +574,7 @@ class ProbeSessionService : Service() {
             finally { link.ingress.release() }
         }
     }
-    private fun onMain(block: () -> Unit) { if (Looper.myLooper() == Looper.getMainLooper()) block() else handler.post(block) }
+    internal fun onMain(block: () -> Unit) { if (Looper.myLooper() == Looper.getMainLooper()) block() else handler.post(block) }
 
     private fun recordNetwork(present: Boolean) = onMain {
         if (!active || lastNetworkPresent == present) return@onMain
@@ -836,7 +641,5 @@ class ProbeSessionService : Service() {
         private const val NOTIFICATION_ID = 24
         private const val CONNECTION_TIMEOUT = 20_000L
         private const val HELLO_TIMEOUT = 15_000L
-        private const val ACK_TIMEOUT = 15_000L
-        private const val FINISH_TIMEOUT = 5_000L
     }
 }
