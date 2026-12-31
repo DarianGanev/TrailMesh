@@ -136,7 +136,7 @@ struct ExploreReportsList: View {
     }
 }
 
-private struct ExploreReportStorageActions: View {
+struct ExploreReportStorageActions: View {
     let reports: ExploreReports
     let didChange: () async -> Void
     @State private var action: ExploreReports.Maintenance?
