@@ -1,19 +1,16 @@
 """Final paired public report evaluation. Run after simulator.trails."""
 
-import argparse
 import csv
-import json
 from collections import defaultdict
 from dataclasses import replace
-from hashlib import sha256
 from pathlib import Path
 from random import Random
 
 from .georoute import INPUTS
 from .reachability import coverage, earliest_arrivals
-from .reader_experiment import run_matrix, walk_inputs
+from .reader_experiment import matrix_args, run_matrix, walk_inputs
 from .routing import inject_failures, replay
-from .run import write_summary
+from .run import checked_runs, write_summary
 from .urgent_experiment import Warnings, outcomes, variants
 
 OUTPUT = Path("simulator/results/m5")
@@ -74,10 +71,7 @@ def compare(job, *, profiles=PROFILES):
 
 
 def load_runs(folder):
-    manifest = json.loads((folder / "manifest.json").read_text())
-    path = folder / "runs.csv"
-    if sha256(path.read_bytes()).hexdigest() != manifest["runs_sha256"]:
-        raise ValueError("Runs do not match manifest")
+    manifest, path = checked_runs(folder)
     groups = defaultdict(lambda: defaultdict(dict))
     targets = {}
     seeds = manifest["seeds"]
@@ -104,11 +98,10 @@ def load_runs(folder):
 def summarize(folder):
     import numpy as np
 
-    from .analysis import BOOTSTRAP_SEED, BOOTSTRAPS
+    from .analysis import bootstrap_weights
 
     seeds, groups = load_runs(folder)
-    rng = np.random.default_rng(BOOTSTRAP_SEED)
-    draws = rng.multinomial(len(seeds), np.full(len(seeds), 1 / len(seeds)), size=BOOTSTRAPS)
+    draws = bootstrap_weights(len(seeds))
     for (layout, profile), policies in groups.items():
         def values(policy, field):
             return np.array([int(policies[policy][s][field]) for s in seeds])
@@ -146,10 +139,7 @@ def summarize(folder):
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--workers", type=int, default=4)
-    parser.add_argument("--summary", action="store_true", help="Summarize existing runs without rerunning the simulation")
-    args = parser.parse_args()
+    args = matrix_args(__doc__)
     if args.summary:
         write_summary(OUTPUT, summarize(OUTPUT))
         return

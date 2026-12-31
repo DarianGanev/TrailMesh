@@ -5,7 +5,6 @@ import csv
 import json
 import subprocess
 from collections import defaultdict
-from concurrent.futures import ProcessPoolExecutor
 from dataclasses import replace
 from hashlib import sha256
 from pathlib import Path
@@ -23,7 +22,7 @@ from .georoute import (
 from .mobility import SCENARIOS
 from .reachability import coverage, earliest_arrivals
 from .routing import REPORT_POLICIES, generate, replay
-from .run import write_json, write_summary
+from .run import checked_runs, write_json, write_runs, write_summary
 
 SHARE = 0.5
 PROFILES = {"baseline": {}, "constrained": {"goodput_bytes_s": 64, "buffer_bytes": 8192}}
@@ -56,13 +55,10 @@ def compare(job):
 def summarize(folder):
     import numpy as np
 
-    from .analysis import BOOTSTRAP_SEED, BOOTSTRAPS
+    from .analysis import bootstrap_weights
 
-    manifest = json.loads((folder / "manifest.json").read_text())
+    manifest, path = checked_runs(folder)
     settings = manifest["settings"]
-    path = folder / "runs.csv"
-    if sha256(path.read_bytes()).hexdigest() != manifest["runs_sha256"]:
-        raise ValueError("Runs do not match manifest")
     groups = defaultdict(dict)
     targets = {}
     with path.open(newline="") as file:
@@ -79,8 +75,7 @@ def summarize(folder):
     expected = {(profile, policy) for profile in settings["profiles"] for policy in policies}
     if set(groups) != expected or any(set(group) != cases for group in groups.values()):
         raise ValueError("Incomplete GeoRoute comparison")
-    rng = np.random.default_rng(BOOTSTRAP_SEED)
-    draws = rng.multinomial(len(seeds), np.full(len(seeds), 1 / len(seeds)), size=BOOTSTRAPS)
+    draws = bootstrap_weights(len(seeds))
 
     def totals(rows, field):
         return np.array([sum(int(rows[seed, layout][field]) for layout in layouts) for seed in seeds])
@@ -116,13 +111,7 @@ def main():
             for seed in seeds for scenario in SCENARIOS for profile, settings in PROFILES.items()]
     args.out.mkdir(parents=True, exist_ok=True)
     path = args.out / "runs.csv"
-    with ProcessPoolExecutor(args.workers) as pool, path.open("w", newline="", encoding="utf-8") as file:
-        writer = None
-        for batch in pool.map(compare, jobs):
-            if writer is None:
-                writer = csv.DictWriter(file, fieldnames=batch[0].keys())
-                writer.writeheader()
-            writer.writerows(batch)
+    write_runs(path, compare, jobs, args.workers)
     settings = dict(base=base, profiles=PROFILES, scenarios=SCENARIOS, seeds=list(seeds),
                     workload="reports", weights=WEIGHTS, share_probability=SHARE,
                     cell_segments=CELL_WIDTH, cell_bytes=CELL_BYTES, segment_m=SEGMENT_METERS)

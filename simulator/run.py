@@ -4,6 +4,7 @@ import argparse
 import csv
 import json
 import subprocess
+from concurrent.futures import ProcessPoolExecutor
 from dataclasses import asdict
 from hashlib import sha256
 from pathlib import Path
@@ -15,6 +16,24 @@ from .routing import POLICIES, REPORT_POLICIES, generate, replay
 
 def write_json(path, value):
     path.write_text(json.dumps(value, sort_keys=True, indent=2) + "\n", encoding="utf-8", newline="\n")
+
+
+def write_runs(path, compare, jobs, workers):
+    with ProcessPoolExecutor(workers) as pool, path.open("w", newline="", encoding="utf-8") as file:
+        writer = None
+        for rows in pool.map(compare, jobs):
+            if writer is None:
+                writer = csv.DictWriter(file, fieldnames=rows[0].keys())
+                writer.writeheader()
+            writer.writerows(rows)
+
+
+def checked_runs(folder):
+    manifest = json.loads((folder / "manifest.json").read_text())
+    path = folder / "runs.csv"
+    if sha256(path.read_bytes()).hexdigest() != manifest["runs_sha256"]:
+        raise ValueError("Runs do not match manifest")
+    return manifest, path
 
 
 def write_summary(folder, rows):

@@ -5,7 +5,6 @@ import csv
 import json
 import subprocess
 from collections import defaultdict
-from concurrent.futures import ProcessPoolExecutor
 from hashlib import sha256
 from pathlib import Path
 
@@ -14,7 +13,7 @@ from .geo_experiment import PROFILES
 from .georoute import CELL_BYTES, WEIGHTS, synthetic_attributes
 from .reachability import coverage, earliest_arrivals
 from .routing import replay
-from .run import write_json, write_summary
+from .run import checked_runs, write_json, write_runs, write_summary
 from .trails import ORIGIN, SOURCE
 
 BUDGETS = (2, 4, 8, 16)
@@ -56,12 +55,9 @@ def compare(job):
 def summarize(folder):
     import numpy as np
 
-    from .analysis import BOOTSTRAP_SEED, BOOTSTRAPS
+    from .analysis import bootstrap_weights
 
-    manifest = json.loads((folder / "manifest.json").read_text())
-    path = folder / "runs.csv"
-    if sha256(path.read_bytes()).hexdigest() != manifest["runs_sha256"]:
-        raise ValueError("Runs do not match manifest")
+    manifest, path = checked_runs(folder)
     settings = manifest["settings"]
     seeds = settings["seeds"]
     variants = [("spray", 0, "none"), ("georoute", 0, "none")]
@@ -80,8 +76,7 @@ def summarize(folder):
     if groups.keys() != expected or any(set(group) != set(seeds) for group in groups.values()):
         raise ValueError("Incomplete corridor matrix")
 
-    rng = np.random.default_rng(BOOTSTRAP_SEED)
-    draws = rng.multinomial(len(seeds), np.full(len(seeds), 1 / len(seeds)), size=BOOTSTRAPS)
+    draws = bootstrap_weights(len(seeds))
     counts = np.array([targets[s] for s in seeds])
     denominators = draws @ counts
 
@@ -138,13 +133,7 @@ def main():
     args.out.mkdir(parents=True, exist_ok=True)
     path = args.out / "runs.csv"
     jobs = [(base, data["routes"], seed) for seed in seeds]
-    with ProcessPoolExecutor(args.workers) as pool, path.open("w", newline="", encoding="utf-8") as file:
-        writer = None
-        for rows in pool.map(compare, jobs):
-            if writer is None:
-                writer = csv.DictWriter(file, fieldnames=rows[0])
-                writer.writeheader()
-            writer.writerows(rows)
+    write_runs(path, compare, jobs, args.workers)
     write_json(args.out / "manifest.json", manifest | {"runs_sha256": sha256(path.read_bytes()).hexdigest()})
 
 
