@@ -343,31 +343,12 @@ private constructor(
         limit: Int = 64,
     ): ReportPage {
         require(limit in 1..64)
-        require(after == null || (after.observedAt in 0..ReportJSON.SAFE_INTEGER && after.id.matches(Regex("[0-9a-f]{64}"))))
+        require(after == null || (after.observedAt in 0..ReportJSON.SAFE_INTEGER && after.id.matches(reportIDPattern)))
         bounds.validate()
         return transaction { db ->
             val now = clock()
             observe(db, now)
-            // Two range seeks avoid rescanning the preceding index prefix for a late cursor.
-            // Bounds and expiry filter only after the bounded signed-row verification budget.
-            val candidates = mutableListOf<ReportPageCursor>()
-            fun collect(sql: String, args: Array<Any?>) {
-                db.query(sql,args).use { c ->
-                    while (c.moveToNext()) {
-                        if (c.getType(0) != Cursor.FIELD_TYPE_INTEGER || c.getType(1) != Cursor.FIELD_TYPE_STRING)
-                            throw ReportStoreException(StoreFailure.CORRUPT_STORED_REPORT)
-                        candidates.add(ReportPageCursor(c.getLong(0),c.getString(1)))
-                    }
-                }
-            }
-            val keys = "SELECT observed_at_ms,bundle_id FROM reports INDEXED BY reports_observation_page"
-            if (after == null) {
-                collect("$keys ORDER BY observed_at_ms DESC,bundle_id ASC LIMIT ?",arrayOf(limit+1))
-            } else {
-                collect("$keys WHERE observed_at_ms=? AND bundle_id>? ORDER BY bundle_id ASC LIMIT ?",arrayOf(after.observedAt,after.id,limit+1))
-                if (candidates.size < limit+1)
-                    collect("$keys WHERE observed_at_ms<? ORDER BY observed_at_ms DESC,bundle_id ASC LIMIT ?",arrayOf(after.observedAt,limit+1-candidates.size))
-            }
+            val candidates = db.reportKeys(after, limit + 1)
             val items = mutableListOf<StoredReport>()
             var cursor: ReportPageCursor? = null
             var inspected = 0
@@ -418,35 +399,17 @@ private constructor(
     suspend fun exchangeInventoryCursor(clock: () -> Long): String? = transaction { db ->
         val now = clock()
         observe(db, now)
-        db.query("SELECT singleton,after_id FROM exchange_cursor").use { c ->
-            if (!c.moveToFirst()) null
-            else {
-                if (
-                    c.getType(0) != Cursor.FIELD_TYPE_INTEGER ||
-                        c.getInt(0) != 1 ||
-                        (!c.isNull(1) &&
-                            (c.getType(1) != Cursor.FIELD_TYPE_STRING ||
-                                !c.getString(1).matches(Regex("[0-9a-f]{64}"))))
-                )
-                    throw ReportStoreException(StoreFailure.CORRUPT_STORED_REPORT)
-                val result = if (c.isNull(1)) null else c.getString(1)
-                if (c.moveToNext()) throw ReportStoreException(StoreFailure.CORRUPT_STORED_REPORT)
-                result
-            }
-        }
+        db.readExchangeCursor()
     }
 
-    suspend fun recordExchangeInventoryProgress(cursor: String?, hasMore: Boolean, now: Long) = recordExchangeInventoryProgress(cursor,hasMore) { now }
+    suspend fun recordExchangeInventoryProgress(cursor: String?, hasMore: Boolean, now: Long) =
+        recordExchangeInventoryProgress(cursor, hasMore) { now }
 
     suspend fun recordExchangeInventoryProgress(cursor: String?, hasMore: Boolean, clock: () -> Long) =
         transaction { db ->
             val now = clock()
             observe(db, now)
-            require(cursor == null || cursor.matches(Regex("[0-9a-f]{64}")))
-            db.execSQL(
-                "INSERT OR REPLACE INTO exchange_cursor VALUES(1,?)",
-                arrayOf<Any?>(if (hasMore) cursor else null),
-            )
+            db.saveExchangeCursor(cursor, hasMore)
         }
 
     suspend fun inventoryPage(afterID: String?, limit: Int, now: Long) = inventoryPageInternal(afterID,limit,{now},null,false)
