@@ -7,6 +7,10 @@ import java.util.concurrent.Callable
 import kotlinx.coroutines.*
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import org.trailmesh.app.exchange.InventoryPage
+import org.trailmesh.app.exchange.OfferRank
+import org.trailmesh.app.exchange.OutgoingReport
+import org.trailmesh.app.exchange.ReportDescriptor
 import org.trailmesh.app.protocol.*
 import org.trailmesh.app.relevance.*
 import org.trailmesh.app.security.ReportSigner
@@ -60,10 +64,7 @@ private constructor(
                             }
                         )
                     } catch (failure: android.database.sqlite.SQLiteException) {
-                        // A failed COMMIT can leave Android's connection with an open SQL
-                        // transaction
-                        // after its wrapper has forgotten it. Closing the pool rolls it back. Never
-                        // reuse that connection or convert this uncertain outcome into success.
+                        // A failed COMMIT can leave a transaction open. Close the pool before reuse.
                         try {
                             database.close()
                             database = ReportDatabase.open(application, name)
@@ -75,6 +76,17 @@ private constructor(
                 }
             }
         }
+    }
+
+    private fun ReportBounds.validate() {
+        if (
+            south !in -900_000_000..900_000_000 ||
+                north !in -900_000_000..900_000_000 ||
+                south > north ||
+                west !in -1_800_000_000..1_800_000_000 ||
+                east !in -1_800_000_000..1_800_000_000
+        )
+            throw ReportStoreException(StoreFailure.INVALID_BOUNDS)
     }
 
     private fun validClock(now: Long) {
@@ -277,66 +289,7 @@ private constructor(
         currentCoroutineContext().ensureActive()
         val created = clock()
         validClock(created)
-        val wire =
-            withContext(Dispatchers.IO) {
-                fun text(value: String) = ReportJSON.StringValue(value)
-                fun number(value: Long) = ReportJSON.IntegerValue(value)
-                fun random() =
-                    ReportAdmission.encode(
-                        ByteArray(16).also { java.security.SecureRandom().nextBytes(it) }
-                    )
-                val body =
-                    ReportJSON.ObjectValue(
-                        mapOf(
-                            "event_id" to text(random()),
-                            "category" to text(draft.category),
-                            "status" to text(draft.status),
-                            "observed_at_ms" to number(draft.observedAt),
-                            "lat_e7" to number(draft.latE7),
-                            "lon_e7" to number(draft.lonE7),
-                            "accuracy_m" to number(draft.accuracyM),
-                            "note" to text(draft.note),
-                            "supersedes" to
-                                (draft.supersedes?.let { text(it) } ?: ReportJSON.NullValue),
-                        )
-                    )
-                val core =
-                    ReportJSON.ObjectValue(
-                        mapOf(
-                            "protocol" to text("trailmesh"),
-                            "version" to number(1),
-                            "kind" to text("report"),
-                            "author_key" to text(ReportAdmission.encode(signer.publicKey)),
-                            "nonce" to text(random()),
-                            "created_at_ms" to number(created),
-                            "expires_at_ms" to number(draft.expiresAt),
-                            "max_hops" to number(draft.maxHops.toLong()),
-                            "body" to body,
-                        )
-                    )
-                val canonical =
-                    try {
-                        ReportAdmission.validateCoreFields(core)
-                        core.canonicalBytes()
-                    } catch (_: IllegalArgumentException) {
-                        return@withContext null
-                    } catch (_: IllegalStateException) {
-                        return@withContext null
-                    }
-                val id =
-                    java.security.MessageDigest.getInstance("SHA-256")
-                        .digest("TrailMesh/id/v1\n".toByteArray() + canonical)
-                        .joinToString("") { "%02x".format(it.toInt() and 255) }
-                val signature = signer.sign("TrailMesh/core/v1\n".toByteArray() + canonical)
-                ReportJSON.ObjectValue(
-                        mapOf(
-                            "core" to core,
-                            "bundle_id" to text(id),
-                            "signature" to text(ReportAdmission.encode(signature)),
-                        )
-                    )
-                    .canonicalBytes()
-            }
+        val wire = withContext(Dispatchers.IO) { draft.signedWire(signer, created) }
         if (wire == null) return StoreOutcome.Rejected("invalid")
         return store(wire, clock, true, created)
     }
@@ -350,14 +303,7 @@ private constructor(
         includeExpired: Boolean = false,
     ): List<StoredReport> {
         validClock(now)
-        if (
-            bounds.south !in -900_000_000..900_000_000 ||
-                bounds.north !in -900_000_000..900_000_000 ||
-                bounds.south > bounds.north ||
-                bounds.west !in -1_800_000_000..1_800_000_000 ||
-                bounds.east !in -1_800_000_000..1_800_000_000
-        )
-            throw ReportStoreException(StoreFailure.INVALID_BOUNDS)
+        bounds.validate()
         return transaction { db ->
             observe(db, now)
             val longitude =
@@ -398,8 +344,7 @@ private constructor(
     ): ReportPage {
         require(limit in 1..64)
         require(after == null || (after.observedAt in 0..ReportJSON.SAFE_INTEGER && after.id.matches(Regex("[0-9a-f]{64}"))))
-        if (bounds.south !in -900000000L..900000000L || bounds.north !in -900000000L..900000000L || bounds.south > bounds.north || bounds.west !in -1800000000L..1800000000L || bounds.east !in -1800000000L..1800000000L)
-            throw ReportStoreException(StoreFailure.INVALID_BOUNDS)
+        bounds.validate()
         return transaction { db ->
             val now = clock()
             observe(db, now)
@@ -471,7 +416,7 @@ private constructor(
     suspend fun exchangeInventoryCursor(now: Long) = exchangeInventoryCursor { now }
 
     suspend fun exchangeInventoryCursor(clock: () -> Long): String? = transaction { db ->
-        val now=clock()
+        val now = clock()
         observe(db, now)
         db.query("SELECT singleton,after_id FROM exchange_cursor").use { c ->
             if (!c.moveToFirst()) null
@@ -495,7 +440,7 @@ private constructor(
 
     suspend fun recordExchangeInventoryProgress(cursor: String?, hasMore: Boolean, clock: () -> Long) =
         transaction { db ->
-            val now=clock()
+            val now = clock()
             observe(db, now)
             require(cursor == null || cursor.matches(Regex("[0-9a-f]{64}")))
             db.execSQL(
@@ -521,14 +466,14 @@ private constructor(
         relevance: RelevanceContext? = null,
         applyRelevance: Boolean = false,
         productOnly: Boolean = false,
-    ): org.trailmesh.app.exchange.InventoryPage {
+    ): InventoryPage {
         require(limit in 1..8)
         require(afterID == null || afterID.matches(Regex("[0-9a-f]{64}")))
         return transaction { db ->
-            val now=clock()
+            val now = clock()
             observe(db, now)
-            val priority = mutableMapOf<String, org.trailmesh.app.exchange.OfferRank>()
-            val items = mutableListOf<org.trailmesh.app.exchange.ReportDescriptor>()
+            val priority = mutableMapOf<String, OfferRank>()
+            val items = mutableListOf<ReportDescriptor>()
             var cursor: String? = null
             var more = false
             db.query(
@@ -544,12 +489,10 @@ private constructor(
                         }
                         val checked = verified(c, now)
                         cursor = checked.report.bundleID
-                        if (!checked.report.isExpired && checked.remainingHops > 0 &&
-                            (!productOnly || !DiagnosticReportFixture.matches(checked.report)) &&
-                            (!applyRelevance || relevant(checked.report, relevance, now))) {
+                        if (checked.canForward(now, productOnly, applyRelevance, relevance)) {
                             if (applyRelevance) priority[cursor] = ReportPriority.rank(checked.report, relevance, now)
                             items.add(
-                                org.trailmesh.app.exchange.ReportDescriptor(
+                                ReportDescriptor(
                                     cursor,
                                     checked.verified.originalWire.size,
                                     if (applyRelevance) ReportPriority.offer(checked.remainingHops) else checked.remainingHops,
@@ -562,7 +505,7 @@ private constructor(
                 "INSERT OR REPLACE INTO exchange_cursor VALUES(1,?)",
                 arrayOf<Any?>(if (more) cursor else null),
             )
-            org.trailmesh.app.exchange.InventoryPage(items, cursor, more, priority)
+            InventoryPage(items, cursor, more, priority)
         }
     }
 
@@ -571,7 +514,7 @@ private constructor(
     suspend fun currentIDs(ids: List<String>, clock: () -> Long): Set<String> {
         require(ids.size <= 8)
         return transaction { db ->
-            val now=clock()
+            val now = clock()
             observe(db, now)
             buildSet {
                 for (id in ids) {
@@ -599,17 +542,15 @@ private constructor(
     private suspend fun loadForExchangeInternal(
         id: String, clock: () -> Long, relevance: RelevanceContext?, applyRelevance: Boolean,
         productOnly: Boolean = false,
-    ): org.trailmesh.app.exchange.OutgoingReport? =
+    ): OutgoingReport? =
         transaction { db ->
-            val now=clock()
+            val now = clock()
             observe(db, now)
             db.query("SELECT $COLUMNS $JOIN WHERE b.bundle_id=?", arrayOf<Any?>(id)).use { c ->
                 if (!c.moveToFirst()) null
                 else {
                     val checked = verified(c, now)
-                    if (checked.report.isExpired || checked.remainingHops == 0 ||
-                        (productOnly && DiagnosticReportFixture.matches(checked.report)) ||
-                        (applyRelevance && !relevant(checked.report, relevance, now))) null
+                    if (!checked.canForward(now, productOnly, applyRelevance, relevance)) null
                     else {
                         val hops = if (applyRelevance) ReportPriority.offer(checked.remainingHops) else checked.remainingHops
                         // Debit before handing bytes to the radio. A lost ACK never refunds a grant.
@@ -619,8 +560,8 @@ private constructor(
                                 arrayOf<Any?>(id, ReportPriority.retain(hops)),
                             )
                         }
-                        org.trailmesh.app.exchange.OutgoingReport(
-                            org.trailmesh.app.exchange.ReportDescriptor(
+                        OutgoingReport(
+                            ReportDescriptor(
                                 id,
                                 checked.verified.originalWire.size,
                                 hops,
@@ -636,8 +577,8 @@ private constructor(
     suspend fun syntheticTestEvidence(now: Long) = syntheticTestEvidence { now }
 
     suspend fun syntheticTestEvidence(clock: () -> Long): List<SavedTestReportEvidence> = transaction { db ->
-        val now=clock()
-        observe(db,now)
+        val now = clock()
+        observe(db, now)
         val ids=db.query("SELECT bundle_id FROM reports INDEXED BY reports_observation_page ORDER BY observed_at_ms DESC,bundle_id ASC LIMIT 64").use { c ->
             buildList { while(c.moveToNext()) {
                 if(c.getType(0)!=Cursor.FIELD_TYPE_STRING) throw ReportStoreException(StoreFailure.CORRUPT_STORED_REPORT)
@@ -656,14 +597,26 @@ private constructor(
         }
     }
 
-    private fun relevant(report: StoredReport, context: RelevanceContext?, now: Long) =
-        RelevancePolicy.evaluate(RelevantReport(report.bundleID,report.observedAt,report.expiresAt,GeoPoint(report.latE7,report.lonE7)),context,now) == RelevanceDecision.eligible
+    private fun CheckedReport.canForward(
+        now: Long,
+        productOnly: Boolean,
+        applyRelevance: Boolean,
+        context: RelevanceContext?,
+    ): Boolean {
+        if (report.isExpired || remainingHops <= 0) return false
+        if (productOnly && DiagnosticReportFixture.matches(report)) return false
+        if (!applyRelevance) return true
+        val candidate = RelevantReport(
+            report.bundleID, report.observedAt, report.expiresAt, GeoPoint(report.latE7, report.lonE7),
+        )
+        return RelevancePolicy.evaluate(candidate, context, now) == RelevanceDecision.eligible
+    }
 
     /** Only after explicit confirmation that the backward correction is intentional. */
     suspend fun recoverClockAfterUserConfirmation(now: Long) = recoverClockAfterUserConfirmation { now }
 
     suspend fun recoverClockAfterUserConfirmation(clock: () -> Long): Int = transaction { db ->
-        val now=clock()
+        val now = clock()
         validClock(now)
         if (now >= scalar(db, "SELECT last_now_ms FROM repository_clock WHERE singleton=1"))
             throw ReportStoreException(StoreFailure.CLOCK)
@@ -686,7 +639,7 @@ private constructor(
     suspend fun reclaimExpiredReportsAfterUserConfirmation(now: Long) = reclaimExpiredReportsAfterUserConfirmation { now }
 
     suspend fun reclaimExpiredReportsAfterUserConfirmation(clock: () -> Long): Int = transaction { db ->
-        val now=clock()
+        val now = clock()
         observe(db, now)
         val ids =
             db.query(
