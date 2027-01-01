@@ -13,4 +13,8 @@ struct StrictReportJSONParser {
     mutating func parse() throws -> ReportJSON {
         try parser.parse()
     }
+
+    mutating func parseCanonicalString() throws -> String {
+        try parse().canonical()
+    }
 }
