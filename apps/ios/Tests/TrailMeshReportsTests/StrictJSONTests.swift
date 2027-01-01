@@ -18,8 +18,16 @@ final class StrictJSONTests: XCTestCase {
         for text in ["1.0", "1e0", "true", "false", "9007199254740992", "01", "[0,]", "{\"a\":1,}"] {
             XCTAssertThrowsError(try parse(text), text)
         }
-        XCTAssertThrowsError(try StrictReportJSONParser(Data(repeating: 0x20, count: 8193)))
         XCTAssertThrowsError(try StrictReportJSONParser(Data([0xff])))
+    }
+
+    func testReportSizeLimitIncludesWhitespace() throws {
+        var wire = Data("null".utf8)
+        wire.append(Data(repeating: 0x20, count: 8192 - wire.count))
+        var parser = try StrictReportJSONParser(wire)
+        XCTAssertEqual(try parser.parse().canonical(), "null")
+        wire.append(0x20)
+        XCTAssertThrowsError(try StrictReportJSONParser(wire))
     }
 
     func testCanonicalizationUsesUtf16OrderAndPreservesUnicode() throws {
