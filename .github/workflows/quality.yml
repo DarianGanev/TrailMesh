@@ -420,7 +420,9 @@ jobs:
         run: |
           sudo xcode-select -s /Applications/Xcode_16.4.app/Contents/Developer
           swift --version
-      - name: Check the bundled vectors match the protocol contract
+      - &check-ios-fixtures
+        name: Check bundled iOS fixtures against the protocol
+        shell: bash
         run: |
           cmp ../../protocol/report-v1-vectors.json Tests/TrailMeshReportsTests/Fixtures/report-v1-vectors.json
           cmp ../../protocol/exchange-v1-vectors.json Tests/TrailMeshReportsTests/Fixtures/exchange-v1-vectors.json
@@ -476,14 +478,11 @@ jobs:
         with:
           name: TrailMesh-Rila-region
           path: ${{ runner.temp }}/Rila
-      - name: Check vectors and select simulator
+      - *check-ios-fixtures
+      - name: Select iPhone simulator
         id: simulator
         shell: bash
         run: |
-          cmp ../../protocol/report-v1-vectors.json Tests/TrailMeshReportsTests/Fixtures/report-v1-vectors.json
-          cmp ../../protocol/exchange-v1-vectors.json Tests/TrailMeshReportsTests/Fixtures/exchange-v1-vectors.json
-          cmp ../../protocol/relevance-v1-vectors.json Tests/TrailMeshReportsTests/Fixtures/relevance-v1-vectors.json
-          cmp ../../protocol/session-v1-profile.json Tests/TrailMeshReportsTests/Fixtures/session-v1-profile.json
           simulator_id="$(xcrun simctl list devices available --json | python3 -c '
           import json, sys
           devices = json.load(sys.stdin)["devices"]
@@ -610,14 +609,11 @@ jobs:
           test -n "$runtime_id"
           simulator_id="$(xcrun simctl create TrailMesh-iOS17 com.apple.CoreSimulator.SimDeviceType.iPhone-15 "$runtime_id")"
           echo "id=$simulator_id" >> "$GITHUB_OUTPUT"
+      - *check-ios-fixtures
       - name: Run report repository tests on iOS 17.0
         shell: bash
         run: |
           set -o pipefail
-          cmp ../../protocol/report-v1-vectors.json Tests/TrailMeshReportsTests/Fixtures/report-v1-vectors.json
-          cmp ../../protocol/exchange-v1-vectors.json Tests/TrailMeshReportsTests/Fixtures/exchange-v1-vectors.json
-          cmp ../../protocol/relevance-v1-vectors.json Tests/TrailMeshReportsTests/Fixtures/relevance-v1-vectors.json
-          cmp ../../protocol/session-v1-profile.json Tests/TrailMeshReportsTests/Fixtures/session-v1-profile.json
           export TEST_RUNNER_TRAILMESH_MAP_PACK="$RUNNER_TEMP/Rila/pack"
           export TEST_RUNNER_TRAILMESH_MAP_MANIFEST_SHA256="$(cat "$RUNNER_TEMP/Rila/manifest.sha256")"
           xcodebuild test -project Product/TrailMesh.xcodeproj -scheme TrailMesh \
