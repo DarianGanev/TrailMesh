@@ -44,7 +44,6 @@ struct ProbeLogEntry: Codable {
     }
 }
 
-/// Durable intention and per-peer progress. Endpoint IDs and authentication tokens are never saved.
 struct ProbeSessionState: Codable {
     let version: Int
     let sessionID: String
@@ -52,7 +51,7 @@ struct ProbeSessionState: Codable {
     var intendedActive: Bool
     var peers: [ProbePeerProgress]
     var records: [ProbeLogEntry]
-    // Optional fields keep previously saved v2 checkpoints readable.
+    // Older v2 checkpoints omit the eviction counters and skipped peers.
     var evictedRecords: Int?
     var skippedPeerSessionIDs: [String]?
 
@@ -105,8 +104,6 @@ struct ProbeSessionState: Codable {
         if entry.event == "unknown_peer_skipped_journal_full",
            let peerID = entry.fields["peer_session_id"] {
             if (skippedPeerSessionIDs ?? []).contains(peerID) { return }
-            // Bound the deduplication set too. After 64 unknown peers, count rather
-            // than record further skips; never repeatedly record an untracked ID.
             if (skippedPeerSessionIDs ?? []).count == 64 {
                 countEviction()
                 return
@@ -114,13 +111,12 @@ struct ProbeSessionState: Codable {
             skippedPeerSessionIDs = (skippedPeerSessionIDs ?? []) + [peerID]
         }
         records.append(entry)
+        // Keep evidence even if it puts the checkpoint over the validation limit.
         while records.count > 512,
               let index = records.firstIndex(where: { !Self.evidenceEvents.contains($0.event) }) {
             records.remove(at: index)
             countEviction()
         }
-        // If corrupt callers exceed the maximum possible 320 final/receipt records,
-        // checkpoint validation fails instead of silently discarding evidence.
     }
 
     private mutating func countEviction() {
@@ -134,7 +130,7 @@ struct ProbeSessionState: Codable {
 
     mutating func prepareLink(to id: String) throws {
         guard let index = peers.firstIndex(where: { $0.sessionID == id }) else { throw ProbeSessionError.unknownPeer }
-        // FINISH acknowledgement delivery belongs to the current link; durable DATA progress does not reset.
+        // A new link repeats FINISH but keeps completed DATA attempts.
         peers[index].localFinishAcknowledged = false
         peers[index].remoteFinishAcknowledgementDelivered = false
     }

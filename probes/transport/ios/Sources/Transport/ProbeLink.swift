@@ -1,7 +1,5 @@
 import Foundation
 
-/// One serialized journal owner is shared by all links. Its commit must finish
-/// before a link sends an acceptance acknowledgement.
 protocol ProbeLinkHost: AnyObject {
     var sessionState: ProbeSessionState? { get }
     var mayStartWork: Bool { get }
@@ -14,9 +12,6 @@ protocol ProbeLinkHost: AnyObject {
     func linkCompleted(_ link: ProbeLink)
 }
 
-/// All mutable protocol state and deadlines belong to this one reservation.
-/// SDK callbacks must be routed by endpoint; asynchronous completions additionally
-/// retain this instance, never a lookup of a replacement link.
 final class ProbeLink {
     typealias SendBytes = (Data, Int64, @escaping (Error?) -> Void) -> Void
     let reservation: ProbePeerReservation
@@ -228,8 +223,6 @@ final class ProbeLink {
 
     func receive(_ data: Data) {
         guard isLive, connected else { return }
-        // SDK delegates run directly on main. There is no application data queue;
-        // four links each process at most 256 callbacks and 8 KiB test payloads.
         guard inboundFrames < 256, data.count <= 8192 + 60 else { fail("link_frame_limit"); return }
         inboundFrames += 1
         do {
@@ -269,7 +262,7 @@ final class ProbeLink {
                                  "peer_session_id": remote, "expected_sha256": ForegroundFrame.digestHex(expected),
                                  "received_sha256": ForegroundFrame.hex(message.frame.digest), "success": "\(accepted)",
                                  "direction": incomingDirection], to: &next)
-            // Commit deduplication before acknowledging. A failed write never emits a positive ACK.
+            // Persist the receipt before the sender can see a positive ACK.
             guard host.commit(next), isLive else { return }
             if let peer = next.peer(remote), ProbeRecoveryPolicy.shouldRenewReciprocalDeadline(uniqueReceived: unique, peer: peer) {
                 armReciprocalProgressDeadline()

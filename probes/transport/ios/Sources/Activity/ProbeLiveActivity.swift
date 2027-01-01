@@ -1,7 +1,6 @@
 import ActivityKit
 import Foundation
 
-/// A locally started, visible session activity. It requests no push token or APNs entitlement.
 @available(iOS 16.1, *)
 final class ProbeLiveActivity {
     private var activity: Activity<ProbeActivityAttributes>?
@@ -51,7 +50,6 @@ final class ProbeLiveActivity {
 
     @available(iOS 16.2, *)
     static func endAllOwnedActivities() {
-        // Activity.activities is scoped to this app and this attributes type.
         let activities = Activity<ProbeActivityAttributes>.activities
         Task {
             for activity in activities { await activity.end(nil, dismissalPolicy: .immediate) }
