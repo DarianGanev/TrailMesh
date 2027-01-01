@@ -33,13 +33,10 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.maplibre.android.MapLibre
 import org.maplibre.android.camera.CameraPosition
-import org.maplibre.android.camera.CameraUpdateFactory
-import org.maplibre.android.geometry.LatLng
 import org.maplibre.android.geometry.LatLngBounds
 import org.maplibre.android.maps.MapLibreMap
 import org.maplibre.android.maps.MapLibreMapOptions
@@ -57,7 +54,6 @@ import org.trailmesh.app.maps.MapPoint
 import org.trailmesh.app.maps.MountainPlace
 import org.trailmesh.app.maps.MountainRegions
 import org.trailmesh.app.maps.NativeValhallaFactory
-import org.trailmesh.app.maps.OfflineMapViewport
 import org.trailmesh.app.maps.PlaceIndex
 import org.trailmesh.app.maps.RegionRouter
 import org.trailmesh.app.maps.RegionStore
@@ -240,34 +236,7 @@ class MainActivity : Activity() {
 
         scope.launch { region.state.collect(::render) }
         if (savedInstanceState == null && !showNearbyOnResume) {
-            val showMapCredit = !atlasPreferences.getBoolean("launch_map_credit_seen", false)
-            val launch = column().apply {
-                gravity = Gravity.CENTER
-                isClickable = true
-                setBackgroundColor(0xFF122D26.toInt())
-                addView(AtlasLaunchMark(this@MainActivity).apply {
-                    importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-                }, LinearLayout.LayoutParams(dp(176), dp(114)))
-                addView(label("Follow the trail", 17f, Color.WHITE, true),
-                    LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(12) })
-                if (showMapCredit) {
-                    addView(label("Map data © OpenStreetMap contributors", 14f, Color.WHITE).apply {
-                        gravity = Gravity.CENTER
-                        setPadding(dp(24), 0, dp(24), 0)
-                    }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(16) })
-                }
-            }
-            screen.addView(launch, FrameLayout.LayoutParams(-1, -1))
-            root.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
-            scope.launch {
-                delay(if (showMapCredit) 5000L else 1800L)
-                if (showMapCredit) atlasPreferences.edit().putBoolean("launch_map_credit_seen", true).apply()
-                screen.removeView(launch)
-                root.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
-                if (!isFinishing && !isDestroyed && !atlasPreferences.getBoolean("welcome_complete", false)) {
-                    atlas.showWelcome()
-                }
-            }
+            showLaunchScreen(screen)
         } else if (!showNearbyOnResume && !atlasPreferences.getBoolean("welcome_complete", false)) {
             root.post { if (!isFinishing && !isDestroyed) atlas.showWelcome() }
         }
@@ -500,16 +469,7 @@ class MainActivity : Activity() {
         fieldActionButtons = addMapControls(controls, top, state)
         updateInsets()
 
-        // Fit the valley between the heading and dock using the DEM's z12 projection.
-        val metrics = resources.displayMetrics
-        val width = (content.width.takeIf { it > 0 } ?: metrics.widthPixels) / metrics.density
-        val height = (content.height.takeIf { it > 0 } ?: metrics.heightPixels) / metrics.density
-        val scale = minOf((width - 132) / 355, (height - 240) / 714).coerceIn(.16f, 1f)
-        val mountain = region.selected
-        val initial = restoredCamera ?: CameraPosition.Builder()
-            .target(LatLng(mountain.latitude + .0001628 / scale, mountain.longitude))
-            .zoom(12 + kotlin.math.log2(2400.0 * scale / 512))
-            .build()
+        val initial = restoredCamera ?: initialMapCamera()
         restoredCamera = null
         try {
             MapLibre.getInstance(applicationContext)
@@ -550,41 +510,11 @@ class MainActivity : Activity() {
                 }
             })
             view.getMapAsync { map ->
-                if (mapView === view) {
-                    nativeMap = map
-                    map.setLatLngBoundsForCameraTarget(bounds(state))
-                    var viewport: OfflineMapViewport? = null
-                    fun updateViewport() {
-                        if (mapView !== view || view.width == 0 || view.height == 0) return
-                        val density = resources.displayMetrics.density.toDouble()
-                        val resizedViewport = OfflineMapViewport(
-                            state.extent, view.width / density, view.height / density,
-                        )
-                        viewport = resizedViewport
-                        map.setMinZoomPreference(resizedViewport.minimumZoom.coerceIn(0.0, map.maxZoomLevel))
-                        constrainMapCamera(map, resizedViewport)
-                    }
-                    view.addOnLayoutChangeListener { _, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom ->
-                        if (right - left != oldRight - oldLeft || bottom - top != oldBottom - oldTop) updateViewport()
-                    }
-                    map.addOnCameraMoveListener { if (mapView === view) positionStops(map) }
-                    map.addOnCameraIdleListener {
-                        if (mapView === view && !constrainMapCamera(map, viewport)) {
-                            fieldLayers?.fitPlaceLabels(map, view.width, view.height, resources.displayMetrics.density)
-                            renderMapHeading()
-                        }
-                    }
-                    updateViewport()
-                    map.setStyle(
-                        Style.Builder().fromJson(state.style)
-                            .withImage("hut-caption", mapCaption("Malyovitsa Hut", "1,976 m", right = true))
-                            .withImage("peak-caption", mapCaption("Malyovitsa Peak", "2,729 m"))
-                            .withImage("lake-caption", mapCaption("Elenino Lake"))
-                            .withImage("trailmesh-hut", requireNotNull(getDrawable(R.drawable.ic_map_hut)))
-                            .withImage("trailmesh-peak", requireNotNull(getDrawable(R.drawable.ic_map_peak))),
-                    ) { style ->
-                        if (mapView === view) prepareFieldMap(state, map, style)
-                    }
+                if (mapView !== view) return@getMapAsync
+                nativeMap = map
+                bindMapCamera(view, map, state)
+                map.setStyle(offlineStyle(state)) { style ->
+                    if (mapView === view) prepareFieldMap(state, map, style)
                 }
             }
         } catch (_: RuntimeException) {
@@ -598,19 +528,6 @@ class MainActivity : Activity() {
         header.visibility = View.VISIBLE
         updateInsets()
         showPanel("The map didn’t open", "${region.selected.name} is saved on this phone.", "Try again") { render(state) }
-    }
-
-    private fun constrainMapCamera(map: MapLibreMap, viewport: OfflineMapViewport?): Boolean {
-        viewport ?: return false
-        val camera = map.cameraPosition
-        val target = camera.target ?: return false
-        val zoom = maxOf(camera.zoom, map.minZoomLevel)
-        val center = viewport.center(target.latitude, target.longitude, zoom)
-        if (kotlin.math.abs(center.latitude - target.latitude) < 1e-7 &&
-            kotlin.math.abs(center.longitude - target.longitude) < 1e-7 && zoom == camera.zoom
-        ) return false
-        map.moveCamera(CameraUpdateFactory.newLatLngZoom(LatLng(center.latitude, center.longitude), zoom))
-        return true
     }
 
     internal fun LinearLayout.addDivider(horizontal: Boolean) {
@@ -665,46 +582,6 @@ class MainActivity : Activity() {
         mapRegionHeading?.visibility = if (place == null) View.GONE else View.VISIBLE
         mapHeading?.text = place?.name ?: mapRegionHeading?.text
         mapHeading?.textSize = if (place == null) 32f else 34f
-    }
-
-    // The offline glyph pack only includes the regular face.
-    private fun mapCaption(name: String, height: String? = null, right: Boolean = false): android.graphics.Bitmap {
-        val scale = resources.displayMetrics.density
-        val lake = height == null
-        val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
-            typeface = if (lake) android.graphics.Typeface.create("serif", 2) else android.graphics.Typeface.DEFAULT_BOLD
-            textSize = if (lake) 15f else 14f
-            color = if (lake) 0xff296881.toInt() else 0xff10293a.toInt()
-            textAlign = if (right) android.graphics.Paint.Align.RIGHT else android.graphics.Paint.Align.LEFT
-            setShadowLayer(2f, 0f, 0f, Color.WHITE)
-        }
-        val width = kotlin.math.ceil(paint.measureText(name)).toInt() + 6
-        val bitmap = android.graphics.Bitmap.createBitmap(resources.displayMetrics, dp(width), dp(if (lake) 22 else 36),
-            android.graphics.Bitmap.Config.ARGB_8888)
-        val canvas = android.graphics.Canvas(bitmap)
-        canvas.scale(scale, scale)
-        val x = if (right) width - 3f else 3f
-        canvas.drawText(name, x, if (lake) 16f else 15f, paint)
-        if (height != null) {
-            paint.typeface = android.graphics.Typeface.create("sans-serif-medium", 0)
-            paint.textSize = 12f
-            canvas.drawText(height, x, 30f, paint)
-        }
-        return bitmap
-    }
-
-    private fun applyLayers() {
-        val style = nativeMap?.style ?: return
-        fun toggle(key: String, vararg ids: String) {
-            val value = if (atlasPreferences.getBoolean(key, true)) "visible" else "none"
-            val extras = (region.state.value as? ExploreRegionState.Ready)?.maps.orEmpty().drop(1)
-            ids.flatMap { base -> listOf(base) + extras.map { "$base:${it.manifest.id}" } }.forEach { id ->
-                style.getLayer(id)?.setProperties(org.maplibre.android.style.layers.PropertyFactory.visibility(value))
-            }
-        }
-        toggle("terrain", "mountain-relief", "malyovitsa-contours")
-        toggle("peaks", "peaks", "peak-caption")
-        toggle("reports", "field-report-points", "report-mark", "field-report-selection-ring")
     }
 
     private fun prepareFieldMap(state: ExploreRegionState.Ready, map: MapLibreMap, style: Style) {
