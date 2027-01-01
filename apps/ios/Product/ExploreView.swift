@@ -50,7 +50,7 @@ struct ExploreView: View {
     @State var nearby = FieldNearbySession()
     @State var pickerNotice: String?
     @State var pickCenterRequest: UUID?
-    @State private var reportNotice: String?
+    @State var reportNotice: String?
     private struct MarkerRefresh: Equatable {
         let styleURL: URL
         let revision: UUID
@@ -68,8 +68,13 @@ struct ExploreView: View {
     @State private var initialMapCheckComplete = false
     @State var showingSettings = false
     @State private var showCatalogAfterWelcome = false
-    @State private var replayAfterSettings = false
-    @State private var openReportsAfterSettings = false
+    private enum SettingsDestination {
+        case welcome, reports
+        #if TRAILMESH_DEVELOPMENT
+        case diagnostics
+        #endif
+    }
+    @State private var afterSettings: SettingsDestination?
     @State private var needsMapForNearby = false
     @AppStorage("trailmesh.launchMapCreditSeen") private var launchMapCreditSeen = false
     @State var showingSearch = false
@@ -89,7 +94,6 @@ struct ExploreView: View {
     #if TRAILMESH_DEVELOPMENT
     @StateObject private var diagnostics = ReportDevelopmentModel()
     @State private var showingDiagnostics = false
-    @State private var openDiagnosticsAfterSettings = false
     #endif
 
     var body: some View {
@@ -190,10 +194,10 @@ struct ExploreView: View {
             .sheet(isPresented: $showingSettings, onDismiss: completeSettingsAction) {
                 AtlasSettings(appearance: $appearance, model: model, location: location,
                               openWalkthrough: {
-                                  replayAfterSettings = true
+                                  afterSettings = .welcome
                                   showingSettings = false
                               }, openReports: {
-                                  openReportsAfterSettings = true
+                                  afterSettings = .reports
                                   showingSettings = false
                               }, showRegion: showRegionOnMap, hiking: route.navigating, openDiagnostics: settingsDiagnosticsAction)
 
@@ -244,7 +248,7 @@ struct ExploreView: View {
     private var settingsDiagnosticsAction: (() -> Void)? {
         #if TRAILMESH_DEVELOPMENT
         return {
-            openDiagnosticsAfterSettings = true
+            afterSettings = .diagnostics
             showingSettings = false
         }
         #else
@@ -253,19 +257,14 @@ struct ExploreView: View {
     }
 
     private func completeSettingsAction() {
+        guard let destination = afterSettings else { return }
+        afterSettings = nil
+        switch destination {
+        case .welcome: showingWelcome = true
+        case .reports: openReports()
         #if TRAILMESH_DEVELOPMENT
-        if openDiagnosticsAfterSettings {
-            openDiagnosticsAfterSettings = false
-            showingDiagnostics = true
-            return
-        }
+        case .diagnostics: showingDiagnostics = true
         #endif
-        if replayAfterSettings {
-            replayAfterSettings = false
-            showingWelcome = true
-        } else if openReportsAfterSettings {
-            openReportsAfterSettings = false
-            openReports()
         }
     }
 
@@ -347,7 +346,7 @@ struct ExploreView: View {
         centerMap(on: point)
     }
 
-    private var pickingMapPoint: Bool { pickingReportLocation || pickingNearbyArea }
+    var pickingMapPoint: Bool { pickingReportLocation || pickingNearbyArea }
 
     private func synchronizeNearbyForeground() {
         let active = scenePhase == .active
@@ -381,7 +380,6 @@ struct ExploreView: View {
 
     private func mapPage(_ resources: ExploreMapResources) -> some View {
         let mapLoaded = loadedStyleURL == resources.styleURL
-        let showingPreferences = showingLayers || showingSettings || showingRoutes || confirmingEndHike
         return ZStack {
             GeometryReader { proxy in
                 InteractiveRilaMap(
@@ -434,113 +432,10 @@ struct ExploreView: View {
             .ignoresSafeArea()
         }
         .overlay(alignment: .top) {
-            if showingPreferences {
-                Color.clear
-                    .contentShape(Rectangle())
-                    .ignoresSafeArea()
-                    .onTapGesture {
-                        showingSettings = false
-                        showingLayers = false
-                    }
-            } else if showingPlaceDetails, let place = selectedPlace {
-                placeNavigation(place)
-            } else if route.result != nil && !route.navigating && !pickingMapPoint {
-                previewNavigation
-            } else if route.navigating && !pickingMapPoint {
-                hikeNavigation
-            } else if !pickingMapPoint && route.result == nil {
-                mapHeading(resources)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .opacity(mapLoaded ? 1 : 0)
-                .accessibilityHidden(!mapLoaded)
-                .padding(.leading, 16)
-                .padding(.trailing, 72)
-                .padding(.top, 8)
-                .padding(.bottom, 35)
-                .background(alignment: .top) {
-                    LinearGradient(colors: [AtlasStyle.mapWash.opacity(0.96), .clear],
-                                   startPoint: .top, endPoint: .bottom)
-                        .ignoresSafeArea(edges: .top)
-                        .allowsHitTesting(false)
-                }
-                .allowsHitTesting(false)
-            }
+            mapHeader(resources, mapLoaded: mapLoaded)
         }
-        .overlay(alignment: .topTrailing) {
-            if !showingPreferences && !pickingMapPoint && !showingPlaceDetails && route.result == nil {
-                mapTool("Settings", icon: "slider.horizontal.3") { showingSettings = true }
-                    .exploreGlass(in: Circle())
-                    .padding(.trailing, 16)
-                    .padding(.top, 4)
-            }
-        }
-        .overlay(alignment: .bottom) {
-            VStack(alignment: .leading, spacing: 10) {
-                if !showingPreferences && !pickingMapPoint && route.result != nil && (!route.navigating || showingHikePanel) {
-                    mapTools(mapLoaded: mapLoaded)
-                        .frame(maxWidth: .infinity, alignment: .trailing)
-                        .padding(.bottom, 18)
-                }
-                if !mapLoaded {
-                    ProgressView("Opening map…")
-                        .padding(12)
-                        .background(.regularMaterial, in: Capsule())
-                }
-                if pickingMapPoint {
-                    mapPickerControls
-                } else if let result = route.result {
-                    if route.navigating && !showingHikePanel {
-                        mapHomeActions(mapLoaded: mapLoaded)
-                            .padding(.horizontal, 4)
-                            .padding(.bottom, 22)
-                    } else {
-                        routeControls(result)
-                    }
-                }
-                if let locationNotice, !pickingMapPoint {
-                    HStack {
-                        Text(locationNotice).font(.subheadline)
-                        Spacer(minLength: 0)
-                        Button {
-                            self.locationNotice = nil
-                        } label: {
-                            Image(systemName: "xmark").frame(width: 44, height: 44)
-                        }
-                        .accessibilityLabel("Dismiss location message")
-                    }
-                    .padding(.leading, 12)
-                    .background(.background, in: RoundedRectangle(cornerRadius: 16))
-                }
-                if let reportNotice, !pickingMapPoint {
-                    Text(reportNotice)
-                        .font(.subheadline)
-                        .padding(12)
-                        .background(.background, in: RoundedRectangle(cornerRadius: 12))
-                        .accessibilityAddTraits(.updatesFrequently)
-                        .onTapGesture { self.reportNotice = nil }
-                }
-                if !pickingMapPoint {
-                    if !showingPreferences && route.result == nil {
-                        mapHomeActions(mapLoaded: mapLoaded)
-                            .padding(.horizontal, 4)
-                            .padding(.bottom, 22)
-                        mapTabs
-                            .disabled(!mapLoaded)
-                    } else if route.navigating && !showingHikePanel {
-                        mapTabs
-                            .padding(.top, -6)
-                            .frame(maxWidth: .infinity, alignment: .trailing)
-                            .disabled(!mapLoaded)
-                    }
-                }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 12)
-            .padding(.bottom, 12)
-            .opacity(showingPlaceDetails || showingPreferences ? 0 : 1)
-            .allowsHitTesting(!showingPlaceDetails && !showingPreferences)
-            .accessibilityHidden(showingPlaceDetails || showingPreferences)
-        }
+        .overlay(alignment: .topTrailing) { mapSettings }
+        .overlay(alignment: .bottom) { mapFooter(mapLoaded: mapLoaded) }
         .ignoresSafeArea(.container, edges: .bottom)
         .task(id: MarkerRefresh(styleURL: resources.styleURL, revision: markerRevision,
                                 foreground: scenePhase != .background)) {
