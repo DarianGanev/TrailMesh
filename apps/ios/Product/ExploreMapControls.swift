@@ -6,6 +6,122 @@ import TrailMeshMaps
 import TrailMeshReports
 
 extension ExploreView {
+    private var showingPreferences: Bool {
+        showingLayers || showingSettings || showingRoutes || confirmingEndHike
+    }
+
+    @ViewBuilder
+    func mapHeader(_ resources: ExploreMapResources, mapLoaded: Bool) -> some View {
+        if showingPreferences {
+            Color.clear
+                .contentShape(Rectangle())
+                .ignoresSafeArea()
+                .onTapGesture {
+                    showingSettings = false
+                    showingLayers = false
+                }
+        } else if showingPlaceDetails, let place = selectedPlace {
+            placeNavigation(place)
+        } else if route.result != nil && !route.navigating && !pickingMapPoint {
+            previewNavigation
+        } else if route.navigating && !pickingMapPoint {
+            hikeNavigation
+        } else if !pickingMapPoint && route.result == nil {
+            mapHeading(resources)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .opacity(mapLoaded ? 1 : 0)
+                .accessibilityHidden(!mapLoaded)
+                .padding(.leading, 16)
+                .padding(.trailing, 72)
+                .padding(.top, 8)
+                .padding(.bottom, 35)
+                .background(alignment: .top) {
+                    LinearGradient(colors: [AtlasStyle.mapWash.opacity(0.96), .clear],
+                                   startPoint: .top, endPoint: .bottom)
+                        .ignoresSafeArea(edges: .top)
+                        .allowsHitTesting(false)
+                }
+                .allowsHitTesting(false)
+        }
+    }
+
+    @ViewBuilder
+    var mapSettings: some View {
+        if !showingPreferences && !pickingMapPoint && !showingPlaceDetails && route.result == nil {
+            settingsButton
+                .padding(.trailing, 16)
+                .padding(.top, 4)
+        }
+    }
+
+    func mapFooter(mapLoaded: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            if !showingPreferences && !pickingMapPoint && route.result != nil && (!route.navigating || showingHikePanel) {
+                mapTools(mapLoaded: mapLoaded)
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+                    .padding(.bottom, 18)
+            }
+            if !mapLoaded {
+                ProgressView("Opening map…")
+                    .padding(12)
+                    .background(.regularMaterial, in: Capsule())
+            }
+            if pickingMapPoint {
+                mapPickerControls
+            } else if let result = route.result {
+                if route.navigating && !showingHikePanel {
+                    mapHomeActions(mapLoaded: mapLoaded)
+                        .padding(.horizontal, 4)
+                        .padding(.bottom, 22)
+                } else {
+                    routeControls(result)
+                }
+            }
+            if let locationNotice, !pickingMapPoint {
+                HStack {
+                    Text(locationNotice).font(.subheadline)
+                    Spacer(minLength: 0)
+                    Button {
+                        self.locationNotice = nil
+                    } label: {
+                        Image(systemName: "xmark").frame(width: 44, height: 44)
+                    }
+                    .accessibilityLabel("Dismiss location message")
+                }
+                .padding(.leading, 12)
+                .background(.background, in: RoundedRectangle(cornerRadius: 16))
+            }
+            if let reportNotice, !pickingMapPoint {
+                Text(reportNotice)
+                    .font(.subheadline)
+                    .padding(12)
+                    .background(.background, in: RoundedRectangle(cornerRadius: 12))
+                    .accessibilityAddTraits(.updatesFrequently)
+                    .onTapGesture { self.reportNotice = nil }
+            }
+            if !pickingMapPoint {
+                if !showingPreferences && route.result == nil {
+                    mapHomeActions(mapLoaded: mapLoaded)
+                        .padding(.horizontal, 4)
+                        .padding(.bottom, 22)
+                    mapTabs
+                        .disabled(!mapLoaded)
+                } else if route.navigating && !showingHikePanel {
+                    mapTabs
+                        .padding(.top, -6)
+                        .frame(maxWidth: .infinity, alignment: .trailing)
+                        .disabled(!mapLoaded)
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 12)
+        .padding(.bottom, 12)
+        .opacity(showingPlaceDetails || showingPreferences ? 0 : 1)
+        .allowsHitTesting(!showingPlaceDetails && !showingPreferences)
+        .accessibilityHidden(showingPlaceDetails || showingPreferences)
+    }
+
     var routeOriginSummary: String {
         let start = routeStart?.displayName ?? "Current location"
         return ([start] + routeStops.map(\.displayName) + [routeEnd?.displayName ?? route.destination]).joined(separator: " → ")
@@ -16,7 +132,7 @@ extension ExploreView {
             .exploreGlass(in: Circle())
     }
 
-    var previewNavigation: some View {
+    private var previewNavigation: some View {
         HStack {
             Spacer()
             settingsButton
@@ -25,7 +141,7 @@ extension ExploreView {
         .padding(.top, 4)
     }
 
-    func placeNavigation(_ place: Place) -> some View {
+    private func placeNavigation(_ place: Place) -> some View {
         let saved = bookmarks.contains(place.id)
         return HStack {
             mapTool("Back to map", icon: "chevron.left") { showingPlaceDetails = false }.exploreGlass(in: Circle())
@@ -40,7 +156,7 @@ extension ExploreView {
         .padding(.top, 4)
     }
 
-    var hikeNavigation: some View {
+    private var hikeNavigation: some View {
         HStack(alignment: .top) {
             VStack(alignment: .leading, spacing: 4) {
                 Text(routeEnd?.displayName ?? route.destination)
@@ -56,7 +172,7 @@ extension ExploreView {
         .padding(.top, 4)
     }
 
-    func mapHeading(_ resources: ExploreMapResources) -> some View {
+    private func mapHeading(_ resources: ExploreMapResources) -> some View {
         let manifest = resources.region.manifest
         let region = manifest.id == RilaRegion.id ? "Rila" : manifest.name
         return VStack(alignment: .leading, spacing: 3) {
@@ -100,7 +216,7 @@ extension ExploreView {
         .buttonStyle(.plain)
     }
 
-    func mapHomeActions(mapLoaded: Bool) -> some View {
+    private func mapHomeActions(mapLoaded: Bool) -> some View {
         let search = Button { showingSearch = true } label: {
             Label("Search", systemImage: "magnifyingglass")
                 .font(.callout.weight(.medium))
@@ -137,7 +253,7 @@ extension ExploreView {
         }
     }
 
-    var mapTabs: some View {
+    private var mapTabs: some View {
         HStack(spacing: 0) {
             mapTab("Map", "map", selected: true) { selectedPlace = nil }
             mapTab("Reports", "message", action: openReports)
@@ -167,7 +283,7 @@ extension ExploreView {
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
-    func mapTools(mapLoaded: Bool) -> some View {
+    private func mapTools(mapLoaded: Bool) -> some View {
         VStack(spacing: 0) {
             mapTool("Map layers", icon: "square.3.layers.3d") { showingLayers = true }
             toolDivider
@@ -245,7 +361,7 @@ extension ExploreView {
         return route.turnInstruction ?? "Follow the trail shown on the map"
     }
 
-    var mapPickerControls: some View {
+    private var mapPickerControls: some View {
         mapControlPanel {
             HStack {
                 Button(action: leavePointPicker) {

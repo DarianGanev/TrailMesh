@@ -75,7 +75,7 @@ final class AtlasUITests: XCTestCase {
         let gradeThree = app.buttons["Grade 3"]
         XCTAssertFalse(gradeThree.exists)
         let findRoute = app.buttons["Preview route"]
-        XCTAssertTrue(findRoute.exists)
+        waitForSheet(app, footer: findRoute)
         let bottomGap = app.frame.maxY - findRoute.frame.maxY
         XCTAssertGreaterThanOrEqual(bottomGap, 8)
         XCTAssertLessThanOrEqual(bottomGap, 38, "Avoid doubling the home indicator inset")
@@ -300,6 +300,7 @@ final class AtlasUITests: XCTestCase {
         compose.tap()
         let pin = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Choose a point on the map")).firstMatch
         XCTAssertTrue(pin.waitForExistence(timeout: 8))
+        waitForSheet(app, footer: app.buttons["Save report"])
         capture("cairn-compose")
         if !pin.isHittable { app.scrollViews.firstMatch.swipeUp() }
         pin.tap()
@@ -362,6 +363,18 @@ final class AtlasUITests: XCTestCase {
         XCTAssertTrue(start.waitForExistence(timeout: 5))
         app.buttons["Skip tour"].tap()
         XCTAssertTrue(start.waitForNonExistence(timeout: 5))
+
+        let settings = app.buttons["Settings"]
+        XCTAssertTrue(settings.waitForExistence(timeout: 8))
+        settings.tap()
+        let replay = app.buttons["Welcome tour"]
+        XCTAssertTrue(replay.waitForExistence(timeout: 8))
+        if !replay.isHittable { app.scrollViews.firstMatch.swipeUp() }
+        replay.tap()
+        XCTAssertTrue(start.waitForExistence(timeout: 8))
+        app.buttons["Skip tour"].tap()
+        XCTAssertTrue(start.waitForNonExistence(timeout: 8))
+        XCTAssertTrue(settings.waitForExistence(timeout: 8))
     }
 
     @MainActor
@@ -389,6 +402,25 @@ final class AtlasUITests: XCTestCase {
         visibleClose.tap()
         let gone = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: close)
         XCTAssertEqual(XCTWaiter.wait(for: [gone], timeout: 8), .completed)
+    }
+
+    @MainActor
+    private func waitForSheet(_ app: XCUIApplication, footer: XCUIElement) {
+        // A sheet can expose its controls while it is still sliding into place.
+        let screen = app.frame
+        let deadline = Date().addingTimeInterval(5)
+        var previous = CGRect.null
+        repeat {
+            if footer.exists {
+                let frame = footer.frame
+                if !frame.isEmpty && screen.contains(frame) && frame == previous { return }
+                previous = frame
+            } else {
+                previous = .null
+            }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.15))
+        } while Date() < deadline
+        XCTFail("Sheet footer did not settle on screen: \(footer), last frame \(previous)")
     }
 
     @MainActor
