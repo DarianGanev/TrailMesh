@@ -6,18 +6,6 @@ import TrailMeshMaps
 import TrailMeshReports
 
 struct ExploreView: View {
-    enum ReportDestination: Identifiable {
-        case list, compose, details(StoredReport), routeReports
-        var id: String {
-            switch self {
-            case .list: "reports"
-            case .compose: "compose"
-            case .routeReports: "route-reports"
-            case .details(let report): report.bundleID
-            }
-        }
-    }
-
     @State private var model = ExploreModel.forLaunch()
     @State var route = ExploreRoute()
     @State var location = ExploreLocation()
@@ -42,7 +30,7 @@ struct ExploreView: View {
     @State var locating = false
     @State var locationNotice: String?
     @State var reports = ExploreReports()
-    @State private var reportDraft = ExploreReportDraft()
+    @State var reportDraft = ExploreReportDraft()
     @State var reportDestination: ReportDestination?
     @State var pickingReportLocation = false
     @State var pickingNearbyArea = false
@@ -57,7 +45,7 @@ struct ExploreView: View {
         let foreground: Bool
     }
 
-    @State private var markerRevision = UUID()
+    @State var markerRevision = UUID()
     @State var reportClock = Date.now
     @State private var showingOfflineMaps = false
     @Environment(\.scenePhase) private var scenePhase
@@ -282,68 +270,6 @@ struct ExploreView: View {
     var reportCoverage: DownloadedCoverage? {
         if case .ready(let resources) = model.state { return resources.coverage }
         return nil
-    }
-
-    func openReports() {
-        reportNotice = nil
-        reportDestination = .list
-    }
-
-    @ViewBuilder
-    private func reportSheet(_ destination: ReportDestination) -> some View {
-        switch destination {
-        case .list:
-            let coverage = reportCoverage
-            let compose: (() -> Void)? = coverage.map { _ in
-                {
-                    reportDraft = ExploreReportDraft()
-                    reportDestination = .compose
-                }
-            }
-            let showOnMap: ((StoredReport) -> Void)? = coverage.map { _ in
-                { report in showReportOnMap(report) }
-            }
-            ExploreReportsList(entries: reports, coverage: coverage, compose: compose, onMap: showOnMap) {
-                markerRevision = UUID()
-            }
-            .atlasPresentation(0.56)
-        case .compose:
-            if let coverage = reportCoverage {
-                ExploreReportComposer(form: reportDraft, reports: reports, location: location, coverage: coverage) {
-                    reportDestination = nil
-                    pickerNotice = nil
-                    pickingReportLocation = true
-                } saved: { point in
-                    reportDestination = nil
-                    reportNotice = "Report saved on this phone."
-                    centerMap(on: point)
-                    markerRevision = UUID()
-                } refreshMarkers: {
-                    markerRevision = UUID()
-                }
-                .atlasPresentation(0.74, fit: false)
-            }
-        case .details(let report):
-            ExploreReportDetails(report: report).atlasPresentation(0.53)
-        case .routeReports:
-            if let coverage = reportCoverage, let result = route.result {
-                ExploreScopedReports(
-                    title: "Reports along the route", coverage: coverage,
-                    context: (try? result.reportRelevance()).map { RelevanceContext(route: $0) },
-                    receiptRevision: nearby.receiptRevision,
-                    onMap: showReportOnMap
-                )
-                .atlasPresentation(0.53)
-            }
-        }
-    }
-
-    private func showReportOnMap(_ report: StoredReport) {
-        reportDestination = nil
-        showingPlaceDetails = false
-        if route.navigating { followsHikePosition = false }
-        let point = MapPoint(latE7: report.latitude, lonE7: report.longitude)
-        centerMap(on: point)
     }
 
     var pickingMapPoint: Bool { pickingReportLocation || pickingNearbyArea }
