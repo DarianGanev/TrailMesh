@@ -388,13 +388,7 @@ jobs:
           test "$(/usr/libexec/PlistBuddy -c 'Print NSExtension:NSExtensionPointIdentifier' "$widget/Info.plist")" = 'com.apple.widgetkit-extension'
           xcrun lipo -archs "$widget/TrailMeshSessionWidget" | grep -qw arm64
 
-          package_dir="$RUNNER_TEMP/TrailMeshDevicePackage"
-          output_dir="$RUNNER_TEMP/TrailMeshDeviceOutput"
-          mkdir -p "$package_dir/Payload" "$output_dir"
-          ditto "$app" "$package_dir/Payload/TrailMeshTransportProbe.app"
-          (cd "$package_dir" && ditto -c -k --sequesterRsrc --keepParent Payload "$output_dir/TrailMeshTransportProbe-unsigned.ipa")
-          unzip -t "$output_dir/TrailMeshTransportProbe-unsigned.ipa"
-          (cd "$output_dir" && shasum -a 256 TrailMeshTransportProbe-unsigned.ipa > SHA256SUMS.txt)
+          bash "$GITHUB_WORKSPACE/tools/ci/package_ipa.sh" "$app" TrailMeshDevice TrailMeshTransportProbe
       - name: Upload iPhone package for AltStore signing
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -505,17 +499,8 @@ jobs:
       - name: Run report repository tests on iPhone simulator
         shell: bash
         run: |
-          set -o pipefail
-          export TEST_RUNNER_TRAILMESH_MAP_PACK="$RUNNER_TEMP/Rila/pack"
-          export TEST_RUNNER_TRAILMESH_MAP_MANIFEST_SHA256="$(cat "$RUNNER_TEMP/Rila/manifest.sha256")"
-          xcodebuild test -project Product/TrailMesh.xcodeproj -scheme TrailMesh \
-            -destination "platform=iOS Simulator,id=${{ steps.simulator.outputs.id }}" \
-            -derivedDataPath "$RUNNER_TEMP/TrailMeshProductTests" \
-            -resultBundlePath "$RUNNER_TEMP/TrailMeshMapTests.xcresult" \
-            ARCHS=arm64 CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO \
-            | tee "$RUNNER_TEMP/trailmesh-simulator-test.log"
-          grep -Eq 'Executed [1-9][0-9]* tests?, with 0 failures' "$RUNNER_TEMP/trailmesh-simulator-test.log"
-          grep -Eq 'testRealGraphColdOpenRouteAndSnapshot.*passed' "$RUNNER_TEMP/trailmesh-simulator-test.log"
+          bash ../../tools/ci/test_ios_repository.sh "${{ steps.simulator.outputs.id }}" TrailMeshProductTests trailmesh-simulator-test.log \
+            -resultBundlePath "$RUNNER_TEMP/TrailMeshMapTests.xcresult"
       - name: Reopen the saved region after stopping the app process
         shell: bash
         run: |
@@ -613,16 +598,7 @@ jobs:
       - name: Run report repository tests on iOS 17.0
         shell: bash
         run: |
-          set -o pipefail
-          export TEST_RUNNER_TRAILMESH_MAP_PACK="$RUNNER_TEMP/Rila/pack"
-          export TEST_RUNNER_TRAILMESH_MAP_MANIFEST_SHA256="$(cat "$RUNNER_TEMP/Rila/manifest.sha256")"
-          xcodebuild test -project Product/TrailMesh.xcodeproj -scheme TrailMesh \
-            -destination "platform=iOS Simulator,id=${{ steps.simulator.outputs.id }}" \
-            -derivedDataPath "$RUNNER_TEMP/TrailMeshProductMinimum" \
-            ARCHS=arm64 CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO \
-            | tee "$RUNNER_TEMP/trailmesh-ios17-test.log"
-          grep -Eq 'Executed [1-9][0-9]* tests?, with 0 failures' "$RUNNER_TEMP/trailmesh-ios17-test.log"
-          grep -Eq 'testRealGraphColdOpenRouteAndSnapshot.*passed' "$RUNNER_TEMP/trailmesh-ios17-test.log"
+          bash ../../tools/ci/test_ios_repository.sh "${{ steps.simulator.outputs.id }}" TrailMeshProductMinimum trailmesh-ios17-test.log
 
   ios-product-package:
     name: Unsigned iPhone product package
@@ -658,11 +634,7 @@ jobs:
           test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$app/Info.plist")" = "${version%%-*}"
           test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleVersion' "$app/Info.plist")" = "$build"
           xcrun lipo -archs "$app/TrailMesh" | grep -qw arm64
-          mkdir -p "$RUNNER_TEMP/TrailMeshProductPackage/Payload" "$RUNNER_TEMP/TrailMeshProductOutput"
-          ditto "$app" "$RUNNER_TEMP/TrailMeshProductPackage/Payload/TrailMesh.app"
-          (cd "$RUNNER_TEMP/TrailMeshProductPackage" && ditto -c -k --sequesterRsrc --keepParent Payload "$RUNNER_TEMP/TrailMeshProductOutput/TrailMeshProduct-unsigned.ipa")
-          unzip -t "$RUNNER_TEMP/TrailMeshProductOutput/TrailMeshProduct-unsigned.ipa"
-          (cd "$RUNNER_TEMP/TrailMeshProductOutput" && shasum -a 256 TrailMeshProduct-unsigned.ipa > SHA256SUMS.txt)
+          bash "$GITHUB_WORKSPACE/tools/ci/package_ipa.sh" "$app" TrailMeshProduct TrailMeshProduct
       - name: Upload unsigned product for signing
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
