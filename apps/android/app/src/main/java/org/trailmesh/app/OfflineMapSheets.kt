@@ -185,6 +185,8 @@ internal fun MainActivity.showOfflineMaps(back: (() -> Unit)? = null) {
     } else if (region.fieldRouteSession.following) {
         sheet.note("End your hike before changing regions.")
     }
+    sheet.setting("Online world map", icon = R.drawable.cairn_map,
+        subtitle = "OpenStreetMap · Uses internet data") { atlas.showWorldMap() }
     sheet.row("Map data and licences") { sheet.dialog.dismiss(); showMapCredits(reopen) }
     sheet.show()
 }

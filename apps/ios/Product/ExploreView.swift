@@ -174,7 +174,7 @@ struct ExploreView: View {
                     .presentationBackground(AtlasStyle.surface)
                     .presentationBackgroundInteraction(.enabled)
                     .presentationDragIndicator(.hidden)
-                    .presentationDetents([.height(276), .large])
+                    .presentationDetents([.height(350), .large])
             }
             .sheet(isPresented: $showingOfflineMaps) {
                 AtlasOfflineMaps(model: model, showOnMap: showRegionOnMap, hiking: route.navigating).atlasPresentation(0.42)

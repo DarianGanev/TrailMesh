@@ -1,7 +1,7 @@
 package org.trailmesh.app
 
 import org.maplibre.android.camera.CameraPosition
-import org.maplibre.android.camera.CameraUpdateFactory
+import org.maplibre.android.geometry.LatLngBounds
 import org.maplibre.android.geometry.LatLng
 import org.maplibre.android.maps.MapLibreMap
 import org.maplibre.android.maps.MapView
@@ -22,40 +22,47 @@ internal fun MainActivity.initialMapCamera(): CameraPosition {
 }
 
 internal fun MainActivity.bindMapCamera(view: MapView, map: MapLibreMap, state: ExploreRegionState.Ready) {
-    map.setLatLngBoundsForCameraTarget(bounds(state))
     var viewport: OfflineMapViewport? = null
+    var lastZoom = Double.NaN
+    fun updateBounds() {
+        val area = viewport ?: return
+        val zoom = map.cameraPosition.zoom
+        if (zoom == lastZoom) return
+        lastZoom = zoom
+
+        // Limit the center during the gesture so the visible edges stop at the pack boundary.
+        val extent = state.extent
+        val ne = area.center(extent.north / 1e7, extent.east / 1e7, zoom)
+        val sw = area.center(extent.south / 1e7, extent.west / 1e7, zoom)
+        map.setLatLngBoundsForCameraTarget(LatLngBounds.from(
+            ne.latitude, ne.longitude, sw.latitude, sw.longitude,
+        ))
+    }
+
     fun updateViewport() {
         if (mapView !== view || view.width == 0 || view.height == 0) return
         val density = resources.displayMetrics.density.toDouble()
-        val resizedViewport = OfflineMapViewport(
-            state.extent, view.width / density, view.height / density,
-        )
-        viewport = resizedViewport
-        map.setMinZoomPreference(resizedViewport.minimumZoom.coerceIn(0.0, map.maxZoomLevel))
-        constrainMapCamera(map, resizedViewport)
+        val area = OfflineMapViewport(state.extent, view.width / density, view.height / density)
+        viewport = area
+        lastZoom = Double.NaN
+        map.setMinZoomPreference(area.minimumZoom.coerceIn(0.0, map.maxZoomLevel))
+        updateBounds()
     }
     view.addOnLayoutChangeListener { _, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom ->
         if (right - left != oldRight - oldLeft || bottom - top != oldBottom - oldTop) updateViewport()
     }
-    map.addOnCameraMoveListener { if (mapView === view) positionStops(map) }
+    map.addOnCameraMoveListener {
+        if (mapView === view) {
+            updateBounds()
+            positionStops(map)
+        }
+    }
     map.addOnCameraIdleListener {
-        if (mapView === view && !constrainMapCamera(map, viewport)) {
+        if (mapView === view) {
+            updateBounds()
             fieldLayers?.fitPlaceLabels(map, view.width, view.height, resources.displayMetrics.density)
             renderMapHeading()
         }
     }
     updateViewport()
-}
-
-private fun constrainMapCamera(map: MapLibreMap, viewport: OfflineMapViewport?): Boolean {
-    viewport ?: return false
-    val camera = map.cameraPosition
-    val target = camera.target ?: return false
-    val zoom = maxOf(camera.zoom, map.minZoomLevel)
-    val center = viewport.center(target.latitude, target.longitude, zoom)
-    if (kotlin.math.abs(center.latitude - target.latitude) < 1e-7 &&
-        kotlin.math.abs(center.longitude - target.longitude) < 1e-7 && zoom == camera.zoom
-    ) return false
-    map.moveCamera(CameraUpdateFactory.newLatLngZoom(LatLng(center.latitude, center.longitude), zoom))
-    return true
 }
