@@ -236,8 +236,9 @@ internal class FieldRoutes(
         currentPanel = null
         followButton = null
         matching?.cancel()
+        if (!following) end()
         present(null)
-        if (following) mapGuidance(instruction) else end()
+        if (following) mapGuidance(instruction)
     }
 
     fun refreshReports(items: List<StoredReport>) {
