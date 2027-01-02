@@ -138,11 +138,13 @@ internal fun MainActivity.addMapControls(
     expandRoute = {
         region.fieldRouteSession.route?.let { route ->
             showPanel?.invoke(null)
-            routes.text = "Route details"
             frameRoute(route.points, 185)
         }
     }
-    val fit = mapIcon(R.drawable.cairn_fit, "Fit route", group = true) { expandRoute?.invoke() }
+    var fullscreen = false
+    val fit = mapIcon(R.drawable.cairn_fit, "Fit route", group = true) {
+        if (fullscreen) routes.performClick() else expandRoute?.invoke()
+    }
     val fitRule = View(this).apply { setBackgroundColor(LINE) }
     val rail = column().apply {
         background = shape(glass, 22)
@@ -338,16 +340,23 @@ internal fun MainActivity.addMapControls(
     }
     showPanel = { panel ->
         val preview = panel != null && !panel.hiking
-        if (panel == null && region.fieldRouteSession.route == null) routes.text = "Plan a hike"
+        fullscreen = panel == null && region.fieldRouteSession.route != null && !region.fieldRouteSession.following
+        search.visibility = if (fullscreen) View.GONE else View.VISIBLE
+        if (panel == null) routes.text = when {
+            fullscreen -> "Route details"
+            region.fieldRouteSession.following -> "Active hike"
+            else -> "Plan a hike"
+        }
         panelHost.removeAllViews()
         if (panel != null) panelHost.addView(panel, -1, -2)
         pills.visibility = if (panel == null) View.VISIBLE else View.INVISIBLE
-        actions.setPadding(dp(4), dp(8), dp(4), dp(if (panel == null) 10 else if (preview) 32 else 28))
-        tabs.visibility = if (panel != null) View.GONE else View.VISIBLE
-        mapTitleBlock?.visibility = if (panel == null && fieldRoutes?.following != true) View.VISIBLE else View.GONE
+        actions.setPadding(dp(4), dp(8), dp(4), dp(if (fullscreen) 78 else if (panel == null) 10 else if (preview) 32 else 28))
+        tabs.visibility = if (panel != null || fullscreen) View.GONE else View.VISIBLE
+        mapTitleBlock?.visibility = if (panel == null && !fullscreen && fieldRoutes?.following != true) View.VISIBLE else View.GONE
         if (panel?.hiking != true) trailState.visibility = View.GONE
         settings.visibility = View.VISIBLE
-        fit.visibility = if (preview) View.VISIBLE else View.GONE
+        fit.contentDescription = if (fullscreen) "Show details" else "Fit route"
+        fit.visibility = if (preview || fullscreen) View.VISIBLE else View.GONE
         fitRule.visibility = fit.visibility
         actions.visibility = if (panel != null && resources.configuration.screenHeightDp < 640) View.GONE else View.VISIBLE
     }

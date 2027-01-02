@@ -56,7 +56,7 @@ extension ExploreView {
 
     func mapFooter(mapLoaded: Bool) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            if !showingPreferences && !pickingMapPoint && route.result != nil && (!route.navigating || showingHikePanel) {
+            if !showingPreferences && !pickingMapPoint && route.result != nil && (route.navigating ? showingHikePanel : !fullscreenRoute) {
                 mapTools(mapLoaded: mapLoaded)
                     .frame(maxWidth: .infinity, alignment: .trailing)
                     .padding(.bottom, 18)
@@ -72,13 +72,19 @@ extension ExploreView {
                 if routeGap.count == 2 && acceptedGap != route.geometryID && !route.navigating {
                     gapPanel(routeGap)
                 } else if fullscreenRoute && !route.navigating {
-                    Button {
-                        fullscreenRoute = false
-                        cameraRequest = ExploreCameraRequest(command: .route(result.points))
-                    } label: {
-                        Label("Route details", systemImage: "chevron.up")
+                    HStack(alignment: .bottom) {
+                        Button {
+                            fullscreenRoute = false
+                            cameraRequest = ExploreCameraRequest(command: .route(result.points))
+                        } label: {
+                            Label("Route details", systemImage: "chevron.up")
+                        }
+                        .buttonStyle(AtlasActionStyle(expanded: false))
+                        Spacer(minLength: 4)
+                        mapTools(mapLoaded: mapLoaded)
                     }
-                    .buttonStyle(AtlasActionStyle(expanded: false))
+                    .padding(.horizontal, 4)
+                    .padding(.bottom, 54)
                 } else if route.navigating && !showingHikePanel {
                     mapHomeActions(mapLoaded: mapLoaded)
                         .padding(.horizontal, 4)

@@ -127,13 +127,18 @@ extension ExploreView {
             if let listed {
                 AtlasRow(title: "Listed elevation", icon: "mountain.2", detail: "\(listed.formatted()) m")
             }
-            Text(terrain).bold()
-            Text("The profile samples the route and may miss the exact summit.")
-                .foregroundStyle(AtlasStyle.muted)
+            Text("\(terrain). The profile samples the route and may miss the exact summit.")
+                .font(.subheadline)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(12)
+                .background(AtlasStyle.subtle, in: RoundedRectangle(cornerRadius: 14))
             if let start = result.elevationMeters.first, let finish = result.elevationMeters.last {
                 let net = Int((finish - start).rounded())
-                AtlasRow(title: "Total descent", detail: "\((result.elevationLossMeters ?? 0).formatted()) m")
-                AtlasRow(title: net <= 0 ? "Net drop" : "Net rise", detail: "\(abs(net).formatted()) m")
+                HStack(spacing: 12) {
+                    metric("Total descent", "\((result.elevationLossMeters ?? 0).formatted()) m")
+                    metricRule
+                    metric(net <= 0 ? "Net drop" : "Net rise", "\(abs(net).formatted()) m")
+                }
                 Text("Every downhill section counts toward descent. Net change compares the start and finish.")
                     .font(.subheadline).foregroundStyle(AtlasStyle.muted)
             }

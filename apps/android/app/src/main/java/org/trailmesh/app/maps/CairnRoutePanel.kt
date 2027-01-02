@@ -119,13 +119,28 @@ internal class CairnRoutePanel(
             body.addView(actionRow("Elevation details", R.drawable.cairn_mountain, description) {
                 val sheet = atlas.sheet("Elevation")
                 sheet.note(title)
-                if (listed != null) sheet.note("Listed elevation · %,d m".format(listed))
-                sheet.note(high)
-                sheet.note("The profile samples the route and may miss the exact summit.")
+                if (listed != null) sheet.content(atlas.detailRow(
+                    "Listed elevation", "%,d m".format(listed), R.drawable.cairn_mountain
+                ))
+                sheet.content(atlas.text(
+                    "$high. The profile samples the route and may miss the exact summit.", 14f
+                ).apply {
+                    background = atlas.surface(atlas.palette.tinted, 14)
+                    setPadding(dp(12), dp(12), dp(12), dp(12))
+                })
                 val loss = route.elevation.zipWithNext().sumOf { (a, b) -> (a - b).coerceAtLeast(0.0) }
                 val net = (route.elevation.last() - route.elevation.first()).roundToInt()
-                sheet.note("Total descent · %,d m".format(loss.roundToInt()))
-                sheet.note((if (net <= 0) "Net drop" else "Net rise") + " · %,d m".format(kotlin.math.abs(net)))
+                sheet.content(LinearLayout(context).apply {
+                    setPadding(0, dp(18), 0, dp(8))
+                    fun value(label: String, metres: Int) {
+                        addView(column().apply {
+                            addView(metricValue("%,d m".format(metres)))
+                            addView(atlas.text(label, 14f, atlas.muted))
+                        }, LayoutParams(0, -2, 1f))
+                    }
+                    value("Total descent", loss.roundToInt())
+                    value(if (net <= 0) "Net drop" else "Net rise", kotlin.math.abs(net))
+                })
                 sheet.note("Every downhill section counts toward descent. Net change compares the start and finish.")
                 sheet.show()
             })
