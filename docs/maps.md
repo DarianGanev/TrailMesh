@@ -6,6 +6,10 @@ See the [map build](../tools/maps/README.md), [guide generation](../tools/maps/g
 
 ## 15. Offline maps and routes
 
+After installing a region, use **Settings → Internet access** to extend the map across Bulgaria. Offline only is the default. The national layer uses [OpenFreeMap](https://openfreemap.org/) with OpenMapTiles and [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), plus [Terrain Tiles](https://registry.opendata.aws/terrain-tiles/). Downloaded maps cover this layer. Only installed routing graphs can produce hiking directions. Drawn paths connect taps with straight segments and have no navigation or estimated time.
+
+The national search index contains selected Bulgarian place names and coordinates from [GeoNames](https://www.geonames.org/export/), filtered and reformatted under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Weather requests send the viewed area to [Open-Meteo](https://open-meteo.com/). Public reports require a [configured gateway](../gateway/README.md).
+
 Download Rila, Pirin and Vitosha separately. Once a region is installed, the phone can render the map, search named places and calculate walking routes without a network connection or a routing account. The [region catalog](../apps/shared/guides/regions.json) identifies the available packs.
 
 ### Crossing a region boundary

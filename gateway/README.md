@@ -16,9 +16,11 @@ The server listens on 127.0.0.1 port 8787. It stores signed public reports in ~/
 
 ## Check with two phones
 
-1. On phone A, save a new public report. In its details expand **Publish online**, choose **Wi-Fi only**, enter the HTTPS origin and tap **Publish this report**. Anyone with access to the feed can see its signed contents, including the location, time, note and public signing key. The server sees the connection IP.
-2. On phone B, leave Nearby stopped. Open **Reports → Online reports** and check that downloads are disabled by default. Choose **Wi-Fi only** and try with Wi-Fi off, then on. Enter the same HTTPS origin and download twice. The second download should add no copies.
+Before building, set `reportGateway` in `apps/shared/guides/services.json` to your HTTPS origin. It ships empty. Without a gateway, public exchange still works through Nearby.
+
+1. Choose **Settings → Internet access → Wi-Fi only** on both phones. On phone A, save a synthetic public report. In its details expand **Publish online** and tap **Publish this report**. The report location, time, note and signing key become public. The server sees the connection IP.
+2. On phone B, leave Nearby stopped. With Wi-Fi off, confirm the report is absent. Reconnect to Wi-Fi and keep the map open. Check that the report appears and that another refresh adds no duplicate.
 3. Switch to airplane mode and restart. Find the report in the same map region. A downloaded copy cannot initiate further Nearby forwarding. An existing Nearby copy retains its forwarding budget.
 4. Only with permission to use cellular data, choose **Wi-Fi and mobile data** and repeat with Wi-Fi off. Restore **Offline only** afterwards.
 
-The connection preference controls manual report transfers only. Existing map downloads have their own network behavior. No report history is uploaded automatically. A download fetches the latest 32 unexpired submissions across the service without sending route coordinates. Older entries may be missed. Expired entries are pruned on access. The database accepts up to 4096 active reports, with at most 20 per signing key. Stored signatures establish authorship, not accuracy.
+Internet access also controls the national map and forecast. Existing map downloads have their own network behavior. No report history is uploaded automatically. A download fetches the latest 32 unexpired submissions across the service without sending route coordinates. Older entries may be missed. Expired entries are pruned on access. The database accepts up to 4096 active reports, with at most 20 per signing key. Stored signatures establish authorship, not accuracy.
