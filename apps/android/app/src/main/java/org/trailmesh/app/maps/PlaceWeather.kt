@@ -1,10 +1,9 @@
 package org.trailmesh.app.maps
 
 import android.app.Activity
-import android.net.ConnectivityManager
-import android.net.NetworkCapabilities
 import android.view.View
-import android.widget.CheckBox
+import org.trailmesh.app.internetMode
+import org.trailmesh.app.allowedNetwork
 import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import org.json.JSONException
@@ -58,12 +57,8 @@ internal class PlaceWeather(private val activity: Activity, private val atlas: A
         (elevation?.let { "&elevation=$it" } ?: "") +
         "&hourly=temperature_2m,precipitation_probability,wind_speed_10m,wind_gusts_10m&timeformat=unixtime&forecast_hours=12")
 
-    private fun download(mobile: Boolean): String? {
-        val manager = activity.getSystemService(ConnectivityManager::class.java)
-        val network = manager.activeNetwork ?: return null
-        val caps = manager.getNetworkCapabilities(network) ?: return null
-        if (!mobile && (!caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) ||
-                caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR))) return null
+    private fun download(): String? {
+        val network = activity.allowedNetwork() ?: return null
         val connection = network.openConnection(url) as HttpURLConnection
         return try {
             connection.connectTimeout = 8000
@@ -86,14 +81,20 @@ internal class PlaceWeather(private val activity: Activity, private val atlas: A
         }
     }
 
+    suspend fun current(): ForecastHour? = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        val now = Instant.now().epochSecond
+        val cached = forecastHours(cache.getString(key, null) ?: "{}", now).firstOrNull()
+        if (cached != null && now - cache.getLong("$key.date", 0) in 0..1800) return@withContext cached
+        val json = try { download() } catch (_: IOException) { null } ?: return@withContext null
+        val hour = forecastHours(json, now).firstOrNull() ?: return@withContext null
+        cache.edit().putString(key, json).putLong("$key.date", now).apply()
+        hour
+    }
+
     fun panel(source: () -> Unit): View {
         val panel = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
         val table = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
         val status = atlas.text("", 14f, atlas.muted)
-        val mobile = CheckBox(activity).apply {
-            text = "Allow mobile data for this request"
-            setTextColor(atlas.ink)
-        }
         fun render() {
             table.removeAllViews()
             val rows = forecastHours(cache.getString(key, null) ?: "{}", Instant.now().epochSecond)
@@ -131,22 +132,22 @@ internal class PlaceWeather(private val activity: Activity, private val atlas: A
         })
         panel.addView(table)
         panel.addView(atlas.text("Mountain forecasts are estimates. Loading sends this place’s coordinates and available elevation to Open-Meteo.", 14f, atlas.muted))
-        panel.addView(mobile)
         panel.addView(status)
         lateinit var load: View
         load = atlas.secondaryButton("Load 12-hour forecast") {
-            val allowed = mobile.isChecked
-            mobile.isChecked = false
-            mobile.isEnabled = false
+            if (activity.allowedNetwork() == null) {
+                status.text = "Check Internet access in Settings and your connection."
+                return@secondaryButton
+            }
+            val allowed = activity.internetMode == ReportNetwork.ANY
             load.isEnabled = false
             status.text = "Loading forecast…"
             thread {
-                val json = try { download(allowed) } catch (_: IOException) { null }
+                val json = try { download() } catch (_: IOException) { null }
                 val success = json != null && forecastHours(json, Instant.now().epochSecond).isNotEmpty()
                 if (success) cache.edit().putString(key, json).putLong("$key.date", Instant.now().epochSecond).apply()
                 activity.runOnUiThread {
                     if (!panel.isAttachedToWindow) return@runOnUiThread
-                    mobile.isEnabled = true
                     load.isEnabled = true
                     status.text = when {
                         success -> ""
@@ -158,6 +159,9 @@ internal class PlaceWeather(private val activity: Activity, private val atlas: A
             }
         }
         panel.addView(load)
+        if (activity.internetMode != ReportNetwork.OFF && Instant.now().epochSecond - cache.getLong("$key.date", 0) > 1800) {
+            panel.post { if (panel.isAttachedToWindow) load.performClick() }
+        }
         panel.addView(atlas.secondaryButton("Weather by Open-Meteo ↗", action = source))
         return panel
     }

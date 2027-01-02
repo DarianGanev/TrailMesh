@@ -98,6 +98,15 @@ class MainActivity : Activity() {
         private set
     internal var nativeMap: MapLibreMap? = null
         private set
+    internal var weatherButton: Button? = null
+    internal var weatherJob: Job? = null
+    private var feedJob: Job? = null
+    private val networkMonitor = object : android.net.ConnectivityManager.NetworkCallback() {
+        private fun changed() = runOnUiThread { if (started && !isDestroyed) refreshInternet() }
+        override fun onAvailable(network: android.net.Network) = changed()
+        override fun onLost(network: android.net.Network) = changed()
+    }
+    internal var mapNetwork: android.net.Network? = null
     internal var restoredCamera: CameraPosition? = null
     private var started = false
     internal var resumed = false
@@ -142,6 +151,8 @@ class MainActivity : Activity() {
     internal val wantsContinuousLocation: Boolean
         get() = locationRequested || fieldRoutes?.following == true
     internal var mapReports: List<StoredReport> = emptyList()
+    internal var sketchTap: ((org.trailmesh.app.maps.MapPoint) -> Unit)? = null
+    internal var cancelSketch: (() -> Unit)? = null
     internal var chooseReportPoint: ((ReportPoint) -> Unit)? = null
     internal var nearbyArea: MapPoint? = null
     internal var cancelMapPicking: (() -> Unit)? = null
@@ -231,6 +242,14 @@ class MainActivity : Activity() {
         }
 
         scope.launch { region.state.collect(::render) }
+        intent.getStringExtra("restoreAppearance")?.let { target ->
+            intent.removeExtra("restoreAppearance")
+            root.post {
+                if (!isFinishing && !isDestroyed) {
+                    if (target == "options") atlas.showAppearance() else atlas.showSettings()
+                }
+            }
+        }
         if (savedInstanceState == null && !showNearbyOnResume) {
             showLaunchScreen(screen)
         } else if (!showNearbyOnResume && !atlasPreferences.getBoolean("welcome_complete", false)) {
@@ -276,11 +295,24 @@ class MainActivity : Activity() {
             registerReceiver(reportClockChanged, clockChanges)
         }
         mapView?.onStart()
+        getSystemService(android.net.ConnectivityManager::class.java).registerDefaultNetworkCallback(networkMonitor)
+        refreshInternet()
     }
 
     override fun onResume() {
         super.onResume()
         resumed = true
+        updateWeather()
+        feedJob = scope.launch {
+            val server = org.trailmesh.app.maps.reportGateway(this@MainActivity) ?: return@launch
+            while (resumed) {
+                if (allowedNetwork() != null) {
+                    org.trailmesh.app.maps.transferReport(this@MainActivity, server, null)
+                    refreshFieldReports()
+                }
+                kotlinx.coroutines.delay(120_000)
+            }
+        }
         mapView?.onResume()
         if (fieldLayers != null && (wantsContinuousLocation || locationOneShot != null)) {
             if (location.hasPermission()) startFieldLocation()
@@ -295,6 +327,8 @@ class MainActivity : Activity() {
 
     override fun onPause() {
         resumed = false
+        weatherJob?.cancel()
+        feedJob?.cancel()
         location.stop()
         locationTimeout?.cancel()
         fixExpiry?.cancel()
@@ -308,6 +342,7 @@ class MainActivity : Activity() {
 
     override fun onStop() {
         started = false
+        getSystemService(android.net.ConnectivityManager::class.java).unregisterNetworkCallback(networkMonitor)
         unregisterReceiver(reportClockChanged)
         mapView?.onStop()
         super.onStop()
@@ -329,6 +364,8 @@ class MainActivity : Activity() {
     }
 
     internal fun destroyMap() {
+        weatherJob?.cancel()
+        weatherButton = null
         fieldPlaces.close()
         placeTap?.cancel()
         fieldPlaceIndex?.cancel()
@@ -345,6 +382,8 @@ class MainActivity : Activity() {
         fixExpiry?.cancel()
         locationRequested = false
         locationOneShot = null
+        sketchTap = null
+        cancelSketch = null
         chooseReportPoint = null
         cancelMapPicking = null
         pickerHeading = null
@@ -458,6 +497,7 @@ class MainActivity : Activity() {
             accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
         }
         regionTitle.addView(status)
+        status.postDelayed({ status.visibility = View.GONE }, 6000)
         top.addView(regionTitle, LinearLayout.LayoutParams(-2, -2))
         mapTitleBlock = regionTitle
 
@@ -471,6 +511,7 @@ class MainActivity : Activity() {
         restoredCamera = null
         try {
             MapLibre.getInstance(applicationContext)
+            mapNetwork = allowedNetwork()
             val view = MapView(
                 this,
                 MapLibreMapOptions.createFromAttributes(this)
@@ -571,7 +612,8 @@ class MainActivity : Activity() {
         val visibleBounds = nativeMap?.projection?.visibleRegion?.latLngBounds
         val place = selectedPlace?.takeIf { visibleBounds?.contains(it.point.latLng()) == true }
         mapRegionHeading?.visibility = if (place == null) View.GONE else View.VISIBLE
-        mapHeading?.text = place?.name ?: mapRegionHeading?.text
+        val outside = nativeMap?.cameraPosition?.target?.mapPoint()?.let { !isInsideDownloadedMap(it) } == true
+        mapHeading?.text = place?.name ?: if (outside && mapNetwork != null) "Bulgaria" else mapRegionHeading?.text
         mapHeading?.textSize = if (place == null) 32f else 34f
     }
 
@@ -599,6 +641,7 @@ class MainActivity : Activity() {
     ) {
         val layers = FieldMapLayers(style)
         fieldLayers = layers
+        updateWeather()
         applyLayers()
         mapView?.let { layers.fitPlaceLabels(map, it.width, it.height, resources.displayMetrics.density) }
         bindMapTaps(state, map, layers, places)
@@ -613,6 +656,7 @@ class MainActivity : Activity() {
     @Deprecated("Used for back navigation on the current View-based Explore screen")
     override fun onBackPressed() {
         when {
+            cancelSketch != null -> cancelSketch?.invoke()
             chooseReportPoint != null -> cancelMapPointSelection()
             fieldRoutes?.panelOpen == true -> fieldRoutes?.closePanel()
             else -> super.onBackPressed()

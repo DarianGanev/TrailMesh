@@ -5,6 +5,7 @@ import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.RippleDrawable
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.View
 import android.widget.Button
 import android.widget.FrameLayout
@@ -123,8 +124,24 @@ internal fun MainActivity.addMapControls(
         topMargin = dp(6)
         marginEnd = dp(16)
     })
+    weatherButton = button("") {}.apply {
+        background = shape(glass, 22)
+        setTextColor(INK)
+        visibility = View.GONE
+        elevation = dp(3).toFloat()
+        overlay.addView(this, FrameLayout.LayoutParams(-2, dp(44), Gravity.TOP or Gravity.START).apply {
+            topMargin = dp(94)
+            marginStart = dp(16)
+        })
+    }
     val locate = mapIcon(R.drawable.cairn_locate, "My location", group = true) { locateOnMap() }
-    val fit = mapIcon(R.drawable.cairn_fit, "Fit route", group = true) { fieldRoutes?.fit() }
+    val fit = mapIcon(R.drawable.cairn_fit, "Fit route", group = true) {
+        region.fieldRouteSession.route?.let { route ->
+            showPanel?.invoke(null)
+            routes.text = "Route details"
+            frameRoute(route.points, 185)
+        }
+    }
     val fitRule = View(this).apply { setBackgroundColor(LINE) }
     val rail = column().apply {
         background = shape(glass, 22)
@@ -138,7 +155,40 @@ internal fun MainActivity.addMapControls(
         fitRule.visibility = View.GONE
         addView(locate, dp(44), dp(44))
     }
-    val tabs = LinearLayout(this).apply {
+    val tabs = object : LinearLayout(this@addMapControls) {
+        private var start = 0f
+        private val tint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            color = if (atlas.dark) 0x339ec2ff else 0x15144fc6
+        }
+        private var offset = 0f
+
+        override fun dispatchDraw(canvas: android.graphics.Canvas) {
+            val left = paddingLeft + offset
+            canvas.drawRoundRect(left, paddingTop.toFloat(), left + getChildAt(0).width, (height - paddingBottom).toFloat(),
+                dp(26).toFloat(), dp(26).toFloat(), tint)
+            super.dispatchDraw(canvas)
+        }
+
+        override fun onInterceptTouchEvent(event: MotionEvent): Boolean {
+            if (event.actionMasked == MotionEvent.ACTION_DOWN) start = event.x
+            return event.actionMasked == MotionEvent.ACTION_MOVE && kotlin.math.abs(event.x - start) > dp(5)
+        }
+
+        override fun onTouchEvent(event: MotionEvent): Boolean {
+            val cell = getChildAt(0).width.coerceAtLeast(1)
+            when (event.actionMasked) {
+                MotionEvent.ACTION_MOVE -> offset = (event.x - paddingLeft - cell / 2f).coerceIn(0f, 3f * cell)
+                MotionEvent.ACTION_CANCEL, MotionEvent.ACTION_UP -> {
+                    offset = 0f
+                    if (event.actionMasked == MotionEvent.ACTION_UP && event.y in 0f..height.toFloat()) {
+                        getChildAt(((event.x - paddingLeft) / cell).toInt().coerceIn(0, 3)).performClick()
+                    }
+                }
+            }
+            invalidate()
+            return true
+        }
+    }.apply {
         background = shape(glass, 30)
         elevation = dp(5).toFloat()
         setPadding(dp(4), dp(4), dp(4), dp(4))
@@ -154,7 +204,7 @@ internal fun MainActivity.addMapControls(
             compoundDrawablePadding = dp(4)
             isSelected = selected
             background = RippleDrawable(ColorStateList.valueOf(0x22144fc6),
-                shape(if (selected) 0x0d144fc6 else Color.TRANSPARENT, 26), null)
+                shape(Color.TRANSPARENT, 26), null)
         }
         tabs.addView(view, LinearLayout.LayoutParams(0, -1, 1f))
         return view
@@ -180,6 +230,18 @@ internal fun MainActivity.addMapControls(
                 sheet.note("Couldn’t open saved places. Check your offline maps.")
                 sheet.show()
                 return@launch
+            }
+            if (region.fieldRouteSession.route == null) {
+                val path = readSketch()
+                if (path.size >= 2) sheet.setting("My drawn path", icon = R.drawable.ic_atlas_route,
+                    subtitle = "Unverified straight segments") {
+                    sheet.dialog.dismiss()
+                    drawPath(path)
+                }
+                sheet.content(atlas.button("Draw a path") {
+                    sheet.dialog.dismiss()
+                    drawPath()
+                })
             }
             val ids = fieldPlaces.saved
             val savedPlans = fieldRoutes?.savedPlans(index).orEmpty()
@@ -275,6 +337,7 @@ internal fun MainActivity.addMapControls(
     }
     showPanel = { panel ->
         val preview = panel != null && !panel.hiking
+        if (panel == null && region.fieldRouteSession.route == null) routes.text = "Plan a hike"
         panelHost.removeAllViews()
         if (panel != null) panelHost.addView(panel, -1, -2)
         pills.visibility = if (panel == null) View.VISIBLE else View.INVISIBLE
@@ -292,4 +355,36 @@ internal fun MainActivity.addMapControls(
         marginEnd = dp(12)
         bottomMargin = dp(12)
     })
+}
+
+internal fun MainActivity.updateWeather() {
+    val button = weatherButton ?: return
+    weatherJob?.cancel()
+    button.visibility = View.GONE
+    if (sketchTap != null || mapNetwork == null || chooseReportPoint != null || region.fieldRouteSession.following) return
+    val center = nativeMap?.cameraPosition?.target ?: return
+    val point = org.trailmesh.app.maps.MapPoint(
+        kotlin.math.round(center.latitude * 100).toLong() * 100_000,
+        kotlin.math.round(center.longitude * 100).toLong() * 100_000,
+    )
+    val weather = org.trailmesh.app.maps.PlaceWeather(this, atlas, point, null)
+    weatherJob = scope.launch {
+        kotlinx.coroutines.delay(800)
+        while (true) {
+            val hour = weather.current()
+            if (hour != null && allowedNetwork() != null && chooseReportPoint == null && !region.fieldRouteSession.following) {
+                button.text = "${hour.temperature}°"
+                button.contentDescription = "Map forecast, ${hour.temperature} degrees Celsius"
+                button.visibility = View.VISIBLE
+                button.setOnClickListener {
+                    val sheet = atlas.sheet("Weather")
+                    sheet.content(weather.panel {
+                        startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://open-meteo.com/")))
+                    })
+                    sheet.show()
+                }
+            } else button.visibility = View.GONE
+            kotlinx.coroutines.delay(1_800_000)
+        }
+    }
 }

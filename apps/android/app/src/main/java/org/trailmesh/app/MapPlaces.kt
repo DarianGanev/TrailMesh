@@ -87,11 +87,15 @@ internal fun MainActivity.focusPlace(place: MountainPlace, opening: Boolean) {
 }
 
 internal fun MainActivity.centerOn(point: MapPoint) {
-    if (chooseReportPoint != null || !isInsideDownloadedMap(point)) return
+    if (chooseReportPoint != null || !canView(point)) return
     nativeMap?.let { map ->
         map.moveCamera(CameraUpdateFactory.newLatLngZoom(point.latLng(), maxOf(map.cameraPosition.zoom, 13.5)))
     }
 }
+
+internal fun MainActivity.canView(point: MapPoint): Boolean =
+    isInsideDownloadedMap(point) || (mapNetwork != null &&
+        point.latE7 in 408000000L..447000000L && point.lonE7 in 216000000L..291000000L)
 
 internal fun MainActivity.isInsideDownloadedMap(point: MapPoint): Boolean =
     (region.state.value as? ExploreRegionState.Ready)?.contains(point) == true
@@ -116,7 +120,7 @@ internal fun MainActivity.showPlaceSearch(
     placeTap?.cancel()
     val sheet = atlas.sheet(title, 0.86f, back)
     val field = EditText(this).apply {
-        hint = "Search huts and summits"
+        hint = "Search places"
         inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
         imeOptions = EditorInfo.IME_ACTION_SEARCH
         setSingleLine()
@@ -157,7 +161,20 @@ internal fun MainActivity.showPlaceSearch(
         results.addView(label("Searching…", 16f, MUTED))
         request = scope.launch {
             delay(120)
-            val matches = withContext(Dispatchers.IO) { index.await()?.let { if (term.isEmpty()) it.suggestions() else it.search(term) } }
+            val matches = withContext(Dispatchers.IO) {
+                val local = index.await() ?: return@withContext null
+                if (term.isEmpty()) return@withContext local.suggestions()
+                val saved = local.search(term)
+                if (mapNetwork == null || term.length < 2) return@withContext saved
+                saved + assets.open("guides/bulgaria.tsv").bufferedReader().useLines { rows ->
+                    rows.map { it.split('\t') }.filter { fields ->
+                        fields.take(3).any { it.startsWith(term, ignoreCase = true) }
+                    }.map { fields ->
+                        val point = MapPoint(fields[3].toLong(), fields[4].toLong())
+                        MountainPlace("map:${point.latE7}:${point.lonE7}", fields[0], emptyList(), "place", point)
+                    }.filterNot { candidate -> saved.any { it.name == candidate.name } }.take(12).toList()
+                }
+            }
             results.removeAllViews()
             if (matches.isNullOrEmpty()) {
                 results.addView(label(

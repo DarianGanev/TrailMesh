@@ -1,5 +1,6 @@
 package org.trailmesh.app.maps
 
+import org.trailmesh.app.drawPath
 import android.view.View
 import android.widget.LinearLayout
 import kotlin.math.roundToInt
@@ -128,6 +129,13 @@ internal fun FieldRoutes.showPlanner(draft: Draft, editing: Boolean, notice: Str
         }, dp(48), dp(48))
     }
     sheet.content(endpoints)
+    val map = activity as? org.trailmesh.app.MainActivity
+    if (!editing && map != null && map.region.fieldRouteSession.route == null) {
+        sheet.content(atlas.button("Draw a path") {
+            sheet.dialog.dismiss()
+            map.drawPath()
+        })
+    }
     if (destination != null) {
         sheet.content(atlas.button("+  Add stop") {
             sheet.dialog.dismiss()
@@ -143,7 +151,7 @@ internal fun FieldRoutes.showPlanner(draft: Draft, editing: Boolean, notice: Str
         background = atlas.surface(atlas.palette.tinted, 30)
         setPadding(dp(3), dp(3), dp(3), dp(3))
     }
-    val grades = if (draft.grade == 0) 0..6 else 1..6
+    val grades = listOf(-1) + (if (draft.grade == 0) 0..6 else 1..6)
     val gradeHint = atlas.text("", 14f, atlas.muted)
     val arrow = chevron()
     val gradeRow = LinearLayout(activity).apply {
@@ -168,20 +176,20 @@ internal fun FieldRoutes.showPlanner(draft: Draft, editing: Boolean, notice: Str
         draft.grade = grade
         gradeBar.visibility = View.GONE
         arrow.rotation = -90f
-        gradeHint.text = "Grade $grade · " + listOf("Ungraded", "Easy paths", "Mountain paths", "Demanding mountain paths",
+        gradeHint.text = if (grade == -1) "Automatic · Lowest grade with a route" else "Grade $grade · " + listOf("Ungraded", "Easy paths", "Mountain paths", "Demanding mountain paths",
             "Alpine trails", "Demanding alpine trails", "Difficult alpine trails")[grade]
         for (index in 0 until gradeBar.childCount) {
             val button = gradeBar.getChildAt(index) as android.widget.Button
-            val selected = grade == index + grades.first
+            val selected = grade == grades[index]
             button.isSelected = selected
             button.setTextColor(if (selected) android.graphics.Color.WHITE else atlas.ink)
             button.background = if (selected) atlas.surface(atlas.action, 24) else null
         }
     }
     for (grade in grades) {
-        val button = atlas.button(grade.toString()) { selectGrade(grade) }
+        val button = atlas.button(if (grade == -1) "Auto" else grade.toString()) { selectGrade(grade) }
         button.setPadding(0, 0, 0, 0)
-        button.contentDescription = "Grade $grade"
+        button.contentDescription = if (grade == -1) "Automatic" else "Grade $grade"
         gradeBar.addView(button, LinearLayout.LayoutParams(0, (46 * scale).toInt(), 1f))
     }
     selectGrade(draft.grade)

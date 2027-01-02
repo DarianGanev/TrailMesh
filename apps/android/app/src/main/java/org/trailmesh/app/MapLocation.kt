@@ -22,7 +22,7 @@ internal fun MainActivity.locateOnMap() {
     locationNotice?.visibility = View.GONE
     requestReportLocation { point ->
         when {
-            point != null && isInsideDownloadedMap(point.point) -> centerOn(point.point)
+            point != null && canView(point.point) -> centerOn(point.point)
             point != null -> showLocationNotice("Your location is outside this downloaded map.")
             !location.hasPermission() -> showLocationNotice("Location access is off. You can still search the map.", showSettings = true)
             else -> showLocationNotice("A recent location is unavailable.")

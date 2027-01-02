@@ -80,8 +80,7 @@ internal fun AtlasUi.showLayers(back: (() -> Unit)? = null) {
     layer("peaks", "Peak labels", R.drawable.cairn_mountain)
     layer("reports", "Trail reports", R.drawable.cairn_alert)
     sheet.content(layers, top = 14)
-    sheet.setting("Online world map", icon = R.drawable.cairn_map,
-        subtitle = "OpenStreetMap · Uses internet data") { showWorldMap() }
+    internetRow(sheet) { showLayers(back) }
     sheet.show()
 }
 
@@ -129,11 +128,13 @@ internal fun AtlasUi.showSettings() {
         sheet.dialog.dismiss()
         showLayers(::showSettings)
     }
+    internetRow(sheet, ::showSettings)
     sheet.settingsGroup("Appearance")
     val theme = appearanceSwitch { checked ->
         val mode = if (checked) AtlasAppearance.DARK else AtlasAppearance.LIGHT
         activity.atlasPreferences.edit().putString("appearance", mode.name).apply()
         sheet.dialog.dismiss()
+        activity.intent.putExtra("restoreAppearance", "settings")
         activity.recreate()
     }
     sheet.themeRow(theme) {
@@ -172,7 +173,7 @@ internal fun AtlasUi.showSettings() {
     sheet.show()
 }
 
-private fun AtlasUi.showAppearance() {
+internal fun AtlasUi.showAppearance() {
     val modes = sheet("Appearance", back = ::showSettings)
     for (option in AtlasAppearance.entries) {
         val row = android.widget.RadioButton(activity).apply {
@@ -187,6 +188,7 @@ private fun AtlasUi.showAppearance() {
                 if (option != appearance) {
                     activity.atlasPreferences.edit().putString("appearance", option.name).apply()
                     modes.dialog.dismiss()
+                    activity.intent.putExtra("restoreAppearance", "options")
                     activity.recreate()
                 }
             }

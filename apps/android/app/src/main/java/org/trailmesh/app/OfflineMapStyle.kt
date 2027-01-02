@@ -5,7 +5,7 @@ import org.maplibre.android.maps.Style
 import org.trailmesh.app.maps.ExploreRegionState
 
 internal fun MainActivity.offlineStyle(state: ExploreRegionState.Ready): Style.Builder =
-    Style.Builder().fromJson(state.style)
+    Style.Builder().fromJson(mapNetwork?.let { connectedStyle(state, it) } ?: state.style)
         .withImage("hut-caption", mapCaption("Malyovitsa Hut", "1,976 m", right = true))
         .withImage("peak-caption", mapCaption("Malyovitsa Peak", "2,729 m"))
         .withImage("lake-caption", mapCaption("Elenino Lake"))
@@ -17,7 +17,7 @@ internal fun MainActivity.applyLayers() {
     fun toggle(key: String, vararg ids: String) {
         val value = if (atlasPreferences.getBoolean(key, true)) "visible" else "none"
         val extras = (region.state.value as? ExploreRegionState.Ready)?.maps.orEmpty().drop(1)
-        ids.flatMap { base -> listOf(base) + extras.map { "$base:${it.manifest.id}" } }.forEach { id ->
+        ids.flatMap { base -> listOf(base, "bg-$base") + extras.map { "$base:${it.manifest.id}" } }.forEach { id ->
             style.getLayer(id)?.setProperties(org.maplibre.android.style.layers.PropertyFactory.visibility(value))
         }
     }

@@ -22,6 +22,8 @@ internal fun MainActivity.initialMapCamera(): CameraPosition {
 }
 
 internal fun MainActivity.bindMapCamera(view: MapView, map: MapLibreMap, state: ExploreRegionState.Ready) {
+    val extent = if (mapNetwork == null) state.extent else
+        org.trailmesh.app.maps.BoundsE7(216000000, 408000000, 291000000, 447000000)
     var viewport: OfflineMapViewport? = null
     var lastZoom = Double.NaN
     fun updateBounds() {
@@ -31,7 +33,6 @@ internal fun MainActivity.bindMapCamera(view: MapView, map: MapLibreMap, state: 
         lastZoom = zoom
 
         // Limit the center during the gesture so the visible edges stop at the pack boundary.
-        val extent = state.extent
         val ne = area.center(extent.north / 1e7, extent.east / 1e7, zoom)
         val sw = area.center(extent.south / 1e7, extent.west / 1e7, zoom)
         map.setLatLngBoundsForCameraTarget(LatLngBounds.from(
@@ -42,7 +43,7 @@ internal fun MainActivity.bindMapCamera(view: MapView, map: MapLibreMap, state: 
     fun updateViewport() {
         if (mapView !== view || view.width == 0 || view.height == 0) return
         val density = resources.displayMetrics.density.toDouble()
-        val area = OfflineMapViewport(state.extent, view.width / density, view.height / density)
+        val area = OfflineMapViewport(extent, view.width / density, view.height / density)
         viewport = area
         lastZoom = Double.NaN
         map.setMinZoomPreference(area.minimumZoom.coerceIn(0.0, map.maxZoomLevel))
@@ -62,6 +63,7 @@ internal fun MainActivity.bindMapCamera(view: MapView, map: MapLibreMap, state: 
             updateBounds()
             fieldLayers?.fitPlaceLabels(map, view.width, view.height, resources.displayMetrics.density)
             renderMapHeading()
+            updateWeather()
         }
     }
     updateViewport()

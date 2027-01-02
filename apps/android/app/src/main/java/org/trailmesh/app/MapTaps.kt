@@ -21,6 +21,10 @@ internal fun MainActivity.bindMapTaps(
 ) {
     map.addOnMapClickListener { coordinate ->
         placeTap?.cancel()
+        sketchTap?.let {
+            it(coordinate.mapPoint())
+            return@addOnMapClickListener true
+        }
         val select = chooseReportPoint
         if (select != null) {
             val point = coordinate.mapPoint()

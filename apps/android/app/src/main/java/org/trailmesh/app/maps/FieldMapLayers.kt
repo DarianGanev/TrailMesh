@@ -34,6 +34,7 @@ internal fun MapPoint.latLng() = LatLng(latE7 / 1e7, lonE7 / 1e7)
 private fun MapPoint.geometry() = Point.fromLngLat(lonE7 / 1e7, latE7 / 1e7)
 
 internal class FieldMapLayers(style: Style) {
+    private val sketch = GeoJsonSource("field-sketch")
     private val route = GeoJsonSource("field-route")
     private val start = GeoJsonSource("field-route-start")
     private val finish = GeoJsonSource("field-route-finish")
@@ -74,7 +75,10 @@ internal class FieldMapLayers(style: Style) {
             style.addSource(source)
             style.addLayerAbove(RasterLayer("malyovitsa-contours", source.id), "mountain-relief")
         }
-        listOf(route, start, finish, reports, selected, location).forEach(style::addSource)
+        listOf(sketch, route, start, finish, reports, selected, location).forEach(style::addSource)
+        style.addLayer(LineLayer("field-sketch-line", sketch.id).withProperties(
+            lineColor(Color.rgb(185, 78, 14)), lineWidth(4f), lineDasharray(arrayOf(2f, 1.5f)),
+        ))
         style.addLayer(LineLayer("field-route-edge", route.id).withProperties(
             lineColor(Color.WHITE), lineWidth(7f), lineCap(Property.LINE_CAP_ROUND), lineJoin(Property.LINE_JOIN_ROUND),
         ))
@@ -102,6 +106,15 @@ internal class FieldMapLayers(style: Style) {
         style.addLayer(CircleLayer("field-location-dot", location.id).withProperties(
             circleColor(Color.rgb(28, 101, 201)), circleRadius(8f), circleStrokeColor(Color.WHITE), circleStrokeWidth(2f),
         ))
+    }
+
+    fun showSketch(points: List<MapPoint>) {
+        if (points.size < 2) sketch.setGeoJson(emptyFeatures())
+        else sketch.setGeoJson(LineString.fromLngLats(points.map { it.geometry() }))
+        if (points.isEmpty()) start.setGeoJson(emptyFeatures())
+        else start.setGeoJson(points.first().geometry())
+        if (points.size < 2) finish.setGeoJson(emptyFeatures())
+        else finish.setGeoJson(points.last().geometry())
     }
 
     fun showRoute(geometry: HikingRoute?) {

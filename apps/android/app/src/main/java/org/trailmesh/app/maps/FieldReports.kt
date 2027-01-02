@@ -135,7 +135,7 @@ internal class FieldReports(
             removeExpired.isEnabled = !storageBusy && !clockRecoveryNeeded
         }
         sheet.content(panel)
-        sheet.disclosure("Online reports", onlineReports(activity, atlas, scope) {
+        sheet.content(onlineReports(activity, atlas, scope) {
             refreshOpenReports()
             saved()
         })

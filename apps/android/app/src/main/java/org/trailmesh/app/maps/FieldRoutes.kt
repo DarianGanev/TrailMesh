@@ -115,7 +115,7 @@ internal class FieldRoutes(
 
     fun planFromLocation(place: MountainPlace) {
         if (following || showCalculationNotice()) return
-        showPlanner(Draft(null, place, session.maximumGrade), editing = false)
+        showPlanner(Draft(null, place, -1), editing = false)
     }
 
     fun open(initialDestination: MountainPlace? = null) {
@@ -123,7 +123,7 @@ internal class FieldRoutes(
         when {
             following -> showActive()
             session.route != null -> showPreview()
-            else -> showPlanner(Draft(session.origin, initialDestination ?: session.destination, session.maximumGrade), editing = false)
+            else -> showPlanner(Draft(session.origin, initialDestination ?: session.destination, -1), editing = false)
         }
     }
 
@@ -346,20 +346,29 @@ internal class FieldRoutes(
         updateGuidance("Finding a hiking route…")
         routeJob = scope.launch {
             try {
-                val legs = points.zipWithNext().map { (start, end) ->
-                    val pending = router.route(start, end, draft.grade)
+                val limits = gradeCandidates(draft.grade)
+                var resolvedGrade = draft.grade
+                val result = limits.firstNotNullOfOrNull { limit ->
                     try {
-                        runInterruptible(Dispatchers.IO) { pending.get() }
-                    } finally {
-                        if (!isActive) pending.cancel(true)
+                        val legs = points.zipWithNext().map { (start, end) ->
+                            val pending = router.route(start, end, limit)
+                            try {
+                                runInterruptible(Dispatchers.IO) { pending.get() }
+                            } finally {
+                                if (!isActive) pending.cancel(true)
+                            }
+                        }
+                        resolvedGrade = limit
+                        withContext(Dispatchers.Default) { joinRoute(legs) }
+                    } catch (failure: ExecutionException) {
+                        if ((failure.cause as? MapFailure)?.reason != MapError.NO_ROUTE) throw failure
+                        null
                     }
-                }
-                val result = withContext(Dispatchers.Default) { joinRoute(legs) }
-                    ?: throw MapFailure(MapError.NO_ROUTE)
+                } ?: throw MapFailure(MapError.NO_ROUTE)
                 session.stops = draft.stops.toList()
                 session.origin = draft.start
                 session.destination = draft.destination
-                session.maximumGrade = draft.grade
+                session.maximumGrade = resolvedGrade
                 resetProgress()
                 session.route = result
                 session.resolvedStart = from
@@ -373,8 +382,8 @@ internal class FieldRoutes(
                 val reason = (cause as? MapFailure)?.reason
                 updateGuidance(null)
                 val message = when (reason) {
-                    MapError.NO_ROUTE -> "No route at grade ${draft.grade}. Check the endpoints and trail grade."
-                    MapError.OUTSIDE_COVERAGE -> "Download the maps for both places, including Rila between Pirin and Vitosha."
+                    MapError.NO_ROUTE -> if (draft.grade == -1) "No mapped route connects these places." else "No route at grade ${draft.grade}. Check the endpoints and trail grade."
+                    MapError.OUTSIDE_COVERAGE -> "These points need connected downloaded trails. Online map coverage alone cannot provide a hiking route."
                     else -> "Could not calculate an offline route. Try again."
                 }
                 showPlanner(draft, editing, message)
@@ -473,3 +482,5 @@ internal class FieldRoutes(
         return router.closeAsync()
     }
 }
+
+internal fun gradeCandidates(limit: Int): IntRange = if (limit == -1) 1..6 else limit..limit

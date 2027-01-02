@@ -1,5 +1,6 @@
 package org.trailmesh.app.maps
 
+import org.trailmesh.app.internetMode
 import android.graphics.Color
 import android.text.InputFilter
 import android.view.Gravity
@@ -70,6 +71,13 @@ internal fun FieldReports.compose(form: ReportForm) {
         isChecked = form.publicConsent
         minHeight = atlas.dp(48)
     }
+    val gateway = reportGateway(activity)
+    val publish = android.widget.Switch(activity).apply {
+        text = "Publish online"
+        setTextColor(atlas.ink)
+        minHeight = atlas.dp(48)
+        isEnabled = gateway != null && activity.internetMode != ReportNetwork.OFF
+    }
     val submit = atlas.button("Save report", primary = true) {}
     var waitingForLocation = false
 
@@ -86,7 +94,7 @@ internal fun FieldReports.compose(form: ReportForm) {
             else -> "Use this phone’s position"
         }
         submit.isEnabled = !saving && !waitingForLocation && form.location != null && publicConsent.isChecked
-        submit.text = if (saving) "Saving…" else "Save report"
+        submit.text = if (saving) "Saving…" else if (publish.isChecked) "Publish report" else "Save report"
     }
 
     fun saveInputs() {
@@ -141,6 +149,13 @@ internal fun FieldReports.compose(form: ReportForm) {
     sheet.content(notes)
     sheet.content(publicConsent)
     sheet.note("Other hikers may receive this report and its location. It expires after 24 hours.")
+    sheet.content(publish)
+    sheet.note(when {
+        gateway == null -> "Online publishing is unavailable. Nearby works offline."
+        !publish.isEnabled -> "Enable internet access to publish."
+        else -> "Anyone can see the note, time, location and signing key."
+    })
+    publish.setOnCheckedChangeListener { _, _ -> updateControls() }
     publicConsent.setOnCheckedChangeListener { _, _ -> updateControls() }
     sheet.footer(submit)
     updateControls()
@@ -160,6 +175,8 @@ internal fun FieldReports.compose(form: ReportForm) {
         val now = System.currentTimeMillis()
         val draft = ReportDraft(type.key, condition, now, location.point.latE7, location.point.lonE7,
             location.accuracyM, note, now + 86_400_000L)
+        val upload = publish.isChecked
+        publish.isEnabled = false
         saving = true
         updateControls()
         sheet.setDismissEnabled(false)
@@ -168,8 +185,11 @@ internal fun FieldReports.compose(form: ReportForm) {
                 val signer = ProductReportAccess.signer(application)
                 val outcome = withRepository { it.author(draft, signer, System::currentTimeMillis) }
                 if (outcome is StoreOutcome.Stored) {
+                    val message = if (upload && gateway != null) {
+                        "Saved on this phone. " + transferReport(activity, gateway, outcome.id)
+                    } else "Report saved"
                     dialog.dismiss()
-                    android.widget.Toast.makeText(activity, "Report saved", android.widget.Toast.LENGTH_SHORT).show()
+                    android.widget.Toast.makeText(activity, message, android.widget.Toast.LENGTH_LONG).show()
                     saved()
                 } else showStatus("Report could not be saved. Check the note and try again.")
             } catch (cancelled: CancellationException) {
@@ -179,6 +199,7 @@ internal fun FieldReports.compose(form: ReportForm) {
             } finally {
                 saving = false
                 if (dialog.isShowing) {
+                    publish.isEnabled = gateway != null && activity.internetMode != ReportNetwork.OFF
                     sheet.setDismissEnabled(true)
                     updateControls()
                 }
