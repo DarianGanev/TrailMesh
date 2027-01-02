@@ -63,6 +63,8 @@ final class ExploreMapResources: Sendable {
 
     init(region: InstalledRegion, store: RegionStore, lease: PackLease, neighbors: [(InstalledRegion, PackLease)]) throws {
         let installed = [region] + neighbors.map { $0.0 }
+        self.region = region
+        self.store = store
         maps = installed
         coverage = DownloadedCoverage(primary: region.manifest, neighbors: neighbors.map { $0.0.manifest })
         leases = [lease] + neighbors.map { $0.1 }
@@ -113,8 +115,6 @@ final class ExploreMapResources: Sendable {
         let url = URL.temporaryDirectory.appendingPathComponent("trailmesh-bulgaria-\(UUID().uuidString).json")
         try JSONSerialization.data(withJSONObject: style).write(to: url, options: .atomic)
         return url
-        self.region = region
-        self.store = store
     }
 
     private static func connectedStyle(_ styles: [[String: Any]], maps: [InstalledRegion]) throws -> Data {
