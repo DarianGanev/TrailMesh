@@ -79,6 +79,9 @@ internal class CairnRoutePanel(
         if (!hiking) {
             val places = listOf(session.origin?.displayName ?: "Current location") +
                 session.stops.map { it.displayName } + session.destination?.displayName.orEmpty()
+            if (session.gapMeters > 0) {
+                body.addView(atlas.text("Mapped section · stops " + session.gapMeters + " m before the pin", 14f, atlas.ink, true))
+            }
             body.addView(atlas.text(places.joinToString(" → "), 14f, atlas.muted), space(8))
         }
         body.addView(metrics(), space(if (hiking) 14 else 16))
@@ -88,7 +91,7 @@ internal class CairnRoutePanel(
             val grade = session.maximumGrade
             body.addView(LinearLayout(context).apply {
                 gravity = Gravity.CENTER_VERTICAL
-                addView(atlas.text("Grade $grade · " + labels[grade], 14f, atlas.ink, true), LayoutParams(0, -2, 1f))
+                addView(atlas.text("Grade $grade · " + labels[grade], 14f, atlas.ink, true), LayoutParams(0, -2, 1f).apply { marginEnd = dp(10) })
                 addView(atlas.button("Fullscreen", action = fullscreen).apply {
                     setTextColor(if (atlas.dark) atlas.ink else atlas.action)
                     setTextSize(14f)

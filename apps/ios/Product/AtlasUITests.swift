@@ -225,6 +225,7 @@ final class AtlasUITests: XCTestCase {
         let storage = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Offline maps")).firstMatch
         XCTAssertTrue(storage.waitForExistence(timeout: 8))
         capture("atlas-settings")
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "More settings")).firstMatch.tap()
         app.buttons["atlas.settings.layers"].tap()
         XCTAssertTrue(app.switches["Peak labels"].waitForExistence(timeout: 8))
         capture("cairn-settings-layers")
@@ -347,7 +348,7 @@ final class AtlasUITests: XCTestCase {
         for point in [CGVector(dx: 0.4, dy: 0.4), CGVector(dx: 0.6, dy: 0.55)] {
             app.coordinate(withNormalizedOffset: point).tap()
         }
-        let save = app.buttons["Save"]
+        let save = app.buttons["Save path"]
         let enabled = XCTNSPredicateExpectation(predicate: NSPredicate(format: "enabled == true"), object: save)
         XCTAssertEqual(XCTWaiter.wait(for: [enabled], timeout: 8), .completed)
         capture("bulgaria-sketch")
@@ -415,6 +416,7 @@ final class AtlasUITests: XCTestCase {
         let settings = app.buttons["Settings"]
         XCTAssertTrue(settings.waitForExistence(timeout: 8))
         settings.tap()
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "More settings")).firstMatch.tap()
         let replay = app.buttons["Welcome tour"]
         XCTAssertTrue(replay.waitForExistence(timeout: 8))
         if !replay.isHittable { app.scrollViews.firstMatch.swipeUp() }

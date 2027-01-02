@@ -1,5 +1,6 @@
 package org.trailmesh.app.maps
 
+import org.trailmesh.app.drawPath
 import android.app.Activity
 import android.app.AlertDialog
 import android.app.Dialog
@@ -28,6 +29,12 @@ internal class FieldRouteSession {
     var route: HikingRoute? = null
     var resolvedStart: MapPoint? = null
     var maximumGrade = RouteParser.DEFAULT_HIKING_DIFFICULTY
+    var gapAccepted = false
+    val gapMeters: Int get() {
+        val mapped = route?.points?.lastOrNull() ?: return 0
+        val pin = destination?.point ?: return 0
+        return RouteParser.distance(mapped, pin).roundToInt().takeIf { it > 25 } ?: 0
+    }
     var following = false
 
     fun clear() {
@@ -267,6 +274,25 @@ internal class FieldRoutes(
     }
 
     internal fun showPreview() {
+        if (session.gapMeters > 0 && !session.gapAccepted) {
+            val mapped = session.route?.points?.lastOrNull() ?: return
+            val sheet = atlas.sheet("Beyond the trail")
+            sheet.note("The mapped route ends " + session.gapMeters +
+                " m from your pin. The dashed line shows the gap, not a walkable path.")
+            val draw = atlas.secondaryButton("Draw path") {
+                sheet.dialog.dismiss()
+                end()
+                (activity as? org.trailmesh.app.MainActivity)?.drawPath(listOf(mapped))
+            }
+            val accept = atlas.button("Route to trail", primary = true) {
+                session.gapAccepted = true
+                sheet.dialog.dismiss()
+                showPreview()
+            }
+            sheet.footer(atlas.mapActions(draw, accept, equal = true))
+            sheet.show()
+            return
+        }
         val edit = atlas.secondaryButton("Edit route") {
             showPlanner(Draft(session.origin, session.destination, session.maximumGrade,
                 resolvedStart = session.resolvedStart, stops = session.stops.toMutableList()), editing = true)
@@ -372,6 +398,7 @@ internal class FieldRoutes(
                 session.destination = draft.destination
                 session.maximumGrade = resolvedGrade
                 resetProgress()
+                session.gapAccepted = false
                 session.route = result
                 session.resolvedStart = from
                 updateMap(result, true)

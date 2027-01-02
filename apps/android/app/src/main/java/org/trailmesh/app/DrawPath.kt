@@ -31,7 +31,9 @@ internal fun MainActivity.drawPath(saved: List<MapPoint> = emptyList()) {
         }
         setPadding(dp(18), dp(16), dp(18), dp(16))
     }
+    val tools = FrameLayout(this)
     fun close() {
+        controls.removeView(tools)
         layers.showSketch(emptyList())
         controls.removeView(card)
         visible.forEach { it.visibility = View.VISIBLE }
@@ -41,7 +43,8 @@ internal fun MainActivity.drawPath(saved: List<MapPoint> = emptyList()) {
     }
     val title = atlas.text("Draw a path", 21f, bold = true)
     val status = atlas.text("", 14f, atlas.muted).apply { setPadding(0, dp(8), 0, dp(12)) }
-    val save = atlas.button("Save", primary = true) {
+    val distance = atlas.text("", 15f, bold = true)
+    val save = atlas.button("Save path", primary = true) {
         atlasPreferences.edit().putString("drawnPath", points.joinToString(";") {
             it.latE7.toString() + "," + it.lonE7
         }).apply()
@@ -49,22 +52,37 @@ internal fun MainActivity.drawPath(saved: List<MapPoint> = emptyList()) {
     }
     fun update() {
         val meters = points.zipWithNext().sumOf { (a, b) -> a.latLng().distanceTo(b.latLng()) }.roundToInt()
-        title.text = "Draw a path   $meters m"
-        status.text = if (points.isEmpty()) "Tap the map to add points." else
-            points.size.toString() + " points · Unverified straight segments"
+        distance.text = "$meters m"
+        status.text = points.size.toString() + " points · Unverified straight segments"
         save.isEnabled = points.size >= 2
         save.alpha = if (save.isEnabled) 1f else .45f
         layers.showSketch(points)
     }
-    val actions = LinearLayout(this)
-    val undo = atlas.button("Undo") {
+    val cancel = mapIcon(R.drawable.ic_map_close, "Cancel") { close() }
+    val undo = mapIcon(android.R.drawable.ic_menu_revert, "Undo") {
         if (points.isNotEmpty()) points.removeAt(points.lastIndex)
         update()
     }
-    for (button in listOf(atlas.button("Cancel") { close() }, undo, save)) {
-        actions.addView(button, LinearLayout.LayoutParams(0, dp(48), 1f))
+    tools.addView(cancel, FrameLayout.LayoutParams(dp(44), dp(44), Gravity.START))
+    tools.addView(undo, FrameLayout.LayoutParams(dp(44), dp(44), Gravity.END))
+    tools.addView(atlas.text("Tap to draw a path", 14f, bold = true).apply {
+        background = atlas.surface(atlas.paper, 20)
+        gravity = Gravity.CENTER
+        setPadding(dp(14), 0, dp(14), 0)
+    }, FrameLayout.LayoutParams(-2, dp(40), Gravity.CENTER))
+    controls.addView(tools, FrameLayout.LayoutParams(-1, dp(44), Gravity.TOP).apply {
+        setMargins(dp(12), dp(6), dp(12), 0)
+    })
+    val clear = atlas.secondaryButton("Clear") {
+        points.clear()
+        update()
     }
-    card.addView(title)
+    val actions = atlas.mapActions(clear, save, equal = true)
+    card.addView(LinearLayout(this).apply {
+        gravity = Gravity.CENTER_VERTICAL
+        addView(title, LinearLayout.LayoutParams(0, -2, 1f))
+        addView(distance)
+    })
     card.addView(status)
     card.addView(actions)
     controls.addView(card, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM).apply {

@@ -237,19 +237,22 @@ struct InteractiveRilaMap: UIViewRepresentable {
         }
 
         private var renderedRouteID: UUID?
-        private var draftLine: MLNPolyline?
         private var drawn: [MapPoint] = []
+        private var sketchSource: MLNShapeSource?
 
         func updateSketch(_ points: [MapPoint], on map: MLNMapView) {
             guard points != drawn else { return }
             drawn = points
-            if let draftLine { map.removeAnnotation(draftLine) }
-            draftLine = nil
-            guard points.count > 1 else { return }
-            var coordinates = points.map(\.coordinate)
-            let path = MLNPolyline(coordinates: &coordinates, count: UInt(coordinates.count))
-            draftLine = path
-            map.addAnnotation(path)
+            renderSketch()
+        }
+
+        private func renderSketch() {
+            guard drawn.count > 1 else {
+                sketchSource?.shape = nil
+                return
+            }
+            var coordinates = drawn.map(\.coordinate)
+            sketchSource?.shape = MLNPolyline(coordinates: &coordinates, count: UInt(coordinates.count))
         }
 
         private var line: MLNPolyline?
@@ -436,7 +439,6 @@ struct InteractiveRilaMap: UIViewRepresentable {
         }
 
         func mapView(_ mapView: MLNMapView, strokeColorForShapeAnnotation annotation: MLNShape) -> UIColor {
-            if annotation === draftLine { return .systemOrange }
             return UIColor(red: 22 / 255, green: 78 / 255, blue: 199 / 255, alpha: 1)
         }
 
@@ -499,6 +501,15 @@ struct InteractiveRilaMap: UIViewRepresentable {
         }
 
         func mapView(_ mapView: MLNMapView, didFinishLoading style: MLNStyle) {
+            let source = MLNShapeSource(identifier: "drawn-path", shape: nil, options: nil)
+            style.addSource(source)
+            let path = MLNLineStyleLayer(identifier: "drawn-path", source: source)
+            path.lineColor = NSExpression(forConstantValue: UIColor.systemOrange)
+            path.lineWidth = NSExpression(forConstantValue: 4)
+            path.lineDashPattern = NSExpression(forConstantValue: [2, 1.5])
+            style.addLayer(path)
+            sketchSource = source
+            renderSketch()
             placeLayers = resources.layerIDs(["huts", "peaks", "hut-caption", "peak-caption"]).compactMap { id in
                 guard let layer = style.layer(withIdentifier: id) as? MLNSymbolStyleLayer else { return nil }
                 return (layer, layer.predicate)

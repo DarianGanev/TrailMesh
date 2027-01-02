@@ -87,6 +87,19 @@ extension ExploreView {
         .disabled(route.navigating || missing)
     }
 
+    var sketchTools: some View {
+        HStack {
+            mapTool("Cancel", icon: "xmark") { sketch = nil }.exploreGlass(in: Circle())
+            Spacer()
+            Text("Tap to draw a path").font(.subheadline.weight(.medium))
+                .padding(.horizontal, 14).frame(minHeight: 40).exploreGlass(in: Capsule())
+            Spacer()
+            mapTool("Undo", icon: "arrow.uturn.backward") { _ = sketch?.popLast() }
+                .exploreGlass(in: Circle())
+        }
+        .padding(.horizontal, 12)
+    }
+
     func sketchPanel(_ points: [MapPoint], inset: CGFloat) -> some View {
         let meters = zip(points, points.dropFirst()).reduce(0.0) { total, pair in
             let a = pair.0.coordinate
@@ -100,16 +113,18 @@ extension ExploreView {
                 Spacer()
                 Text("\(Int(meters.rounded())) m").bold()
             }
-            Text(points.isEmpty ? "Tap the map to add points." : "\(points.count) points · Unverified straight segments")
+            Text("\(points.count) points · Unverified straight segments")
                 .font(.subheadline).foregroundStyle(AtlasStyle.muted)
-            HStack(spacing: 16) {
-                Button("Cancel") { sketch = nil }
-                Button("Undo") { _ = sketch?.popLast() }.disabled(points.isEmpty)
-                Button("Save") {
+            HStack(spacing: 10) {
+                Button { sketch = [] } label: { Text("Clear").frame(maxWidth: .infinity) }
+                    .buttonStyle(CairnSecondaryAction())
+                Button {
                     if let data = try? JSONEncoder().encode(points) {
                         savedSketch = data
                         sketch = nil
                     }
+                } label: {
+                    Label("Save path", systemImage: "bookmark")
                 }.buttonStyle(AtlasActionStyle()).disabled(points.count < 2)
             }.frame(minHeight: 48)
         }

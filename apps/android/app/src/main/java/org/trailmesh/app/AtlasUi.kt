@@ -251,12 +251,16 @@ internal class AtlasUi(
 
         private var floatingHeader = false
 
+        private var toggleSettings = false
+
         fun themeRow(toggle: View, modes: () -> Unit) {
-            val row = detailRow("Dark appearance", icon = R.drawable.cairn_moon, click = modes)
+            toggleSettings = true
+            val row = detailRow("Dark appearance", "Applies immediately", R.drawable.cairn_moon, click = modes)
             row.minimumHeight = dp(64)
             row.contentDescription = "Choose appearance mode"
             row.addView(toggle)
-            settingsCard?.addView(row, MATCH_PARENT, WRAP_CONTENT)
+            page.addView(row, MATCH_PARENT, WRAP_CONTENT)
+            divider()
         }
 
         fun updateTitle(title: String) {
@@ -325,7 +329,7 @@ internal class AtlasUi(
                 thumbnail.clipToOutline = true
                 thumbnail.layoutParams = LinearLayout.LayoutParams(dp(44), dp(44)).apply { marginEnd = dp(12) }
             }
-            if (click != null && (settingsCard != null || photo != null)) row.addView(android.widget.ImageView(activity).apply {
+            if (click != null && (settingsCard != null || photo != null || toggleSettings)) row.addView(android.widget.ImageView(activity).apply {
                 setImageResource(R.drawable.ic_atlas_back)
                 rotation = 180f
                 setColorFilter(muted)

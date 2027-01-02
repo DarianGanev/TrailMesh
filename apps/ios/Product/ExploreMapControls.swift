@@ -69,7 +69,9 @@ extension ExploreView {
             if pickingMapPoint {
                 mapPickerControls
             } else if let result = route.result {
-                if fullscreenRoute && !route.navigating {
+                if routeGap.count == 2 && acceptedGap != route.geometryID && !route.navigating {
+                    gapPanel(routeGap)
+                } else if fullscreenRoute && !route.navigating {
                     Button {
                         fullscreenRoute = false
                         cameraRequest = ExploreCameraRequest(command: .route(result.points))

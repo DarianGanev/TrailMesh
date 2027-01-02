@@ -59,6 +59,8 @@ internal fun MainActivity.positionStops(map: MapLibreMap) {
 
 internal fun MainActivity.showHikingRoute(route: HikingRoute?, fit: Boolean) {
     fieldLayers?.showRoute(route)
+    val session = region.fieldRouteSession
+    fieldLayers?.showGap(route?.points?.lastOrNull(), session.destination?.point?.takeIf { session.gapMeters > 0 })
     markStops(if (route == null) emptyList() else region.fieldRouteSession.stops)
     if (fit && route != null) frameRoute(route.points, if (route.elevation.size > 1) 510 else 405)
 }

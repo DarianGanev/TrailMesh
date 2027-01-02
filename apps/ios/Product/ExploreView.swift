@@ -26,6 +26,19 @@ struct ExploreView: View {
     @State var showingHikePanel = true
     @State var fullscreenRoute = false
     @State var showingElevation = false
+    @State var acceptedGap: UUID?
+
+    var routeGap: [MapPoint] {
+        guard let pin = routeEnd, let end = route.result?.points.last else { return [] }
+        let target = MapPoint(latE7: pin.latE7, lonE7: pin.lonE7)
+        return gapDistance(end, target) > 25 ? [end, target] : []
+    }
+
+    func gapDistance(_ a: MapPoint, _ b: MapPoint) -> Int {
+        let start = CLLocation(latitude: a.coordinate.latitude, longitude: a.coordinate.longitude)
+        let end = CLLocation(latitude: b.coordinate.latitude, longitude: b.coordinate.longitude)
+        return Int(start.distance(from: end).rounded())
+    }
     @State var confirmingEndHike = false
     @State var showingPlaceDetails = false
     @State private var planAfterPlaceDetails = false
@@ -60,7 +73,7 @@ struct ExploreView: View {
     @State var showingSettings = false
     @State private var showCatalogAfterWelcome = false
     private enum SettingsDestination {
-        case welcome, reports
+        case welcome, reports, nearby
         #if TRAILMESH_DEVELOPMENT
         case diagnostics
         #endif
@@ -190,7 +203,10 @@ struct ExploreView: View {
             }
             .sheet(isPresented: $showingSettings, onDismiss: completeSettingsAction) {
                 AtlasSettings(appearance: $appearance, model: model, location: location,
-                              openWalkthrough: {
+                              openNearby: {
+                                  afterSettings = .nearby
+                                  showingSettings = false
+                              }, openWalkthrough: {
                                   afterSettings = .welcome
                                   showingSettings = false
                               }, openReports: {
@@ -261,6 +277,7 @@ struct ExploreView: View {
         switch destination {
         case .welcome: showingWelcome = true
         case .reports: openReports()
+        case .nearby: showingNearby = true
         #if TRAILMESH_DEVELOPMENT
         case .diagnostics: showingDiagnostics = true
         #endif
@@ -335,7 +352,7 @@ struct ExploreView: View {
                     styleURL: style, onCenter: { forecastCenter = $0 }, initialSize: proxy.size,
                     resources: resources, viewport: mapViewport, cameraRequest: cameraRequest,
                     route: route.result, routeID: route.geometryID,
-                    sketch: sketch ?? [], stops: sketch ?? (showingRoutes ? draftMarkers : routeStops).map { MapPoint(latE7: $0.latE7, lonE7: $0.lonE7) },
+                    sketch: sketch ?? routeGap, stops: sketch ?? (showingRoutes ? draftMarkers : routeStops).map { MapPoint(latE7: $0.latE7, lonE7: $0.lonE7) },
                     currentPosition: location.recentFix.flatMap { MapPoint(coordinate: $0.coordinate) },
                     reports: reports.mapReports(in: resources.coverage, at: reportClock),
                     selectedReportID: selectedReportID,
@@ -389,6 +406,7 @@ struct ExploreView: View {
         }
         .overlay(alignment: .top) {
             if sketch == nil { mapHeader(resources, mapLoaded: mapLoaded) }
+            else { sketchTools }
         }
         .overlay(alignment: .topTrailing) { if sketch == nil { mapSettings } }
         .overlay(alignment: .topLeading) {

@@ -117,19 +117,7 @@ private fun AtlasUi.layerSwitch(name: String, icon: Int, checked: Boolean, chang
     }
 
 internal fun AtlasUi.showSettings() {
-    val sheet = sheet("Settings", 0.80f, translucent = false)
-    sheet.settingsGroup("Maps")
-    sheet.setting("Offline maps", icon = R.drawable.cairn_map,
-        subtitle = if (hasDownloadedMap()) "Map available offline" else "Browse regions") {
-        sheet.dialog.dismiss()
-        openMaps(::showSettings)
-    }
-    sheet.setting("Map layers", icon = R.drawable.ic_atlas_maps) {
-        sheet.dialog.dismiss()
-        showLayers(::showSettings)
-    }
-    internetRow(sheet, ::showSettings)
-    sheet.settingsGroup("Appearance")
+    val sheet = sheet("Settings", translucent = false)
     val theme = appearanceSwitch { checked ->
         val mode = if (checked) AtlasAppearance.DARK else AtlasAppearance.LIGHT
         activity.atlasPreferences.edit().putString("appearance", mode.name).apply()
@@ -141,14 +129,37 @@ internal fun AtlasUi.showSettings() {
         sheet.dialog.dismiss()
         showAppearance()
     }
-    sheet.settingsGroup("About TrailMesh")
+    internetRow(sheet, ::showSettings)
+    sheet.setting("Maps & downloads", icon = R.drawable.ic_atlas_maps) {
+        sheet.dialog.dismiss()
+        openMaps(::showSettings)
+    }
+    sheet.setting("Nearby exchange", icon = R.drawable.ic_atlas_nearby,
+        subtitle = "Public reports and private messages") {
+        sheet.dialog.dismiss()
+        (activity as? MainActivity)?.showNearby()
+    }
+    sheet.setting("More settings", icon = R.drawable.cairn_settings,
+        subtitle = "Map layers, permissions and privacy") {
+        sheet.dialog.dismiss()
+        showMoreSettings()
+    }
+    sheet.note("Map data © OpenStreetMap contributors · Boundaries by Natural Earth")
+    sheet.show()
+}
+
+private fun AtlasUi.showMoreSettings() {
+    val sheet = sheet("More settings", back = ::showSettings, translucent = false)
+    sheet.setting("Map layers", icon = R.drawable.ic_atlas_maps) {
+        sheet.dialog.dismiss()
+        showLayers(::showMoreSettings)
+    }
     sheet.setting("Welcome tour", icon = R.drawable.cairn_mountain) { sheet.dialog.dismiss(); showWelcome() }
     sheet.setting("Map and photo credits", icon = android.R.drawable.ic_menu_info_details,
         subtitle = "OpenStreetMap contributors and other sources") {
         sheet.dialog.dismiss()
-        openCredits(::showSettings)
+        openCredits(::showMoreSettings)
     }
-    sheet.settingsGroup("On this phone")
     sheet.setting("Location and Bluetooth", icon = R.drawable.cairn_locate) {
         sheet.dialog.dismiss()
         showPermissions()

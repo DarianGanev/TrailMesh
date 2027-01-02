@@ -53,6 +53,7 @@ struct AtlasSettings: View {
     @Binding var appearance: AtlasAppearance
     let model: ExploreModel
     let location: ExploreLocation
+    let openNearby: () -> Void
     let openWalkthrough: () -> Void
     let openReports: () -> Void
     let showRegion: () -> Void
@@ -64,7 +65,7 @@ struct AtlasSettings: View {
     fileprivate static let thumbnail = NSDataAsset(name: "CairnTerrain").flatMap { UIImage(data: $0.data) }
 
     @State private var pageHeight: CGFloat = 0
-    private enum Page { case maps, layers, permissions, appearance, sharing, credits }
+    private enum Page { case more, maps, layers, permissions, appearance, sharing, credits }
 
     var body: some View {
         settingsPage
@@ -116,32 +117,11 @@ struct AtlasSettings: View {
         case .credits:
             AtlasMapCredits(attribution: model.attribution, back: showSettings)
         case nil:
-            AtlasSheet("Settings", grouped: true) {
-                group("Maps") {
-                    Button { page = .maps } label: {
-                        HStack(spacing: 12) {
-                            if let image = Self.thumbnail {
-                                Image(uiImage: image).resizable().scaledToFill().frame(width: 44, height: 44)
-                                    .clipShape(RoundedRectangle(cornerRadius: 10)).accessibilityHidden(true)
-                            }
-                            AtlasRow(title: "Offline maps", subtitle: model.hasDownloadedMap ? "\(model.selected.name) · Downloaded" : "Browse regions")
-                            Image(systemName: "chevron.right").font(.caption).foregroundStyle(AtlasStyle.muted)
-                                .accessibilityHidden(true)
-                        }
-                        .frame(minHeight: 68)
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    AtlasDivider()
-                    InternetButton()
-                    AtlasDivider()
-                    setting("Map layers", icon: "square.2.layers.3d", page: .layers)
-                        .accessibilityIdentifier("atlas.settings.layers")
-                }
-                group("Appearance") {
+            AtlasSheet("Settings") {
+                VStack(spacing: 0) {
                     HStack {
                         Button { page = .appearance } label: {
-                            AtlasRow(title: "Dark appearance", icon: "moon")
+                            AtlasRow(title: "Dark appearance", subtitle: "Applies immediately", icon: "moon")
                         }
                         .buttonStyle(.plain)
                         .accessibilityLabel("Choose appearance mode")
@@ -149,17 +129,38 @@ struct AtlasSettings: View {
                             get: { scheme == .dark },
                             set: { appearance = $0 ? .dark : .light }
                         )).labelsHidden().tint(AtlasStyle.accent)
-                    }
+                    }.frame(minHeight: 62)
+                    AtlasDivider()
+                    InternetButton()
+                    AtlasDivider()
+                    setting("Maps & downloads", icon: "map", page: .maps)
+                        .accessibilityLabel("Offline maps")
+                    AtlasDivider()
+                    Button(action: openNearby) {
+                        settingsRow("Nearby exchange", icon: "antenna.radiowaves.left.and.right",
+                                    subtitle: "Public reports and private messages")
+                    }.buttonStyle(.plain)
+                    AtlasDivider()
+                    setting("More settings", subtitle: "Map layers, permissions and privacy",
+                            icon: "slider.horizontal.3", page: .more)
+                    AtlasDivider()
+                    Text("Map data © OpenStreetMap contributors · Boundaries by Natural Earth")
+                        .font(.footnote).foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity, alignment: .leading).padding(.top, 6)
                 }
-                group("About TrailMesh") {
+            }
+        case .more:
+            AtlasSheet("More settings", back: showSettings) {
+                VStack(spacing: 0) {
+                    setting("Map layers", icon: "square.2.layers.3d", page: .layers)
+                        .accessibilityIdentifier("atlas.settings.layers")
+                    AtlasDivider()
                     Button(action: openWalkthrough) {
                         settingsRow("Welcome tour", icon: "mountain.2")
-                    }
-                    .buttonStyle(.plain)
+                    }.buttonStyle(.plain)
                     AtlasDivider()
                     setting("Map and photo credits", subtitle: "OpenStreetMap contributors and other sources", icon: "info.circle", page: .credits)
-                }
-                group("On this phone") {
+                    AtlasDivider()
                     setting("Location and Bluetooth", icon: "location", page: .permissions)
                     AtlasDivider()
                     Button { showContacts = true } label: {
@@ -205,17 +206,7 @@ struct AtlasSettings: View {
         .contentShape(Rectangle())
     }
 
-    private func group<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text(title).font(.subheadline.weight(.medium)).foregroundStyle(AtlasStyle.muted)
-                .padding(.leading, 12)
-                .accessibilityAddTraits(.isHeader)
-            VStack(spacing: 0, content: content)
-                .padding(.horizontal, 14)
-                .background(AtlasStyle.surface, in: RoundedRectangle(cornerRadius: 20))
-        }
-        .padding(.bottom, 14)
-    }
+
 }
 
 struct CairnLayers: View {

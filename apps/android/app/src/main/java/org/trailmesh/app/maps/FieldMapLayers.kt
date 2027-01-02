@@ -34,6 +34,7 @@ internal fun MapPoint.latLng() = LatLng(latE7 / 1e7, lonE7 / 1e7)
 private fun MapPoint.geometry() = Point.fromLngLat(lonE7 / 1e7, latE7 / 1e7)
 
 internal class FieldMapLayers(style: Style) {
+    private val gap = GeoJsonSource("field-gap")
     private val sketch = GeoJsonSource("field-sketch")
     private val route = GeoJsonSource("field-route")
     private val start = GeoJsonSource("field-route-start")
@@ -75,7 +76,10 @@ internal class FieldMapLayers(style: Style) {
             style.addSource(source)
             style.addLayerAbove(RasterLayer("malyovitsa-contours", source.id), "mountain-relief")
         }
-        listOf(sketch, route, start, finish, reports, selected, location).forEach(style::addSource)
+        listOf(gap, sketch, route, start, finish, reports, selected, location).forEach(style::addSource)
+        style.addLayer(CircleLayer("field-gap-pin", gap.id).withProperties(
+            circleRadius(5f), circleColor(Color.rgb(185, 78, 14)), circleStrokeWidth(2f), circleStrokeColor(Color.WHITE),
+        ))
         style.addLayer(LineLayer("field-sketch-line", sketch.id).withProperties(
             lineColor(Color.rgb(185, 78, 14)), lineWidth(4f), lineDasharray(arrayOf(2f, 1.5f)),
         ))
@@ -115,6 +119,16 @@ internal class FieldMapLayers(style: Style) {
         else start.setGeoJson(points.first().geometry())
         if (points.size < 2) finish.setGeoJson(emptyFeatures())
         else finish.setGeoJson(points.last().geometry())
+    }
+
+    fun showGap(mapped: MapPoint?, pin: MapPoint?) {
+        if (mapped == null || pin == null) {
+            sketch.setGeoJson(emptyFeatures())
+            gap.setGeoJson(emptyFeatures())
+        } else {
+            sketch.setGeoJson(LineString.fromLngLats(listOf(mapped.geometry(), pin.geometry())))
+            gap.setGeoJson(pin.geometry())
+        }
     }
 
     fun showRoute(geometry: HikingRoute?) {

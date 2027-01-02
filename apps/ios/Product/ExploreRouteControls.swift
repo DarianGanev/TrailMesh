@@ -6,6 +6,28 @@ import TrailMeshMaps
 import TrailMeshReports
 
 extension ExploreView {
+    func gapPanel(_ points: [MapPoint]) -> some View {
+        VStack(alignment: .leading, spacing: 16) {
+            HStack {
+                Text("Beyond the trail").font(.title2.bold())
+                Spacer()
+                mapTool("Clear route", icon: "xmark") { clearRoute() }
+                    .background(AtlasStyle.subtle, in: Circle())
+            }
+            Text("The mapped route ends \(gapDistance(points[0], points[1])) m from your pin. The dashed line shows the gap, not a walkable path.")
+                .foregroundStyle(AtlasStyle.muted)
+            HStack {
+                Button("Draw path") {
+                    clearRoute()
+                    sketch = [points[0]]
+                }.buttonStyle(CairnSecondaryAction())
+                Button("Route to trail") { acceptedGap = route.geometryID }.buttonStyle(AtlasActionStyle())
+            }
+        }
+        .padding(18)
+        .background(AtlasStyle.surface, in: RoundedRectangle(cornerRadius: 28))
+    }
+
     func routeControls(_ result: HikingRoute) -> some View {
         VStack(spacing: 0) {
             ViewThatFits(in: .vertical) {
@@ -45,6 +67,11 @@ extension ExploreView {
                 }
             }
             if !route.navigating {
+                if routeGap.count == 2 {
+                    let points = routeGap
+                    Text("Mapped section · stops \(gapDistance(points[0], points[1])) m before the pin")
+                        .font(.subheadline.bold())
+                }
                 Text(routeOriginSummary).font(.subheadline).foregroundStyle(AtlasStyle.muted).padding(.top, 8)
             }
             routeMetrics(result).padding(.vertical, route.navigating ? 13 : 16)
