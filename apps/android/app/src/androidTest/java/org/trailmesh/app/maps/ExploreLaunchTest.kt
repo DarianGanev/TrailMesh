@@ -4,6 +4,7 @@ import android.content.Intent
 import android.os.SystemClock
 import android.view.View
 import android.view.accessibility.AccessibilityNodeInfo
+import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.test.core.app.ActivityScenario
@@ -16,10 +17,42 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.trailmesh.app.MainActivity
 import org.trailmesh.app.AtlasUi
+import org.trailmesh.app.addMapControls
 import org.trailmesh.app.atlasPreferences
 
 @RunWith(AndroidJUnit4::class)
 class ExploreLaunchTest {
+    @Test
+    fun mapControlsAcceptTapsBeforeTheFirstFrame() {
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            scenario.onActivity { activity ->
+                val manifest = RegionManifest(
+                    "rila", "test", BoundsE7(230000000, 420000000, 240000000, 425000000),
+                    emptyList(), "Test", "Rila", "2026-11-16",
+                )
+                val region = InstalledRegion(manifest, activity.cacheDir)
+                val state = ExploreRegionState.Ready(region, "{}", listOf(region))
+                val controls = FrameLayout(activity)
+                activity.addMapControls(controls, LinearLayout(activity), state)
+
+                val actions = listOf(
+                    "Plan a hike", "Search", "Settings", "My location", "Map layers",
+                    "Map", "Reports", "Nearby", "Saved",
+                )
+                for (title in actions) {
+                    val matches = arrayListOf<View>()
+                    controls.findViewsWithText(
+                        matches, title, View.FIND_VIEWS_WITH_TEXT or View.FIND_VIEWS_WITH_CONTENT_DESCRIPTION,
+                    )
+                    assertTrue("$title should accept taps before map rendering", matches.any {
+                        (it.contentDescription == title || (it as? TextView)?.text == title) &&
+                            it.isEnabled && it.hasOnClickListeners()
+                    })
+                }
+            }
+        }
+    }
+
     @Test
     fun mapActionsShareARowWhenThereIsRoomAndStackOtherwise() {
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->

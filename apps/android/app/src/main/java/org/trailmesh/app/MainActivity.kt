@@ -139,8 +139,6 @@ class MainActivity : Activity() {
     internal var locationPermissionPending = false
     internal var reportRefresh: Job? = null
     internal var reportExpiry: Job? = null
-    internal var fieldActionButtons = emptyList<View>()
-        private set
     internal val wantsContinuousLocation: Boolean
         get() = locationRequested || fieldRoutes?.following == true
     internal var mapReports: List<StoredReport> = emptyList()
@@ -341,7 +339,6 @@ class MainActivity : Activity() {
         fieldReports.close()
         reportRefresh?.cancel()
         reportExpiry?.cancel()
-        fieldActionButtons = emptyList()
         mapReports = emptyList()
         location.stop()
         locationTimeout?.cancel()
@@ -464,7 +461,10 @@ class MainActivity : Activity() {
         top.addView(regionTitle, LinearLayout.LayoutParams(-2, -2))
         mapTitleBlock = regionTitle
 
-        fieldActionButtons = addMapControls(controls, top, state)
+        val places = loadPlaceIndex(state)
+        fieldPlaceIndex = places
+        fieldRoutes = createFieldRoutes(state)
+        addMapControls(controls, top, state)
         updateInsets()
 
         val initial = restoredCamera ?: initialMapCamera()
@@ -498,21 +498,14 @@ class MainActivity : Activity() {
                     if (mapView === view) showMapError(state)
                 }
             }
-            view.addOnDidFinishRenderingMapListener(object : MapView.OnDidFinishRenderingMapListener {
-                override fun onDidFinishRenderingMap(fullyRendered: Boolean) {
-                    if (fullyRendered && mapView === view) {
-                        view.removeOnDidFinishRenderingMapListener(this)
-                        status.visibility = View.GONE
-                        fieldActionButtons.forEach { it.isEnabled = true }
-                    }
-                }
-            })
             view.getMapAsync { map ->
                 if (mapView !== view) return@getMapAsync
                 nativeMap = map
                 bindMapCamera(view, map, state)
                 map.setStyle(offlineStyle(state)) { style ->
-                    if (mapView === view) prepareFieldMap(state, map, style)
+                    if (mapView !== view) return@setStyle
+                    prepareFieldMap(state, map, style, places)
+                    status.visibility = View.GONE
                 }
             }
         } catch (_: RuntimeException) {
@@ -582,16 +575,9 @@ class MainActivity : Activity() {
         mapHeading?.textSize = if (place == null) 32f else 34f
     }
 
-    private fun prepareFieldMap(state: ExploreRegionState.Ready, map: MapLibreMap, style: Style) {
-        val layers = FieldMapLayers(style)
-        fieldLayers = layers
-        applyLayers()
-        mapView?.let { layers.fitPlaceLabels(map, it.width, it.height, resources.displayMetrics.density) }
-        fieldPlaceIndex?.cancel()
-        val places = loadPlaceIndex(state)
-        fieldPlaceIndex = places
+    private fun createFieldRoutes(state: ExploreRegionState.Ready): FieldRoutes {
         val manifest = state.region.manifest
-        fieldRoutes = FieldRoutes(this, scope, RegionRouter(
+        return FieldRoutes(this, scope, RegionRouter(
             RegionStore(File(filesDir, "offline-regions")), manifest.id, manifest.revision,
             NativeValhallaFactory(cacheDir),
         ).apply {
@@ -603,6 +589,18 @@ class MainActivity : Activity() {
             ::startFieldLocation, ::releaseUnusedLocation, { showPanel?.invoke(it) }, ::showRouteReports, ::markStops,
             { frameRoute(it, 510) }, { openSaved?.invoke() },
         )
+    }
+
+    private fun prepareFieldMap(
+        state: ExploreRegionState.Ready,
+        map: MapLibreMap,
+        style: Style,
+        places: Deferred<PlaceIndex?>,
+    ) {
+        val layers = FieldMapLayers(style)
+        fieldLayers = layers
+        applyLayers()
+        mapView?.let { layers.fitPlaceLabels(map, it.width, it.height, resources.displayMetrics.density) }
         bindMapTaps(state, map, layers, places)
         fieldRoutes?.restoreMap()
         if (resumed) {
