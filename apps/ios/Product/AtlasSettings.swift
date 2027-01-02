@@ -281,7 +281,7 @@ private struct InternetButton: View {
             AtlasRow(title: "Internet access", subtitle: InternetSettings.label(mode), icon: "wifi")
         }
         .buttonStyle(.plain)
-        .sheet(isPresented: $showing) { InternetSettings() }
+        .sheet(isPresented: $showing) { InternetSettings().atlasPresentation(0.6) }
     }
 }
 

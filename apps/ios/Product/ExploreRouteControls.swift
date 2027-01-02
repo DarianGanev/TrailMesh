@@ -106,6 +106,7 @@ extension ExploreView {
                     .accessibilityIdentifier("route.elevation.details")
                     .sheet(isPresented: $showingElevation) {
                         elevationSheet(result, listed: listed, terrain: terrain)
+                            .atlasPresentation(0.52)
                     }
                 } else {
                     Text("Elevation profile unavailable").font(.subheadline).foregroundStyle(AtlasStyle.muted)

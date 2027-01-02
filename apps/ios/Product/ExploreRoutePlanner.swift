@@ -249,7 +249,7 @@ struct ExploreRoutePlanner: View {
                         .background(grade == value ? AtlasStyle.accent : .clear, in: Capsule())
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("Grade \(value)")
+                .accessibilityLabel(value == -1 ? "Automatic grade" : "Grade \(value)")
                 .accessibilityAddTraits(grade == value ? .isSelected : [])
             }
         }

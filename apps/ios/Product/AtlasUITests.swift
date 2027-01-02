@@ -91,6 +91,8 @@ final class AtlasUITests: XCTestCase {
         gradeLimit.tap()
         XCTAssertTrue(gradeThree.waitForExistence(timeout: 8))
         gradeThree.tap()
+        gradeLimit.tap()
+        app.buttons["Automatic grade"].tap()
         XCTAssertTrue(findRoute.isEnabled)
         capture("cairn-plan-ready")
         findRoute.tap()
@@ -121,6 +123,7 @@ final class AtlasUITests: XCTestCase {
         elevation.tap()
         XCTAssertTrue(plannerTitle.waitForExistence(timeout: 5))
         XCTAssertEqual(plannerTitle.label, "Elevation")
+        waitForSheet(app, footer: plannerTitle)
         capture("bulgaria-elevation")
         try closeSheet(app)
         bookmark.tap()
@@ -363,6 +366,7 @@ final class AtlasUITests: XCTestCase {
         XCTAssertTrue(access.waitForExistence(timeout: 5))
         access.tap()
         XCTAssertTrue(app.buttons["Wi-Fi only"].waitForExistence(timeout: 5))
+        waitForSheet(app, footer: app.buttons["Wi-Fi only"])
         capture("bulgaria-internet")
     }
 
