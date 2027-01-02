@@ -2,6 +2,7 @@ import CoreLocation
 import MapLibre
 import UIKit
 import SwiftUI
+import Network
 import TrailMeshMaps
 import TrailMeshReports
 
@@ -23,6 +24,7 @@ struct ExploreView: View {
     @State var routeEnd: Place?
     @State var editingRoute = false
     @State var showingHikePanel = true
+    @State var fullscreenRoute = false
     @State var confirmingEndHike = false
     @State var showingPlaceDetails = false
     @State private var planAfterPlaceDetails = false
@@ -73,11 +75,17 @@ struct ExploreView: View {
     @State var savedSelection: Place?
     @State var showingLayers = false
     @State var showingSaved = false
+    @State var sketch: [MapPoint]?
+    @AppStorage("drawnPath") var savedSketch = Data()
     @State var searchAfterSaved = false
     @State var selectedPlace: Place?
     @State var visiblePlaceID: String?
     @State var mapViewport = ExploreMapViewport()
     @State var cameraRequest: ExploreCameraRequest?
+    @AppStorage("internet") var internetMode = "OFF"
+    @State private var connected = false
+    @State private var forecastCenter: MapPoint?
+    @State private var onlineFailed = false
     @State private var loadedStyleURL: URL?
     #if TRAILMESH_DEVELOPMENT
     @StateObject private var diagnostics = ReportDevelopmentModel()
@@ -188,6 +196,7 @@ struct ExploreView: View {
                                   afterSettings = .reports
                                   showingSettings = false
                               }, showRegion: showRegionOnMap, hiking: route.navigating, openDiagnostics: settingsDiagnosticsAction)
+                    .preferredColorScheme(appearance.scheme)
 
             }
             .fullScreenCover(isPresented: $showingWelcome, onDismiss: openCatalogAfterWelcome) {
@@ -212,6 +221,7 @@ struct ExploreView: View {
             #endif
         }
         .preferredColorScheme(appearance.scheme)
+        .onChange(of: route.geometryID) { _, _ in fullscreenRoute = false }
         .tint(AtlasStyle.accent)
         .task {
             guard !initialMapCheckComplete else { return }
@@ -262,6 +272,16 @@ struct ExploreView: View {
         showingOfflineMaps = true
     }
 
+    var outsideRegion: Bool {
+        connected && !onlineFailed && forecastCenter.map { !covered($0) } == true
+    }
+
+    func canView(_ point: MapPoint) -> Bool {
+        covered(point) || (connected && !onlineFailed && internetMode != "OFF"
+            && (408000000...447000000).contains(point.latE7)
+            && (216000000...291000000).contains(point.lonE7))
+    }
+
     func covered(_ point: MapPoint) -> Bool {
         guard case .ready(let resources) = model.state else { return false }
         return resources.contains(point)
@@ -305,18 +325,20 @@ struct ExploreView: View {
     #endif
 
     private func mapPage(_ resources: ExploreMapResources) -> some View {
-        let mapLoaded = loadedStyleURL == resources.styleURL
+        let useNetwork = connected && internetMode != "OFF" && !onlineFailed
+        let style = useNetwork ? resources.onlineStyleURL ?? resources.styleURL : resources.styleURL
+        let mapLoaded = loadedStyleURL == style
         return ZStack {
             GeometryReader { proxy in
                 InteractiveRilaMap(
-                    initialSize: proxy.size,
+                    styleURL: style, onCenter: { forecastCenter = $0 }, initialSize: proxy.size,
                     resources: resources, viewport: mapViewport, cameraRequest: cameraRequest,
                     route: route.result, routeID: route.geometryID,
-                    stops: (showingRoutes ? draftMarkers : routeStops).map { MapPoint(latE7: $0.latE7, lonE7: $0.lonE7) },
+                    sketch: sketch ?? [], stops: sketch ?? (showingRoutes ? draftMarkers : routeStops).map { MapPoint(latE7: $0.latE7, lonE7: $0.lonE7) },
                     currentPosition: location.recentFix.flatMap { MapPoint(coordinate: $0.coordinate) },
                     reports: reports.mapReports(in: resources.coverage, at: reportClock),
                     selectedReportID: selectedReportID,
-                    pickingReportLocation: pickingMapPoint,
+                    pickingReportLocation: pickingMapPoint || sketch != nil,
                     pickCenterRequest: pickCenterRequest,
                     selectedPlace: selectedPlace,
                     onPlaceVisibility: { visiblePlaceID = $0 },
@@ -327,6 +349,10 @@ struct ExploreView: View {
                     },
                     onReport: { reportDestination = .details($0) },
                     onPickReportLocation: { point in
+                        if sketch != nil {
+                            if canView(point) { sketch?.append(point) }
+                            return
+                        }
                         guard pickingMapPoint else { return }
                         guard resources.contains(point) else {
                             pickerNotice = "Pick a point within the downloaded map."
@@ -339,10 +365,13 @@ struct ExploreView: View {
                         }
                         leavePointPicker()
                     },
-                    onLoaded: { loadedStyleURL = resources.styleURL },
-                    onFailure: { model.mapDidFail(resources) }
+                    onLoaded: { loadedStyleURL = style },
+                    onFailure: {
+                        if style == resources.styleURL { model.mapDidFail(resources) }
+                        else { onlineFailed = true }
+                    }
                 )
-                .id(resources.styleURL)
+                .id(style)
                 .overlay {
                     if pickingMapPoint && mapLoaded {
                         Image(systemName: "mappin.circle")
@@ -358,11 +387,46 @@ struct ExploreView: View {
             .ignoresSafeArea()
         }
         .overlay(alignment: .top) {
-            mapHeader(resources, mapLoaded: mapLoaded)
+            if sketch == nil { mapHeader(resources, mapLoaded: mapLoaded) }
         }
-        .overlay(alignment: .topTrailing) { mapSettings }
-        .overlay(alignment: .bottom) { mapFooter(mapLoaded: mapLoaded) }
+        .overlay(alignment: .topTrailing) { if sketch == nil { mapSettings } }
+        .overlay(alignment: .topLeading) {
+            if sketch == nil, useNetwork, let forecastCenter, route.result == nil, !showingPlaceDetails, !pickingMapPoint {
+                MapWeatherBadge(point: forecastCenter)
+                    .padding(.leading, 16).padding(.top, 94)
+            }
+        }
+        .background {
+            if useNetwork && scenePhase == .active && !OnlineReports.server.isEmpty {
+                OnlineReports(automatic: true, refresh: { markerRevision = UUID() })
+                    .frame(width: 0, height: 0).hidden().accessibilityHidden(true)
+            }
+        }
+        .overlay(alignment: .bottom) {
+            if let sketch { sketchPanel(sketch, inset: 24) }
+            else { mapFooter(mapLoaded: mapLoaded) }
+        }
         .ignoresSafeArea(.container, edges: .bottom)
+        .task(id: internetMode) {
+            connected = false
+            onlineFailed = false
+            let mode = internetMode
+            guard mode == "WIFI" || mode == "ANY" else { return }
+            let monitor = NWPathMonitor()
+            defer { monitor.cancel() }
+            let changes = AsyncStream<Bool> { stream in
+                monitor.pathUpdateHandler = { path in
+                    let wifi = path.usesInterfaceType(.wifi) && !path.usesInterfaceType(.cellular)
+                    stream.yield(path.status == .satisfied && (mode == "ANY" || wifi))
+                }
+                monitor.start(queue: DispatchQueue(label: "TrailMesh.internet"))
+            }
+            for await available in changes {
+                if Task.isCancelled { return }
+                if !available { onlineFailed = false }
+                connected = available
+            }
+        }
         .task(id: MarkerRefresh(styleURL: resources.styleURL, revision: markerRevision,
                                 foreground: scenePhase != .background)) {
             guard scenePhase != .background else { return }
@@ -401,7 +465,7 @@ struct ExploreView: View {
             guard !pickingMapPoint, locating || (route.navigating && followsHikePosition),
                   let fix, location.recentFix != nil,
                   let point = MapPoint(coordinate: fix.coordinate) else { return }
-            if resources.contains(point) {
+            if canView(point) {
                 centerMap(on: point)
             } else if locating {
                 locationNotice = "Your location is outside this downloaded map."
@@ -450,7 +514,10 @@ struct ExploreView: View {
                 resources: resources, initialStart: plannerStart, initialStops: plannerStops,
                 initialDestination: plannerDestination, initialGrade: savedGrade,
                 editing: editingRoute, route: route, location: location,
-                reopen: savedGrade != nil, markStops: { stops, points in
+                reopen: savedGrade != nil, draw: {
+                    showingRoutes = false
+                    sketch = []
+                }, markStops: { stops, points in
                     draftMarkers = stops
                     if points.count > 1 { cameraRequest = ExploreCameraRequest(command: .route(points)) }
                 }

@@ -45,6 +45,7 @@ enum RilaRegion {
 final class ExploreMapResources: Sendable {
     let region: InstalledRegion
     let styleURL: URL
+    let onlineStyleURL: URL?
     let places: PlaceIndex
     let details: [String: PlaceFacts]
     private let store: RegionStore
@@ -82,7 +83,36 @@ final class ExploreMapResources: Sendable {
         details = facts
         places = PlaceIndex(combining: indexes)
         styleURL = URL.temporaryDirectory.appendingPathComponent("trailmesh-explore-\(UUID().uuidString).json")
-        try Self.connectedStyle(styles, maps: installed).write(to: styleURL, options: .atomic)
+        let data = try Self.connectedStyle(styles, maps: installed)
+        try data.write(to: styleURL, options: .atomic)
+        onlineStyleURL = try? Self.bulgariaStyle(local: data, maps: installed)
+    }
+
+    private static func bulgariaStyle(local: Data, maps: [InstalledRegion]) throws -> URL {
+        guard let file = Bundle.main.url(forResource: "bulgaria-style", withExtension: "json", subdirectory: "guides"),
+              let extra = try JSONSerialization.jsonObject(with: Data(contentsOf: file)) as? [String: Any],
+              let sources = extra["sources"] as? [String: Any],
+              let layers = extra["layers"] as? [[String: Any]],
+              var style = try JSONSerialization.jsonObject(with: local) as? [String: Any],
+              var existing = style["sources"] as? [String: Any],
+              var localLayers = style["layers"] as? [[String: Any]], !localLayers.isEmpty else { throw MapFailure.corrupt }
+        existing.merge(sources) { original, _ in original }
+        let paper = (localLayers[0]["paint"] as? [String: Any])?["background-color"] as? String ?? "#f8fbfb"
+        var national = layers
+        for map in maps {
+            let b = map.manifest.boundsE7.map { Double($0) / 1e7 }
+            let ring = [[b[0], b[1]], [b[2], b[1]], [b[2], b[3]], [b[0], b[3]], [b[0], b[1]]]
+            let source = "downloaded-" + map.manifest.id
+            let polygon: [String: Any] = ["type": "Polygon", "coordinates": [ring]]
+            existing[source] = ["type": "geojson", "data": polygon] as [String: Any]
+            national.append(["id": source, "type": "fill", "source": source, "paint": ["fill-color": paper]])
+        }
+        localLayers.insert(contentsOf: national, at: 1)
+        style["layers"] = localLayers
+        style["sources"] = existing
+        let url = URL.temporaryDirectory.appendingPathComponent("trailmesh-bulgaria-\(UUID().uuidString).json")
+        try JSONSerialization.data(withJSONObject: style).write(to: url, options: .atomic)
+        return url
         self.region = region
         self.store = store
     }
@@ -204,7 +234,10 @@ final class ExploreMapResources: Sendable {
         return try JSONSerialization.data(withJSONObject: style, options: [.sortedKeys])
     }
 
-    deinit { try? FileManager.default.removeItem(at: styleURL) }
+    deinit {
+        try? FileManager.default.removeItem(at: styleURL)
+        if let onlineStyleURL { try? FileManager.default.removeItem(at: onlineStyleURL) }
+    }
 }
 
 @MainActor

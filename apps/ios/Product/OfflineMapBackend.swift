@@ -12,7 +12,15 @@ final class OfflineHTTPBlocker: URLProtocol {
     private static var count = 0
     static var attempts: Int { lock.lock(); defer { lock.unlock() }; return count }
     static func reset() { lock.lock(); count = 0; lock.unlock() }
-    override class func canInit(with request: URLRequest) -> Bool { ["http", "https"].contains(request.url?.scheme ?? "") }
+    override class func canInit(with request: URLRequest) -> Bool {
+        guard let url = request.url, ["http", "https"].contains(url.scheme ?? "") else { return false }
+        let mode = UserDefaults.standard.string(forKey: "internet")
+        if url.scheme == "https", mode == "WIFI" || mode == "ANY" {
+            if url.host == "tiles.openfreemap.org" { return false }
+            if url.host == "s3.amazonaws.com", url.path.hasPrefix("/elevation-tiles-prod/terrarium/") { return false }
+        }
+        return true
+    }
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
     override func startLoading() {
         Self.lock.lock(); Self.count += 1; Self.lock.unlock()
@@ -21,6 +29,7 @@ final class OfflineHTTPBlocker: URLProtocol {
     override func stopLoading() {}
     @MainActor static func configureRenderer() {
         let configuration = URLSessionConfiguration.ephemeral
+        configuration.allowsCellularAccess = UserDefaults.standard.string(forKey: "internet") == "ANY"
         configuration.protocolClasses = [OfflineHTTPBlocker.self]
         configuration.urlCache = nil
         configuration.requestCachePolicy = .reloadIgnoringLocalCacheData

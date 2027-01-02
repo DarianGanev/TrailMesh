@@ -69,7 +69,15 @@ extension ExploreView {
             if pickingMapPoint {
                 mapPickerControls
             } else if let result = route.result {
-                if route.navigating && !showingHikePanel {
+                if fullscreenRoute && !route.navigating {
+                    Button {
+                        fullscreenRoute = false
+                        cameraRequest = ExploreCameraRequest(command: .route(result.points))
+                    } label: {
+                        Label("Route details", systemImage: "chevron.up")
+                    }
+                    .buttonStyle(AtlasActionStyle(expanded: false))
+                } else if route.navigating && !showingHikePanel {
                     mapHomeActions(mapLoaded: mapLoaded)
                         .padding(.horizontal, 4)
                         .padding(.bottom, 22)
@@ -174,7 +182,7 @@ extension ExploreView {
 
     private func mapHeading(_ resources: ExploreMapResources) -> some View {
         let manifest = resources.region.manifest
-        let region = manifest.id == RilaRegion.id ? "Rila" : manifest.name
+        let region = outsideRegion ? "Bulgaria" : manifest.id == RilaRegion.id ? "Rila" : manifest.name
         return VStack(alignment: .leading, spacing: 3) {
             if let selectedPlace, visiblePlaceID == selectedPlace.id {
                 Text(region).font(.subheadline.weight(.semibold)).foregroundStyle(AtlasStyle.muted)
@@ -254,13 +262,22 @@ extension ExploreView {
     }
 
     private var mapTabs: some View {
-        HStack(spacing: 0) {
+        SlidingTabs { tab in
+            switch tab {
+            case 1: openReports()
+            case 2: showingNearby = true
+            case 3: showingSaved = true
+            default: selectedPlace = nil
+            }
+        } content: {
+            HStack(spacing: 0) {
             mapTab("Map", "map", selected: true) { selectedPlace = nil }
             mapTab("Reports", "message", action: openReports)
             mapTab(nearby.state == .running ? "Sharing" : "Nearby", "antenna.radiowaves.left.and.right") {
                 showingNearby = true
             }
             mapTab("Saved", "bookmark") { showingSaved = true }
+            }
         }
         .padding(4)
         .exploreGlass(in: Capsule())
@@ -276,7 +293,6 @@ extension ExploreView {
             .frame(maxWidth: .infinity, minHeight: 52)
             .contentShape(Rectangle())
             .foregroundStyle(selected ? AtlasStyle.accent : AtlasStyle.ink)
-            .background(selected ? AtlasStyle.subtle : .clear, in: Capsule())
         }
         .buttonStyle(.plain)
         .accessibilityLabel(Text(title))
@@ -288,8 +304,9 @@ extension ExploreView {
             mapTool("Map layers", icon: "square.3.layers.3d") { showingLayers = true }
             toolDivider
             if let result = route.result, !route.navigating {
-                mapTool("Fit route", icon: "viewfinder") {
-                    cameraRequest = ExploreCameraRequest(command: .route(result.points))
+                mapTool(fullscreenRoute ? "Show details" : "Fit route", icon: fullscreenRoute ? "arrow.down.right.and.arrow.up.left" : "viewfinder") {
+                    fullscreenRoute.toggle()
+                    cameraRequest = ExploreCameraRequest(command: fullscreenRoute ? .fullscreen(result.points) : .route(result.points))
                 }
                 toolDivider
             }
@@ -318,7 +335,7 @@ extension ExploreView {
     private func locateOnMap() {
         locationNotice = nil
         if let fix = location.recentFix, let point = MapPoint(coordinate: fix.coordinate) {
-            guard covered(point) else {
+            guard canView(point) else {
                 locationNotice = "Your location is outside this downloaded map."
                 return
             }
@@ -398,5 +415,31 @@ extension ExploreView {
                 Label("Use map center", systemImage: "checkmark")
             }.buttonStyle(AtlasActionStyle())
         }
+    }
+}
+
+private struct SlidingTabs<Content: View>: View {
+    let select: (Int) -> Void
+    @ViewBuilder let content: () -> Content
+    @GestureState private var finger: CGFloat? = nil
+
+    var body: some View {
+        GeometryReader { proxy in
+            let cell = max(1, proxy.size.width / 4)
+            content()
+                .background(alignment: .leading) {
+                    Capsule().fill(AtlasStyle.subtle)
+                        .frame(width: cell)
+                        .offset(x: min(3 * cell, max(0, (finger ?? 0) - cell / 2)))
+                }
+                .contentShape(Rectangle())
+                .highPriorityGesture(DragGesture(minimumDistance: 6)
+                    .updating($finger) { value, state, _ in state = value.location.x }
+                    .onEnded { value in
+                        guard (0...proxy.size.height).contains(value.location.y) else { return }
+                        select(min(3, max(0, Int(value.location.x / cell))))
+                    })
+        }
+        .frame(height: 52)
     }
 }

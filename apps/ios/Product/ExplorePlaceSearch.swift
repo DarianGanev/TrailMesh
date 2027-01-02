@@ -85,7 +85,24 @@ struct ExplorePlaceSearch: View {
             }
             do {
                 try await Task.sleep(for: .milliseconds(120))
-                let matches = await Task.detached { [index] in index.search(term) }.value
+                let online = UserDefaults.standard.string(forKey: "internet") ?? "OFF"
+                let matches = await Task.detached { [index] in
+                    let local = index.search(term)
+                    guard online != "OFF", term.count >= 2,
+                          let url = Bundle.main.url(forResource: "bulgaria", withExtension: "tsv", subdirectory: "guides"),
+                          let text = try? String(contentsOf: url, encoding: .utf8) else { return local }
+                    let query = term.lowercased()
+                    var places = local
+                    for line in text.split(separator: "\n") {
+                        let fields = line.split(separator: "\t", omittingEmptySubsequences: false)
+                        guard fields.count == 5, fields.prefix(3).contains(where: { $0.lowercased().hasPrefix(query) }),
+                              let lat = Int64(fields[3]), let lon = Int64(fields[4]),
+                              !local.contains(where: { $0.name == String(fields[0]) }) else { continue }
+                        places.append(Place(mapSymbol: String(fields[0]), at: MapPoint(latE7: lat, lonE7: lon)))
+                        if places.count >= local.count + 12 { break }
+                    }
+                    return places
+                }.value
                 try Task.checkCancellation()
                 results = matches
                 resultsQuery = term

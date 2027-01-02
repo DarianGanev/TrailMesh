@@ -19,6 +19,7 @@ struct ExploreRoutePlanner: View {
     @State private var managingStops = false
     @State private var opened = false
     private let reopen: Bool
+    private let draw: () -> Void
     private let markStops: ([Place], [MapPoint]) -> Void
     @State private var selecting: Endpoint?
     @State private var request: Task<Void, Never>?
@@ -26,19 +27,20 @@ struct ExploreRoutePlanner: View {
     @State private var calculationError: String?
 
     init(resources: ExploreMapResources, initialStart: Place?, initialStops: [Place], initialDestination: Place?, initialGrade: Int? = nil, editing: Bool,
-         route: ExploreRoute, location: ExploreLocation, reopen: Bool, markStops: @escaping ([Place], [MapPoint]) -> Void,
+         route: ExploreRoute, location: ExploreLocation, reopen: Bool, draw: @escaping () -> Void, markStops: @escaping ([Place], [MapPoint]) -> Void,
          showRoute: @escaping (Place?, [Place], Place) -> Void) {
         self.resources = resources
         self.editing = editing
         self.route = route
         self.location = location
         self.reopen = reopen
+        self.draw = draw
         self.markStops = markStops
         self.showRoute = showRoute
         _start = State(initialValue: initialStart)
         _stops = State(initialValue: initialStops)
         _destination = State(initialValue: initialDestination)
-        _grade = State(initialValue: initialGrade ?? route.maximumTrailGrade)
+        _grade = State(initialValue: initialGrade ?? (editing ? route.maximumTrailGrade : -1))
     }
 
     enum Endpoint: Hashable, Identifiable {
@@ -49,6 +51,10 @@ struct ExploreRoutePlanner: View {
     var body: some View {
         AtlasSheet(title: editing ? "Edit route" : "Plan a hike", back: backToPreview, largeTitle: true) {
             endpoints
+            if !editing && route.result == nil {
+                Button(action: draw) { Label("Draw a path", systemImage: "pencil").frame(minHeight: 44) }
+                    .disabled(calculating)
+            }
             if destination != nil {
                 Button { selecting = .stop(stops.count) } label: {
                     Label("Add stop", systemImage: "plus").font(.callout.bold()).frame(minHeight: 44)
@@ -235,12 +241,12 @@ struct ExploreRoutePlanner: View {
 
     private var gradePicker: some View {
         HStack(spacing: 0) {
-            ForEach(1...6, id: \.self) { value in
+            ForEach([-1, 1, 2, 3, 4, 5, 6], id: \.self) { value in
                 Button {
                     grade = value
                     showingGrade = false
                 } label: {
-                    Text(String(value)).font(.callout.weight(.semibold))
+                    Text(value == -1 ? "Auto" : String(value)).font(.callout.weight(.semibold))
                         .frame(maxWidth: .infinity, minHeight: 44)
                         .foregroundStyle(grade == value ? AtlasStyle.onAccent : AtlasStyle.muted)
                         .background(grade == value ? AtlasStyle.accent : .clear, in: Capsule())
@@ -256,6 +262,7 @@ struct ExploreRoutePlanner: View {
     }
 
     private var gradeDescription: String {
+        if grade == -1 { return "Automatic · Lowest grade with a route" }
         let levels = ["Ungraded", "Easy paths", "Mountain paths", "Demanding mountain paths",
                       "Alpine trails", "Demanding alpine trails", "Difficult alpine trails"]
         return "Grade \(grade) · \(levels[grade])"

@@ -2,7 +2,6 @@ import CoreBluetooth
 import CoreLocation
 import SwiftUI
 import UIKit
-import WebKit
 import TrailMeshReports
 
 enum AtlasAppearance: String, CaseIterable, Identifiable {
@@ -134,6 +133,8 @@ struct AtlasSettings: View {
                     }
                     .buttonStyle(.plain)
                     AtlasDivider()
+                    InternetButton()
+                    AtlasDivider()
                     setting("Map layers", icon: "square.2.layers.3d", page: .layers)
                         .accessibilityIdentifier("atlas.settings.layers")
                 }
@@ -237,7 +238,7 @@ struct CairnLayers: View {
                 AtlasDivider()
                 layer("Trail reports", icon: "exclamationmark.triangle", enabled: $reports)
                 AtlasDivider()
-                WorldMapButton()
+                InternetButton()
             }
         }
         .tint(AtlasStyle.accent)
@@ -280,97 +281,50 @@ struct CairnLayers: View {
     }
 }
 
-private struct WorldMapButton: View {
-    @State private var showingMap = false
-    @State private var failed = false
+private struct InternetButton: View {
+    @State private var showing = false
+    @AppStorage("internet") private var mode = "OFF"
 
     var body: some View {
-        Button {
-            failed = false
-            showingMap = true
-        } label: {
-            HStack {
-                AtlasRow(title: "Online world map", subtitle: "OpenStreetMap · Uses internet data", icon: "globe")
-                Image(systemName: "chevron.right").font(.caption).foregroundStyle(AtlasStyle.muted)
-            }
-            .frame(minHeight: 64)
-            .contentShape(Rectangle())
+        Button { showing = true } label: {
+            AtlasRow(title: "Internet access", subtitle: InternetSettings.label(mode), icon: "wifi")
         }
         .buttonStyle(.plain)
-        .fullScreenCover(isPresented: $showingMap) {
-            NavigationStack {
-                Group {
-                    if failed {
-                        Button("Map unavailable. Tap to retry") { failed = false }
-                    } else {
-                        WorldMap(failed: $failed)
-                    }
-                }
-                .navigationTitle("Online world map")
-                .navigationBarTitleDisplayMode(.inline)
-                .toolbar {
-                    ToolbarItem(placement: .confirmationAction) {
-                        Button("Done") { showingMap = false }
-                    }
-                }
-            }
-        }
+        .sheet(isPresented: $showing) { InternetSettings() }
     }
 }
 
-private struct WorldMap: UIViewRepresentable {
-    @Binding var failed: Bool
+struct InternetSettings: View {
+    @AppStorage("internet") private var mode = "OFF"
 
-    func makeCoordinator() -> Coordinator { Coordinator(failed: $failed) }
-
-    func makeUIView(context: Context) -> WKWebView {
-        let configuration = WKWebViewConfiguration()
-        let viewport = """
-        const meta = document.createElement('meta');
-        meta.name = 'viewport';
-        meta.content = 'width=device-width, initial-scale=1';
-        document.head.appendChild(meta);
-        """
-        configuration.userContentController.addUserScript(
-            WKUserScript(source: viewport, injectionTime: .atDocumentEnd, forMainFrameOnly: true)
-        )
-        let map = WKWebView(frame: .zero, configuration: configuration)
-        map.navigationDelegate = context.coordinator
-        let url = URL(string: "https://www.openstreetmap.org/export/embed.html?bbox=22.3,41.2,28.8,44.3&layer=mapnik")!
-        map.load(URLRequest(url: url))
-        return map
+    static func label(_ mode: String) -> String {
+        switch mode {
+        case "WIFI": return "Wi-Fi only"
+        case "ANY": return "Wi-Fi & mobile data"
+        default: return "Offline only"
+        }
     }
 
-    func updateUIView(_ map: WKWebView, context: Context) {}
-
-    final class Coordinator: NSObject, WKNavigationDelegate {
-        let failed: Binding<Bool>
-
-        init(failed: Binding<Bool>) { self.failed = failed }
-
-        func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
-            failed.wrappedValue = true
-        }
-
-        func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
-            failed.wrappedValue = true
-        }
-
-        func webView(_ webView: WKWebView, decidePolicyFor response: WKNavigationResponse) async -> WKNavigationResponsePolicy {
-            if response.isForMainFrame, let http = response.response as? HTTPURLResponse, http.statusCode >= 400 {
-                failed.wrappedValue = true
-                return .cancel
+    var body: some View {
+        AtlasSheet("Internet access") {
+            Text("Choose when TrailMesh can load maps across Bulgaria, update weather and receive public reports.")
+                .font(.subheadline).foregroundStyle(AtlasStyle.muted)
+            ForEach(["OFF", "WIFI", "ANY"], id: \.self) { choice in
+                Button { mode = choice } label: {
+                    HStack {
+                        AtlasRow(title: Self.label(choice), icon: choice == "OFF" ? "wifi.slash" :
+                            choice == "WIFI" ? "wifi" : "cellularbars")
+                        if mode == choice { Image(systemName: "checkmark").foregroundStyle(AtlasStyle.accent) }
+                    }
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(mode == choice ? .isSelected : [])
+                AtlasDivider()
             }
-            return .allow
-        }
-
-        func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction) async -> WKNavigationActionPolicy {
-            guard let url = action.request.url, url.scheme == "https" else { return .cancel }
-            if action.navigationType == .linkActivated {
-                await UIApplication.shared.open(url)
-                return .cancel
-            }
-            return url.host == "www.openstreetmap.org" ? .allow : .cancel
+            Text("Publishing is optional. Nearby works without internet. Map and weather providers receive the area you view.")
+                .font(.subheadline).foregroundStyle(AtlasStyle.muted)
+            Text("© OpenStreetMap contributors · OpenFreeMap · © OpenMapTiles · AWS Terrain Tiles · Open-Meteo · GeoNames (CC BY 4.0)")
+                .font(.caption).foregroundStyle(AtlasStyle.muted)
         }
     }
 }
@@ -485,7 +439,7 @@ struct AtlasOfflineMaps: View {
                             AtlasDivider()
                         }
                     }
-                    WorldMapButton()
+                    InternetButton()
                     Button("Map data and licences") { credits = true }
                         .frame(minHeight: 44)
                 }

@@ -172,13 +172,10 @@ struct ExploreReportsList: View {
                     .frame(minHeight: 44)
             }
             AtlasDivider()
-            DisclosureGroup("Online reports") {
-                OnlineReports(refresh: {
-                    refreshMarkers()
-                    await entries.page(in: coverage)
-                })
-            }
-            .frame(minHeight: 44)
+            OnlineReports(refresh: {
+                refreshMarkers()
+                await entries.page(in: coverage)
+            })
             DisclosureGroup("Report storage") {
                 ExploreReportStorageActions(reports: entries) {
                     refreshMarkers()

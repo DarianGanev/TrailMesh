@@ -81,26 +81,38 @@ final class ExploreRoute {
         do {
             try Task.checkCancellation()
             let points = [from] + stops + [to]
-            var legs: [HikingRoute] = []
-            for (start, end) in zip(points, points.dropFirst()) {
-                guard start != end else { throw MapFailure.noRoute }
-                let leg = try await connectedRoute(resources, from: start, to: end, grade: grade, request: id)
-                legs.append(leg)
+            let limits = grade == -1 ? Array(1...6) : [grade]
+            var chosen: (HikingRoute, Int)?
+            for limit in limits {
+                try Task.checkCancellation()
+                guard requestID == id else { return false }
+                do {
+                    var legs: [HikingRoute] = []
+                    for (start, end) in zip(points, points.dropFirst()) {
+                        guard start != end else { throw MapFailure.noRoute }
+                        let leg = try await connectedRoute(resources, from: start, to: end, grade: limit, request: id)
+                        legs.append(leg)
+                    }
+                    if let joined = HikingRoute.joined(legs) {
+                        chosen = (joined, limit)
+                        break
+                    }
+                } catch MapFailure.noRoute where grade == -1 { continue }
             }
-            guard let route = HikingRoute.joined(legs) else { throw MapFailure.noRoute }
+            guard let (route, resolvedGrade) = chosen else { throw MapFailure.noRoute }
             try Task.checkCancellation()
             guard requestID == id else { return false }
             resetProgress()
             result = route
             geometryID = id
             self.destination = destination
-            maximumTrailGrade = grade
+            maximumTrailGrade = resolvedGrade
             return true
         } catch {
             guard requestID == id, !Task.isCancelled else { return false }
             switch error {
-            case MapFailure.outsideCoverage: self.error = "Download the maps for both places, including Rila between Pirin and Vitosha."
-            case MapFailure.noRoute: self.error = "No route at grade \(grade). Check the endpoints and trail grade."
+            case MapFailure.outsideCoverage: self.error = "These points need connected downloaded trails. Online map coverage alone cannot provide a hiking route."
+            case MapFailure.noRoute: self.error = grade == -1 ? "No mapped route connects these places." : "No route at grade \(grade). Check the endpoints and trail grade."
             default: self.error = "The route couldn’t be calculated. Try again."
             }
             return false

@@ -87,11 +87,59 @@ extension ExploreView {
         .disabled(route.navigating || missing)
     }
 
+    func sketchPanel(_ points: [MapPoint], inset: CGFloat) -> some View {
+        let meters = zip(points, points.dropFirst()).reduce(0.0) { total, pair in
+            let a = pair.0.coordinate
+            let b = pair.1.coordinate
+            return total + CLLocation(latitude: a.latitude, longitude: a.longitude)
+                .distance(from: CLLocation(latitude: b.latitude, longitude: b.longitude))
+        }
+        return VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Text("Draw a path").font(.title2.bold())
+                Spacer()
+                Text("\(Int(meters.rounded())) m").bold()
+            }
+            Text(points.isEmpty ? "Tap the map to add points." : "\(points.count) points · Unverified straight segments")
+                .font(.subheadline).foregroundStyle(AtlasStyle.muted)
+            HStack(spacing: 16) {
+                Button("Cancel") { sketch = nil }
+                Button("Undo") { _ = sketch?.popLast() }.disabled(points.isEmpty)
+                Button("Save") {
+                    if let data = try? JSONEncoder().encode(points) {
+                        savedSketch = data
+                        sketch = nil
+                    }
+                }.buttonStyle(AtlasActionStyle()).disabled(points.count < 2)
+            }.frame(minHeight: 48)
+        }
+        .padding(18)
+        .background(Color(uiColor: .systemBackground), in: RoundedRectangle(cornerRadius: 26))
+        .padding(.horizontal, 10).padding(.bottom, inset)
+    }
+
     func savedSheet(_ resources: ExploreMapResources) -> some View {
         let ids = bookmarks
         let saved = resources.places.places.filter { ids.contains($0.id) }
         let plans = SavedPlan.read(savedRoute)
         return AtlasSheet(title: "Saved") {
+            if route.result == nil {
+                if let path = try? JSONDecoder().decode([MapPoint].self, from: savedSketch), path.count >= 2 {
+                    Button {
+                        showingSaved = false
+                        sketch = path
+                        cameraRequest = ExploreCameraRequest(command: .fullscreen(path))
+                    } label: {
+                        Label("My drawn path", systemImage: "pencil").frame(minHeight: 44)
+                    }
+                }
+                Button {
+                    showingSaved = false
+                    sketch = []
+                } label: {
+                    Label("Draw a path", systemImage: "pencil").frame(minHeight: 44)
+                }
+            }
             if !plans.isEmpty { Text("Routes").font(.headline) }
             ForEach(plans) { plan in
                 savedPlanRow(plan, resources: resources)

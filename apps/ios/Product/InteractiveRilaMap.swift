@@ -11,6 +11,7 @@ enum ExploreCameraCommand {
     case detail(Place)
     case location(MapPoint, abovePanel: Bool)
     case route([MapPoint])
+    case fullscreen([MapPoint])
     case zoom(Double)
 }
 
@@ -22,6 +23,8 @@ struct ExploreCameraRequest {
 @MainActor
 final class ExploreMapViewport {
     weak var map: MLNMapView?
+    var previousCamera: MLNMapCamera?
+    var previousRegion: URL?
 
     func contains(_ place: Place) -> Bool {
         guard let map else { return false }
@@ -34,12 +37,15 @@ struct InteractiveRilaMap: UIViewRepresentable {
     @AppStorage("showTerrain") private var terrain = true
     @AppStorage("showPeaks") private var peaks = true
     @AppStorage("showReports") private var showReports = true
+    let styleURL: URL
+    let onCenter: (MapPoint) -> Void
     let initialSize: CGSize
     let resources: ExploreMapResources
     let viewport: ExploreMapViewport
     let cameraRequest: ExploreCameraRequest?
     let route: HikingRoute?
     let routeID: UUID?
+    let sketch: [MapPoint]
     let stops: [MapPoint]
     let currentPosition: MapPoint?
     let reports: [StoredReport]
@@ -60,12 +66,16 @@ struct InteractiveRilaMap: UIViewRepresentable {
 
     func makeUIView(context: Context) -> MLNMapView {
         OfflineHTTPBlocker.configureRenderer()
-        let map = MLNMapView(frame: .zero, styleURL: resources.styleURL)
+        let map = MLNMapView(frame: .zero, styleURL: styleURL)
         viewport.map = map
         map.delegate = context.coordinator
-        map.minimumZoomLevel = 8
+        let connected = styleURL == resources.onlineStyleURL
+        map.minimumZoomLevel = connected ? 5 : 8
         map.maximumZoomLevel = Double(resources.region.manifest.maxZoom) + 2
-        map.maximumScreenBounds = regionBounds
+        map.maximumScreenBounds = connected ? MLNCoordinateBounds(
+            sw: CLLocationCoordinate2D(latitude: 40.8, longitude: 21.6),
+            ne: CLLocationCoordinate2D(latitude: 44.7, longitude: 29.1)
+        ) : regionBounds
         map.isPitchEnabled = false
         map.isRotateEnabled = false
         map.showsLogoView = false
@@ -76,6 +86,13 @@ struct InteractiveRilaMap: UIViewRepresentable {
         let mountain = MountainRegion.catalog.first { $0.id == resources.region.manifest.id } ?? .rila
         let trailArea = CLLocationCoordinate2D(latitude: mountain.latitude + 0.0001628 / scale, longitude: mountain.longitude)
         map.setCenter(trailArea, zoomLevel: 12 + log2(2400 * scale / 512), animated: false)
+        if viewport.previousRegion == resources.styleURL, let camera = viewport.previousCamera {
+            map.camera = camera
+            context.coordinator.cameraRequestID = cameraRequest?.id
+        }
+        viewport.previousRegion = resources.styleURL
+        context.coordinator.viewport = viewport
+        context.coordinator.onCenter = onCenter
         map.showsAttributionButton = false
         let picker = UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.handleTap(_:)))
         picker.delegate = context.coordinator
@@ -89,11 +106,17 @@ struct InteractiveRilaMap: UIViewRepresentable {
 
     func updateUIView(_ map: MLNMapView, context: Context) {
         context.coordinator.updateRoute(route, id: routeID, on: map)
+        context.coordinator.updateSketch(sketch, on: map)
         context.coordinator.updateStops(stops, on: map)
         context.coordinator.updatePosition(currentPosition, on: map)
         context.coordinator.updateReports(showReports ? reports : [], on: map)
         for id in resources.layerIDs(["mountain-relief", "malyovitsa-contours", "peaks", "peak-caption"]) {
             let enabled = id.hasPrefix("peak") ? peaks : terrain
+            if let layer = map.style?.layer(withIdentifier: id), layer.isVisible != enabled {
+                layer.isVisible = enabled
+            }
+        }
+        for (id, enabled) in [("bg-mountain-relief", terrain), ("bg-peaks", peaks)] {
             if let layer = map.style?.layer(withIdentifier: id), layer.isVisible != enabled {
                 layer.isVisible = enabled
             }
@@ -133,7 +156,7 @@ struct InteractiveRilaMap: UIViewRepresentable {
                 animated: !UIAccessibility.isReduceMotionEnabled
             )
         case .location(let point, let abovePanel):
-            guard resources.contains(point) else { return }
+            guard resources.contains(point) || styleURL == resources.onlineStyleURL else { return }
             map.setCenter(point.coordinate, zoomLevel: max(map.zoomLevel, 14),
                           animated: !abovePanel && !UIAccessibility.isReduceMotionEnabled)
             if abovePanel {
@@ -141,14 +164,17 @@ struct InteractiveRilaMap: UIViewRepresentable {
                 let anchor = CGPoint(x: map.bounds.midX, y: map.bounds.height * 0.71)
                 map.setCenter(map.convert(anchor, toCoordinateFrom: map), animated: false)
             }
-        case .route(let points):
+        case .route(let points), .fullscreen(let points):
+            let bottom: CGFloat
+            if case .fullscreen = cameraRequest.command { bottom = 115 }
+            else { bottom = min(490, map.bounds.height * 0.56) }
             if let south = points.map(\.latE7).min(), let north = points.map(\.latE7).max(),
                let west = points.map(\.lonE7).min(), let east = points.map(\.lonE7).max(),
                south != north || west != east {
                 map.setVisibleCoordinateBounds(
                     MLNCoordinateBounds(sw: MapPoint(latE7: south, lonE7: west).coordinate,
                                         ne: MapPoint(latE7: north, lonE7: east).coordinate),
-                    edgePadding: UIEdgeInsets(top: 112, left: 40, bottom: min(490, map.bounds.height * 0.56), right: 68),
+                    edgePadding: UIEdgeInsets(top: 112, left: 40, bottom: bottom, right: 68),
                     animated: false, completionHandler: nil
                 )
             }
@@ -182,6 +208,15 @@ struct InteractiveRilaMap: UIViewRepresentable {
         private let resources: ExploreMapResources
         private let onLoaded: () -> Void
         private let onFailure: () -> Void
+        var onCenter: ((MapPoint) -> Void)?
+        func updateCenter(_ map: MLNMapView) {
+            let center = map.centerCoordinate
+            guard CLLocationCoordinate2DIsValid(center) else { return }
+            let point = MapPoint(latE7: Int64((center.latitude * 100).rounded()) * 100_000,
+                                 lonE7: Int64((center.longitude * 100).rounded()) * 100_000)
+            DispatchQueue.main.async { [weak self] in self?.onCenter?(point) }
+        }
+        weak var viewport: ExploreMapViewport?
         var cameraRequestID: UUID?
         var centerRequestID: UUID?
         private var placeLayers: [(MLNSymbolStyleLayer, NSPredicate?)] = []
@@ -202,6 +237,21 @@ struct InteractiveRilaMap: UIViewRepresentable {
         }
 
         private var renderedRouteID: UUID?
+        private var draftLine: MLNPolyline?
+        private var drawn: [MapPoint] = []
+
+        func updateSketch(_ points: [MapPoint], on map: MLNMapView) {
+            guard points != drawn else { return }
+            drawn = points
+            if let draftLine { map.removeAnnotation(draftLine) }
+            draftLine = nil
+            guard points.count > 1 else { return }
+            var coordinates = points.map(\.coordinate)
+            let path = MLNPolyline(coordinates: &coordinates, count: UInt(coordinates.count))
+            draftLine = path
+            map.addAnnotation(path)
+        }
+
         private var line: MLNPolyline?
         private var routeStart: MLNPointAnnotation?
         private var routeFinish: MLNPointAnnotation?
@@ -346,6 +396,8 @@ struct InteractiveRilaMap: UIViewRepresentable {
         }
 
         func mapView(_ mapView: MLNMapView, regionDidChangeAnimated animated: Bool) {
+            viewport?.previousCamera = mapView.camera
+            updateCenter(mapView)
             updatePlaceVisibility(on: mapView)
             fitPlaceLabels(on: mapView)
         }
@@ -384,7 +436,8 @@ struct InteractiveRilaMap: UIViewRepresentable {
         }
 
         func mapView(_ mapView: MLNMapView, strokeColorForShapeAnnotation annotation: MLNShape) -> UIColor {
-            UIColor(red: 22 / 255, green: 78 / 255, blue: 199 / 255, alpha: 1)
+            if annotation === draftLine { return .systemOrange }
+            return UIColor(red: 22 / 255, green: 78 / 255, blue: 199 / 255, alpha: 1)
         }
 
         func mapView(_ mapView: MLNMapView, lineWidthForPolylineAnnotation annotation: MLNPolyline) -> CGFloat {
@@ -502,6 +555,7 @@ struct InteractiveRilaMap: UIViewRepresentable {
         }
 
         func mapViewDidFinishLoadingMap(_ mapView: MLNMapView) {
+            updateCenter(mapView)
             updatePlaceVisibility(on: mapView)
             DispatchQueue.main.async { self.onLoaded() }
         }

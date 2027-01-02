@@ -6,7 +6,7 @@ import SwiftUI
 import TrailMeshMaps
 import TrailMeshReports
 
-// Keep publication tied to the server the hiker chose.
+// A redirect must never forward a signed report to a different host.
 private final class ReportRedirectPolicy: NSObject, URLSessionTaskDelegate {
     func urlSession(_ session: URLSession, task: URLSessionTask,
                     willPerformHTTPRedirection response: HTTPURLResponse,
@@ -17,39 +17,50 @@ private final class ReportRedirectPolicy: NSObject, URLSessionTaskDelegate {
 }
 
 struct OnlineReports: View {
+    var automatic = false
     var publishID: String? = nil
     var refresh: () async -> Void = {}
-    @AppStorage("reportNetwork") private var mode = "OFF"
-    @AppStorage("reportServer") private var server = ""
+    @AppStorage("internet") private var mode = "OFF"
     @State private var busy = false
     @State private var status = ""
+    static let server: String = {
+        guard let file = Bundle.main.url(forResource: "services", withExtension: "json", subdirectory: "guides"),
+              let data = try? Data(contentsOf: file),
+              let config = try? JSONDecoder().decode([String: String].self, from: data)
+        else { return "" }
+        return config["reportGateway"] ?? ""
+    }()
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Picker("Connection", selection: $mode) {
-                Text("Offline only").tag("OFF")
-                Text("Wi-Fi only").tag("WIFI")
-                Text("Wi-Fi and mobile data").tag("ANY")
+        VStack(alignment: .leading, spacing: 10) {
+            if Self.server.isEmpty {
+                Text("Online reports aren’t available yet. Nearby works offline.")
+            } else if mode == "OFF" {
+                Text("Online reports are off. Change Internet access in Settings.")
+            } else {
+                if publishID != nil {
+                    Text("Anyone can read the location, time, note and signing key on this report.")
+                    Button("Publish this report") { Task { await transfer() } }
+                        .buttonStyle(AtlasActionStyle())
+                        .disabled(busy)
+                }
+                if !status.isEmpty { Text(status) }
             }
-            .pickerStyle(.menu)
-            .disabled(busy)
-            TextField("https://your-server", text: $server)
-                .textInputAutocapitalization(.never).autocorrectionDisabled()
-                .keyboardType(.URL).textFieldStyle(.roundedBorder)
-                .disabled(busy || mode == "OFF")
-            Text(publishID == nil ? "Fetch up to 32 public reports. Nothing is uploaded." :
-                "Anyone can read the location, time, note and signing key on this report. Only publish to a server you trust.")
-                .font(.subheadline).foregroundStyle(AtlasStyle.muted)
-            Button(publishID == nil ? "Download recent reports" : "Publish this report") {
-                Task { await transfer() }
-            }
-            .buttonStyle(AtlasActionStyle())
-            .disabled(busy || mode == "OFF")
-            if !status.isEmpty { Text(status).font(.subheadline) }
-        }.padding(.vertical, 8)
+        }
+        .font(.subheadline)
+        .foregroundStyle(AtlasStyle.muted)
+        .padding(.vertical, 8)
+        .task(id: mode) {
+            guard publishID == nil, !Self.server.isEmpty, mode != "OFF" else { return }
+            repeat {
+                await transfer()
+                guard automatic, !Task.isCancelled else { return }
+                try? await Task.sleep(for: .seconds(120))
+            } while !Task.isCancelled
+        }
     }
 
-    private func wifiAvailable() async -> Bool {
+    private static func wifiAvailable() async -> Bool {
         let monitor = NWPathMonitor()
         defer { monitor.cancel() }
         let paths = AsyncStream<Bool> { stream in
@@ -64,21 +75,25 @@ struct OnlineReports: View {
     }
 
     @MainActor private func transfer() async {
-        let network = mode
-        guard !busy, network == "WIFI" || network == "ANY" else { return }
-        guard let origin = URLComponents(string: server.trimmingCharacters(in: .whitespacesAndNewlines)),
-              origin.scheme == "https", !(origin.host ?? "").isEmpty,
-              origin.user == nil, origin.password == nil, origin.query == nil, origin.fragment == nil,
-              origin.path.isEmpty || origin.path == "/", let base = origin.url else {
-            status = "Enter the HTTPS address of a TrailMesh server."
-            return
-        }
+        guard !busy else { return }
         busy = true
         defer { busy = false }
         status = "Connecting…"
+        status = await Self.exchange(publishID: publishID)
+        if publishID == nil { await refresh() }
+    }
+
+    @MainActor static func exchange(publishID: String?) async -> String {
+        let network = UserDefaults.standard.string(forKey: "internet")
+        guard network == "WIFI" || network == "ANY" else { return "Internet access is off." }
+        guard let origin = URLComponents(string: Self.server.trimmingCharacters(in: .whitespacesAndNewlines)),
+              origin.scheme == "https", !(origin.host ?? "").isEmpty,
+              origin.user == nil, origin.password == nil, origin.query == nil, origin.fragment == nil,
+              origin.path.isEmpty || origin.path == "/", let base = origin.url else {
+            return "Online reports are unavailable."
+        }
         if network == "WIFI", !(await wifiAvailable()) {
-            status = "Connect to Wi-Fi to continue."
-            return
+            return "Connect to Wi-Fi to continue."
         }
         let config = URLSessionConfiguration.ephemeral
         config.allowsCellularAccess = network == "ANY"
@@ -94,14 +109,13 @@ struct OnlineReports: View {
             if let publishID {
                 guard try await db.isLocalReport(publishID),
                       let report = try await db.loadOutgoing(publishID, now: ExploreReports.now()) else {
-                    status = "This report is no longer available."
-                    return
+                    return "This report is no longer available."
                 }
                 request.httpMethod = "POST"
                 request.httpBody = report.wire
                 request.setValue("application/json", forHTTPHeaderField: "Content-Type")
             }
-            guard mode == network else { status = "Network settings changed. Try again."; return }
+            guard UserDefaults.standard.string(forKey: "internet") == network else { return "Network settings changed. Try again." }
             let (bytes, response) = try await session.bytes(for: request)
             guard let http = response as? HTTPURLResponse,
                   http.value(forHTTPHeaderField: "TrailMesh-Feed") == "1" else {
@@ -109,8 +123,7 @@ struct OnlineReports: View {
             }
             let code = http.statusCode
             if publishID != nil {
-                status = code == 200 || code == 201 ? "Published." : "Server declined the report."
-                return
+                return code == 200 || code == 201 ? "Published." : "Server declined the report."
             }
             guard code == 200 else { throw URLError(.badServerResponse) }
             var body = Data()
@@ -132,11 +145,10 @@ struct OnlineReports: View {
                 case .rejected: rejected += 1
                 }
             }
-            status = "New reports saved: \(saved). Rejected: \(rejected)."
+            return "New reports saved: \(saved). Rejected: \(rejected)."
         } catch {
-            status = publishID == nil ? "Download interrupted. Check the server and try again." :
+            return publishID == nil ? "Download interrupted. Check the server and try again." :
                 "Publication unconfirmed. Retry to check."
         }
-        if publishID == nil { await refresh() }
     }
 }

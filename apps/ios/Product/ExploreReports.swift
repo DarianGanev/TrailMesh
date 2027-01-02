@@ -169,14 +169,14 @@ final class ExploreReports {
         }
     }
 
-    func save(_ draft: ReportDraft) async throws {
+    func save(_ draft: ReportDraft) async throws -> String {
         let repository = try await ProductReportStorage.shared.repository()
         let identity = try await ProductReportStorage.shared.identity()
         do {
             let outcome = try await repository.author(draft, identity: identity, clock: { Self.now() })
             needsClockRecovery = false
             switch outcome {
-            case .stored: break
+            case .stored(let id): return id
             case .rejected(.quota): throw SaveFailure.storageLimit
             default: throw SaveFailure.invalid
             }

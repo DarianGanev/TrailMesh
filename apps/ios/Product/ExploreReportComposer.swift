@@ -108,6 +108,10 @@ struct ExploreReportComposer: View {
 
     @State private var waitingForLocation = false
     @State private var saving = false
+    @State private var publish = false
+    @State private var publication = ""
+    @State private var savedPoint: MapPoint?
+    @AppStorage("internet") private var internet = "OFF"
     @State private var storageNeedsAttention = false
     @State private var error: String?
 
@@ -155,6 +159,12 @@ struct ExploreReportComposer: View {
             Toggle("I understand this is a public report", isOn: $form.publicConsent)
             Text("Other hikers may receive this report and its location. It expires after 24 hours.")
                 .font(.subheadline).foregroundStyle(AtlasStyle.muted)
+            Toggle("Publish online", isOn: $publish)
+                .disabled(OnlineReports.server.isEmpty || internet == "OFF")
+            Text(OnlineReports.server.isEmpty ? "Online publishing is unavailable. Nearby works offline." :
+                 internet == "OFF" ? "Enable internet access to publish." :
+                 "Anyone can see the note, time, location and signing key.")
+                .font(.subheadline).foregroundStyle(AtlasStyle.muted)
             if storageNeedsAttention {
                 ExploreReportStorageActions(reports: reports) {
                     if reports.needsClockRecovery { await reports.page(in: coverage) }
@@ -164,13 +174,21 @@ struct ExploreReportComposer: View {
             }
         } footer: {
             AtlasFooter {
-                Button(saving ? "Saving…" : "Save report", action: save)
+                Button(saving ? "Saving…" : (publish ? "Publish report" : "Save report"), action: save)
                     .buttonStyle(AtlasActionStyle())
                     .disabled(saving || waitingForLocation || !form.canSave)
             }
         }
         .disabled(saving)
         .interactiveDismissDisabled(saving)
+        .alert("Report saved on this phone", isPresented: Binding(
+            get: { savedPoint != nil }, set: { _ in }
+        )) {
+            Button("Done") {
+                if let savedPoint { saved(savedPoint) }
+                savedPoint = nil
+            }
+        } message: { Text(publication) }
         .onDisappear { location.cancelFix(for: .composer) }
         .onChange(of: location.fix) { _, _ in
             if waitingForLocation, !saving, location.recentFix != nil { applyLocation() }
@@ -221,8 +239,13 @@ struct ExploreReportComposer: View {
         Task {
             defer { saving = false }
             do {
-                try await reports.save(submission.draft)
-                saved(submission.point)
+                let id = try await reports.save(submission.draft)
+                if publish {
+                    publication = await OnlineReports.exchange(publishID: id)
+                    savedPoint = submission.point
+                } else {
+                    saved(submission.point)
+                }
             } catch ExploreReports.SaveFailure.storageLimit {
                 storageNeedsAttention = true
                 error = "Report storage is full. This report hasn’t been saved."
