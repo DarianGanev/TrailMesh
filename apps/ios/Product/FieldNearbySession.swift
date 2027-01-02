@@ -157,6 +157,7 @@ struct FieldNearbyView: View {
     let pickArea: () -> Void
     @State private var prioritizeNear = false
     @State private var consent = false
+    @State private var showContacts = false
     @Environment(\.openURL) private var openURL
 
     var body: some View {
@@ -186,32 +187,48 @@ struct FieldNearbyView: View {
                 } else if nearby.didStop {
                     Label("Sharing stopped", systemImage: "stop.circle")
                 }
-                Text("Exchange public reports with hikers nearby. Your route and live location stay private.").font(.subheadline).foregroundStyle(AtlasStyle.muted)
-                VStack(spacing: 0) {
-                    Button { nearby.selectRoute() } label: {
-                        scopeRow("Your planned route", detail: routeAvailable ? "Along this hike" : routeHint,
-                                 icon: "point.topleft.down.to.point.bottomright.curvepath",
-                                 selected: nearby.scope == .route && routeAvailable)
-                    }
-                    .buttonStyle(.plain)
-                    .disabled(!routeAvailable)
-                    .accessibilityAddTraits(nearby.scope == .route && routeAvailable ? .isSelected : [])
-                    AtlasDivider()
-                    Button(action: pickArea) {
-                        scopeRow("An area on the map", detail: nearby.area == nil ? "5 km radius" : "Area selected",
-                                 icon: "mappin.circle", selected: nearby.scope == .area)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityAddTraits(nearby.scope == .area ? .isSelected : [])
-                    AtlasDivider()
-                }
-                Toggle("Prioritize reports near my route or area center", isOn: $prioritizeNear)
-                    .tint(AtlasStyle.accent)
+                Text("Exchange with nearby phones without internet. Keep TrailMesh open.")
+                    .font(.subheadline).foregroundStyle(AtlasStyle.muted)
                 Toggle(isOn: $consent) {
-                    AtlasRow(title: "Share public reports", subtitle: "For this session only", icon: "antenna.radiowaves.left.and.right")
+                    AtlasRow(title: "Public reports", subtitle: "Share signed reports in this area", icon: "antenna.radiowaves.left.and.right")
                 }
                 .tint(AtlasStyle.accent)
-                Text("Nearby hikers can receive each report’s location, time and note. Sharing pauses when you leave the app.")
+                if consent || nearby.area != nil {
+                    VStack(spacing: 0) {
+                        Button { nearby.selectRoute() } label: {
+                            scopeRow("Your planned route", detail: routeAvailable ? "Along this hike" : routeHint,
+                                     icon: "point.topleft.down.to.point.bottomright.curvepath",
+                                     selected: nearby.scope == .route && routeAvailable)
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(!routeAvailable)
+                        .accessibilityAddTraits(nearby.scope == .route && routeAvailable ? .isSelected : [])
+                        AtlasDivider()
+                        Button(action: pickArea) {
+                            scopeRow("An area on the map", detail: nearby.area == nil ? "5 km radius" : "Area selected",
+                                     icon: "mappin.circle", selected: nearby.scope == .area)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityAddTraits(nearby.scope == .area ? .isSelected : [])
+                        AtlasDivider()
+                    }
+                    Toggle("Prioritize reports near my route or area center", isOn: $prioritizeNear)
+                        .tint(AtlasStyle.accent)
+                    Text("Nearby hikers can receive each report’s location, time and note. Sharing pauses when you leave the app.")
+                        .font(.footnote).foregroundStyle(AtlasStyle.muted)
+                }
+                AtlasDivider()
+                Button { showContacts = true } label: {
+                    HStack {
+                        AtlasRow(title: "Private messages", subtitle: "Pair a contact or exchange encrypted messages", icon: "lock")
+                        Image(systemName: "chevron.right").font(.caption).foregroundStyle(AtlasStyle.muted)
+                    }
+                }
+                .buttonStyle(.plain)
+                .sheet(isPresented: $showContacts) {
+                    PrivateContactsView { ProductNearbyRadio(serviceID: "org.trailmesh.letters.v1") }
+                }
+                Text("Use one exchange at a time. Your live location stays on this phone.")
                     .font(.footnote).foregroundStyle(AtlasStyle.muted)
             }
         } footer: {

@@ -245,6 +245,7 @@ final class AtlasUITests: XCTestCase {
         app.buttons["Nearby"].tap()
         XCTAssertTrue(app.buttons["Start sharing"].waitForExistence(timeout: 8))
         capture("atlas-nearby")
+        app.switches.firstMatch.tap()
         let area = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "An area on the map")).firstMatch
         XCTAssertTrue(area.waitForExistence(timeout: 8))
         if !area.isHittable { app.scrollViews.firstMatch.swipeUp() }

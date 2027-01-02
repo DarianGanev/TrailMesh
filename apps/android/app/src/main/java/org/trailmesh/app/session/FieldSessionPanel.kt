@@ -158,54 +158,61 @@ internal class FieldSessionPanel(
     }.also { statusRow = it }
 
     private fun setupChoices(route: FieldSessionPlan?, area: FieldSessionPlan?) = atlas.column().apply {
-        val routeChoice = scopeChoice("Your planned route", route)
-        val areaChoice = area?.let { scopeChoice("Selected map area", it) }
-        val choices = RadioGroup(activity).apply {
-            orientation = LinearLayout.VERTICAL
-            addView(routeChoice, RadioGroup.LayoutParams(-1, -2))
-            if (areaChoice != null) addView(areaChoice, RadioGroup.LayoutParams(-1, -2))
-            when {
-                areaChoice != null -> check(areaChoice.id)
-                route != null -> check(routeChoice.id)
-            }
-            setOnCheckedChangeListener { _, checked ->
-                selection = when (checked) {
-                    routeChoice.id -> route
-                    areaChoice?.id -> area
-                    else -> null
+        val options = atlas.column().apply {
+            visibility = if (area == null) View.GONE else View.VISIBLE
+            val routeChoice = scopeChoice("Your planned route", route)
+            val areaChoice = area?.let { scopeChoice("Selected map area", it) }
+            val choices = RadioGroup(activity).apply {
+                orientation = LinearLayout.VERTICAL
+                addView(routeChoice, RadioGroup.LayoutParams(-1, -2))
+                if (areaChoice != null) addView(areaChoice, RadioGroup.LayoutParams(-1, -2))
+                when {
+                    areaChoice != null -> check(areaChoice.id)
+                    route != null -> check(routeChoice.id)
                 }
-                updateStartEnabled()
+                setOnCheckedChangeListener { _, checked ->
+                    selection = when (checked) {
+                        routeChoice.id -> route
+                        areaChoice?.id -> area
+                        else -> null
+                    }
+                    updateStartEnabled()
+                }
             }
+            fun divider() = addView(View(activity).apply { setBackgroundColor(atlas.line) }, -1, dp(1))
+            divider()
+            addView(choices)
+            divider()
+            addView(atlas.button(if (area == null) "Choose area on map\n5 km radius" else "Choose a different area") {
+                dialog?.dismiss()
+                chooseArea()
+            }.apply {
+                gravity = Gravity.START or Gravity.CENTER_VERTICAL
+                typeface = android.graphics.Typeface.DEFAULT
+                textSize = 15f
+                isEnabled = canChooseArea()
+                val icon = activity.getDrawable(R.drawable.ic_report_pin)?.mutate()
+                icon?.setTint(atlas.action)
+                setCompoundDrawablesRelativeWithIntrinsicBounds(icon, null, null, null)
+                compoundDrawablePadding = dp(12)
+                minHeight = dp(68)
+                setPadding(0, dp(8), dp(8), dp(8))
+            })
+            divider()
+            proximityToggle = Switch(activity).apply {
+                text = "Prioritize reports near my route or area center"
+                setTextColor(atlas.ink)
+                textSize = 15f
+                minHeight = dp(48)
+                switchPadding = dp(12)
+            }.also { addView(it, margin(top = 8)) }
+            addView(atlas.text(
+                "Nearby hikers can receive each report’s location, time and note.",
+                14f, atlas.muted,
+            ), margin(top = 4))
         }
-        fun divider() = addView(View(activity).apply { setBackgroundColor(atlas.line) }, -1, dp(1))
-        divider()
-        addView(choices)
-        divider()
-        addView(atlas.button(if (area == null) "Choose area on map\n5 km radius" else "Choose a different area") {
-            dialog?.dismiss()
-            chooseArea()
-        }.apply {
-            gravity = Gravity.START or Gravity.CENTER_VERTICAL
-            typeface = android.graphics.Typeface.DEFAULT
-            textSize = 15f
-            isEnabled = canChooseArea()
-            val icon = activity.getDrawable(R.drawable.ic_report_pin)?.mutate()
-            icon?.setTint(atlas.action)
-            setCompoundDrawablesRelativeWithIntrinsicBounds(icon, null, null, null)
-            compoundDrawablePadding = dp(12)
-            minHeight = dp(68)
-            setPadding(0, dp(8), dp(8), dp(8))
-        })
-        divider()
-        proximityToggle = Switch(activity).apply {
-            text = "Prioritize reports near my route or area center"
-            setTextColor(atlas.ink)
-            textSize = 15f
-            minHeight = dp(48)
-            switchPadding = dp(12)
-        }.also { addView(it, margin(top = 8)) }
         consentToggle = Switch(activity).apply {
-            text = "Share public reports\nFor this session only"
+            text = "Public reports\nShare signed reports in this area"
             setCompoundDrawablesRelativeWithIntrinsicBounds(activity.getDrawable(R.drawable.ic_atlas_nearby)?.mutate()?.apply {
                 setTint(atlas.action)
             }, null, null, null)
@@ -214,12 +221,20 @@ internal class FieldSessionPanel(
             textSize = 15f
             minHeight = dp(48)
             switchPadding = dp(12)
-            setOnCheckedChangeListener { _, _ -> updateStartEnabled() }
-        }.also { addView(it, margin(top = 16)) }
-        addView(atlas.text(
-            "Nearby hikers can receive each report’s location, time and note.",
-            14f, atlas.muted,
-        ), margin(top = 4))
+            setOnCheckedChangeListener { _, enabled ->
+                options.visibility = if (enabled || area != null) View.VISIBLE else View.GONE
+                updateStartEnabled()
+                sheet?.refreshSize()
+            }
+        }.also { addView(it, margin(top = 4)) }
+        addView(options)
+        addView(View(activity).apply { setBackgroundColor(atlas.line) }, -1, dp(1))
+        addView(atlas.detailRow("Private messages", "Pair a contact or exchange encrypted messages",
+            R.drawable.cairn_lock, "›") {
+            activity.startActivity(Intent(activity, org.trailmesh.app.messaging.ContactsActivity::class.java))
+        })
+        addView(atlas.text("Use one exchange at a time. Your live location stays on this phone.",
+            14f, atlas.muted), margin(top = 8))
     }
 
     private fun scopeChoice(label: String, plan: FieldSessionPlan?) = RadioButton(activity).apply {
@@ -395,7 +410,7 @@ internal class FieldSessionPanel(
             )
             else -> Screen(
                 "Sharing stopped".takeIf { owner.message.startsWith("Stopped") },
-                "Exchange public reports with hikers nearby. Your route and live location stay private.",
+                "Exchange with nearby phones without internet. Keep TrailMesh open.",
                 "Start sharing", Command.Choose,
             )
         }
