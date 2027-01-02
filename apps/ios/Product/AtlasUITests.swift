@@ -109,6 +109,20 @@ final class AtlasUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Edit route"].isHittable)
         XCTAssertTrue(startHike.isHittable)
         capture("atlas-route-preview")
+        let expand = app.buttons["Fullscreen"]
+        XCTAssertTrue(expand.waitForExistence(timeout: 5))
+        expand.tap()
+        let restore = app.buttons["Route details"]
+        XCTAssertTrue(restore.waitForExistence(timeout: 5))
+        capture("bulgaria-fullscreen")
+        restore.tap()
+        let elevation = app.buttons["route.elevation.details"]
+        XCTAssertTrue(elevation.waitForExistence(timeout: 5))
+        elevation.tap()
+        XCTAssertTrue(plannerTitle.waitForExistence(timeout: 5))
+        XCTAssertEqual(plannerTitle.label, "Elevation")
+        capture("bulgaria-elevation")
+        try closeSheet(app)
         bookmark.tap()
         XCTAssertTrue(plannerTitle.waitForExistence(timeout: 8))
         XCTAssertEqual(plannerTitle.label, "Name this hike")
@@ -314,6 +328,40 @@ final class AtlasUITests: XCTestCase {
         app.buttons["Close"].tap()
         XCTAssertTrue(app.buttons["Reports"].waitForExistence(timeout: 8))
         XCTAssertFalse(pin.exists)
+    }
+
+    @MainActor
+    func testPathEditorAndInternetSettings() throws {
+        let app = try launch(installedMap: true)
+        let plan = app.buttons["Plan a hike"]
+        XCTAssertTrue(plan.waitForExistence(timeout: 20))
+        let ready = XCTNSPredicateExpectation(predicate: NSPredicate(format: "enabled == true"), object: plan)
+        XCTAssertEqual(XCTWaiter.wait(for: [ready], timeout: 20), .completed)
+        plan.tap()
+        let draw = app.buttons["Draw a path"]
+        XCTAssertTrue(draw.waitForExistence(timeout: 8))
+        draw.tap()
+        let undo = app.buttons["Undo"]
+        XCTAssertTrue(undo.waitForExistence(timeout: 8))
+        capture("bulgaria-draw")
+        for point in [CGVector(dx: 0.4, dy: 0.4), CGVector(dx: 0.6, dy: 0.55)] {
+            app.coordinate(withNormalizedOffset: point).tap()
+        }
+        let save = app.buttons["Save"]
+        let enabled = XCTNSPredicateExpectation(predicate: NSPredicate(format: "enabled == true"), object: save)
+        XCTAssertEqual(XCTWaiter.wait(for: [enabled], timeout: 8), .completed)
+        capture("bulgaria-sketch")
+        undo.tap()
+        XCTAssertFalse(save.isEnabled)
+        app.buttons["Cancel"].tap()
+        let settings = app.buttons["Settings"]
+        XCTAssertTrue(settings.waitForExistence(timeout: 5))
+        settings.tap()
+        let access = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Internet access")).firstMatch
+        XCTAssertTrue(access.waitForExistence(timeout: 5))
+        access.tap()
+        XCTAssertTrue(app.buttons["Wi-Fi only"].waitForExistence(timeout: 5))
+        capture("bulgaria-internet")
     }
 
     @MainActor

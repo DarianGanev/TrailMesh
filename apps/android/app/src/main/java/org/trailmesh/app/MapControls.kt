@@ -135,13 +135,14 @@ internal fun MainActivity.addMapControls(
         })
     }
     val locate = mapIcon(R.drawable.cairn_locate, "My location", group = true) { locateOnMap() }
-    val fit = mapIcon(R.drawable.cairn_fit, "Fit route", group = true) {
+    expandRoute = {
         region.fieldRouteSession.route?.let { route ->
             showPanel?.invoke(null)
             routes.text = "Route details"
             frameRoute(route.points, 185)
         }
     }
+    val fit = mapIcon(R.drawable.cairn_fit, "Fit route", group = true) { expandRoute?.invoke() }
     val fitRule = View(this).apply { setBackgroundColor(LINE) }
     val rail = column().apply {
         background = shape(glass, 22)

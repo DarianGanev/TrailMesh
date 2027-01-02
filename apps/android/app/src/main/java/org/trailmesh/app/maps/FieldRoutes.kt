@@ -256,7 +256,9 @@ internal class FieldRoutes(
         val route = session.route ?: return
         val title = planTitle(currentPlan(), session.destination, session.stops)
         val view = CairnRoutePanel(activity, atlas, route, session, { openReports(route) {} },
-            title, canSave, bookmarked, ::nameRoute, ::closePanel, buttons)
+            title, canSave, bookmarked, ::nameRoute, ::closePanel, {
+                (activity as? org.trailmesh.app.MainActivity)?.expandRoute?.invoke()
+            }, buttons)
         currentPanel = view
         if (following) view.progress(remainingKm, altitude, remainingSeconds)
         present(view)

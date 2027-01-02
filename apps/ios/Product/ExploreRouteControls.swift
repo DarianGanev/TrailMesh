@@ -49,13 +49,39 @@ extension ExploreView {
             }
             routeMetrics(result).padding(.vertical, route.navigating ? 13 : 16)
             if !route.navigating {
-                let suffix = result.elevationMeters.count > 1 ? "" : " · Elevation profile unavailable"
-                Text("Grade limit \(route.maximumTrailGrade)\(suffix)").font(.subheadline)
-                    .foregroundStyle(AtlasStyle.muted).padding(.bottom, 10)
-                if result.elevationMeters.count > 1 {
-                    CairnProfile(route: result, hiking: false, remaining: nil)
-                        .id(route.geometryID)
-                        .padding(.bottom, 10)
+                let names = ["Ungraded", "Easy paths", "Mountain paths", "Demanding mountain paths",
+                             "Alpine trails", "Demanding alpine trails", "Difficult alpine trails"]
+                HStack {
+                    Text("Grade \(route.maximumTrailGrade) · \(names[route.maximumTrailGrade])")
+                        .font(.subheadline.bold())
+                    Spacer()
+                    Button {
+                        fullscreenRoute = true
+                        cameraRequest = ExploreCameraRequest(command: .fullscreen(result.points))
+                    } label: {
+                        Label("Fullscreen", systemImage: "viewfinder").font(.subheadline.weight(.medium))
+                            .frame(minHeight: 44)
+                    }.foregroundStyle(AtlasStyle.accent)
+                }
+                if let high = result.elevationMeters.max(), result.elevationMeters.count > 1 {
+                    CairnProfile(route: result, hiking: false, remaining: nil).id(route.geometryID)
+                    let listed = routeEnd.flatMap { ExplorePlaceDetails.elevations[$0.id] }
+                    let terrain = "Terrain high \(Int(high.rounded()).formatted()) m"
+                    Button { showingElevation = true } label: {
+                        HStack {
+                            AtlasRow(title: "Elevation details",
+                                     subtitle: listed.map { "Listed \($0.formatted()) m · " + terrain } ?? terrain,
+                                     icon: "chart.xyaxis.line")
+                            Image(systemName: "chevron.right").font(.caption).foregroundStyle(AtlasStyle.muted)
+                        }.frame(minHeight: 58)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("route.elevation.details")
+                    .sheet(isPresented: $showingElevation) {
+                        elevationSheet(result, listed: listed, terrain: terrain)
+                    }
+                } else {
+                    Text("Elevation profile unavailable").font(.subheadline).foregroundStyle(AtlasStyle.muted)
                 }
             }
             AtlasDivider()
@@ -66,6 +92,25 @@ extension ExploreView {
             .id(route.geometryID)
         }
         .padding(.bottom, route.navigating ? 12 : 6)
+    }
+
+    private func elevationSheet(_ result: HikingRoute, listed: Int?, terrain: String) -> some View {
+        AtlasSheet("Elevation") {
+            if let end = routeEnd { Text(end.displayName).foregroundStyle(AtlasStyle.muted) }
+            if let listed {
+                AtlasRow(title: "Listed elevation", icon: "mountain.2", detail: "\(listed.formatted()) m")
+            }
+            Text(terrain).bold()
+            Text("The profile samples the route and may miss the exact summit.")
+                .foregroundStyle(AtlasStyle.muted)
+            if let start = result.elevationMeters.first, let finish = result.elevationMeters.last {
+                let net = Int((finish - start).rounded())
+                AtlasRow(title: "Total descent", detail: "\((result.elevationLossMeters ?? 0).formatted()) m")
+                AtlasRow(title: net <= 0 ? "Net drop" : "Net rise", detail: "\(abs(net).formatted()) m")
+                Text("Every downhill section counts toward descent. Net change compares the start and finish.")
+                    .font(.subheadline).foregroundStyle(AtlasStyle.muted)
+            }
+        }
     }
 
     @ViewBuilder private var routeButtons: some View {
@@ -114,7 +159,7 @@ extension ExploreView {
                 metricRule
                 let down = (result.elevationLossMeters ?? 0) > (result.elevationGainMeters ?? 0)
                 let change = down ? result.elevationLossMeters : result.elevationGainMeters
-                metric(down ? "Descent" : "Ascent", change.map { "\($0.formatted()) m" } ?? "—")
+                metric(down ? "Total descent" : "Total ascent", change.map { "\($0.formatted()) m" } ?? "—")
             }
         }
     }

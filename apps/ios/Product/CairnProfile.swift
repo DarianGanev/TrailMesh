@@ -41,26 +41,13 @@ struct CairnProfile: View {
     }
 
     private func profile(_ values: [Double], low: Double, high: Double) -> some View {
-        VStack(spacing: 8) {
-            HStack {
-                Text("Elevation").font(.subheadline.weight(.semibold))
-                Spacer()
-                Text(readout).font(.footnote).foregroundStyle(AtlasStyle.muted)
-            }
-            HStack(alignment: .top, spacing: 8) {
-                VStack(spacing: 4) {
-                    interactiveGraph(values, low: low, high: high)
-                    distanceLabels
+        interactiveGraph(values, low: low, high: high)
+            .overlay(alignment: .topLeading) {
+                if selection != nil {
+                    Text(readout).font(.footnote.bold()).padding(4)
+                        .background(AtlasStyle.surface, in: Capsule()).allowsHitTesting(false)
                 }
-                VStack(alignment: .leading) {
-                    Text(metres(high))
-                    Spacer()
-                    Text(metres(low))
-                }.frame(height: 74)
             }
-            .font(.caption2)
-            .foregroundStyle(AtlasStyle.muted)
-        }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Elevation profile")
         .accessibilityValue(readout + ", " + metres(low) + " to " + metres(high))

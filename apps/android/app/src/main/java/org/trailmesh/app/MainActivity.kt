@@ -162,6 +162,7 @@ class MainActivity : Activity() {
     internal var pickerBack: View? = null
     internal var pickerTarget: View? = null
     internal val hiddenForPicker = mutableListOf<View>()
+    internal var expandRoute: (() -> Unit)? = null
     internal var showPanel: ((CairnRoutePanel?) -> Unit)? = null
     internal var guidancePanel: View? = null
     internal var guidanceDestination: TextView? = null
@@ -392,6 +393,7 @@ class MainActivity : Activity() {
         pickerBack = null
         pickerTarget = null
         hiddenForPicker.clear()
+        expandRoute = null
         showPanel = null
         guidancePanel = null
         guidanceDestination = null

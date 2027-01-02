@@ -71,7 +71,7 @@ struct ExplorePlaceDetails: View {
     private static let hutSite = URL(string: "https://www.btsbg.org/hizhi/hizha-malovica")!
     private static let hutArticle = URL(string: "https://bg.wikipedia.org/wiki/Мальовица_(хижа)")!
     private static let hutPhone = URL(string: "tel:+359882966301")!
-    private static let elevations: [String: Int] = {
+    static let elevations: [String: Int] = {
         guard let data = NSDataAsset(name: "PlaceElevations")?.data else { return [:] }
         return (try? JSONDecoder().decode([String: Int].self, from: data)) ?? [:]
     }()

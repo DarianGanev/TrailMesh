@@ -78,5 +78,5 @@ internal fun MainActivity.drawPath(saved: List<MapPoint> = emptyList()) {
         } else status.text = "Choose a point in an available map."
     }
     update()
-    if (points.size >= 2) frameRoute(points, dp(180))
+    if (points.size >= 2) frameRoute(points, 180)
 }

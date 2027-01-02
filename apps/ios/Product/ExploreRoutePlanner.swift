@@ -51,21 +51,34 @@ struct ExploreRoutePlanner: View {
     var body: some View {
         AtlasSheet(title: editing ? "Edit route" : "Plan a hike", back: backToPreview, largeTitle: true) {
             endpoints
-            if !editing && route.result == nil {
-                Button(action: draw) { Label("Draw a path", systemImage: "pencil").frame(minHeight: 44) }
-                    .disabled(calculating)
-            }
-            if destination != nil {
-                Button { selecting = .stop(stops.count) } label: {
-                    Label("Add stop", systemImage: "plus").font(.callout.bold()).frame(minHeight: 44)
+            HStack(spacing: 12) {
+                Button {
+                    (start, destination) = (destination, start)
+                    stops.reverse()
+                    calculationError = nil
+                } label: {
+                    Label("Reverse", systemImage: "arrow.up.arrow.down").frame(minHeight: 44)
                 }
-                .disabled(calculating)
+                .disabled(start == nil || destination == nil || sameEndpoint || calculating)
+                .accessibilityLabel("Reverse direction")
+                Spacer(minLength: 0)
+                if destination != nil {
+                    Button { selecting = .stop(stops.count) } label: {
+                        Label("Add stop", systemImage: "plus").frame(minHeight: 44)
+                    }.disabled(calculating)
+                }
+                if !editing && route.result == nil {
+                    Button(action: draw) { Label("Draw a path", systemImage: "pencil").frame(minHeight: 44) }
+                        .disabled(calculating)
+                }
             }
+            .font(.subheadline.weight(.medium))
+            .foregroundStyle(AtlasStyle.accent)
             Button { showingGrade.toggle() } label: {
                 HStack(spacing: 10) {
                     Image(systemName: "mountain.2").foregroundStyle(AtlasStyle.accent)
                     VStack(alignment: .leading, spacing: 3) {
-                        Text("Maximum trail grade").font(.callout.bold())
+                        Text("Trail grade").font(.callout.bold())
                         Text(gradeDescription).font(.subheadline).foregroundStyle(AtlasStyle.muted)
                     }
                     Spacer()
@@ -148,7 +161,7 @@ struct ExploreRoutePlanner: View {
                 endpointButton("Start", place: start, fallback: "Current location") {
                     selecting = .start
                 }
-                AtlasDivider().padding(.leading, 34)
+                AtlasDivider()
                 if !stops.isEmpty {
                     Button { managingStops = true } label: {
                         HStack(spacing: 10) {
@@ -175,23 +188,7 @@ struct ExploreRoutePlanner: View {
             .sheet(isPresented: $managingStops) {
                 stopEditor.atlasPresentation(0.42)
             }
-            if start != nil, destination != nil, !sameEndpoint {
-                Button {
-                    (start, destination) = (destination, start)
-                    stops.reverse()
-                    calculationError = nil
-                } label: {
-                    Image(systemName: "arrow.up.arrow.down")
-                        .foregroundStyle(AtlasStyle.accent)
-                        .frame(width: 48, height: 48)
-                        .background(AtlasStyle.surface, in: Circle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Reverse direction")
-            }
         }
-        .padding(.horizontal, 16)
-        .background(AtlasStyle.subtle, in: RoundedRectangle(cornerRadius: 20))
         .disabled(calculating)
     }
 
@@ -301,16 +298,16 @@ struct ExploreRoutePlanner: View {
                                 select: @escaping () -> Void) -> some View {
         Button(action: select) {
             HStack(spacing: 12) {
-                Image(systemName: title == "Start" ? "circle.circle" : (title == "Destination" ? "flag" : "mappin"))
+                Image(systemName: title == "Start" ? "circle.circle" : "mappin.circle")
                     .frame(width: 22)
                     .foregroundStyle(AtlasStyle.accent)
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(title)
-                        .font(.subheadline)
-                        .foregroundStyle(AtlasStyle.muted)
                     Text(place?.displayName ?? fallback).font(.callout.weight(.medium))
+                    Text(title == "Start" ? "Starting point" : title)
+                        .font(.subheadline).foregroundStyle(AtlasStyle.muted)
                 }
                 Spacer(minLength: 0)
+                Image(systemName: "chevron.right").font(.caption).foregroundStyle(AtlasStyle.muted)
             }
             .padding(.vertical, 8)
             .frame(minHeight: 58)

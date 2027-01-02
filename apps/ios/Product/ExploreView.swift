@@ -25,6 +25,7 @@ struct ExploreView: View {
     @State var editingRoute = false
     @State var showingHikePanel = true
     @State var fullscreenRoute = false
+    @State var showingElevation = false
     @State var confirmingEndHike = false
     @State var showingPlaceDetails = false
     @State private var planAfterPlaceDetails = false

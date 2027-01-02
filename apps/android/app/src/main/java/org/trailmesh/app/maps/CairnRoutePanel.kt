@@ -33,6 +33,7 @@ internal class CairnRoutePanel(
     saved: Boolean,
     nameRoute: () -> Unit,
     close: () -> Unit,
+    fullscreen: () -> Unit,
     actions: View,
 ) : LinearLayout(activity) {
     val hiking = session.following
@@ -82,15 +83,51 @@ internal class CairnRoutePanel(
         }
         body.addView(metrics(), space(if (hiking) 14 else 16))
         if (!hiking) {
-            val suffix = if (route.elevation.size > 1) "" else " · Elevation profile unavailable"
-            body.addView(atlas.text("Grade limit ${session.maximumGrade}$suffix", 14f, atlas.muted), space(12))
+            val labels = listOf("Ungraded", "Easy paths", "Mountain paths", "Demanding mountain paths",
+                "Alpine trails", "Demanding alpine trails", "Difficult alpine trails")
+            val grade = session.maximumGrade
+            body.addView(LinearLayout(context).apply {
+                gravity = Gravity.CENTER_VERTICAL
+                addView(atlas.text("Grade $grade · " + labels[grade], 14f, atlas.ink, true), LayoutParams(0, -2, 1f))
+                addView(atlas.button("Fullscreen", action = fullscreen).apply {
+                    setTextColor(if (atlas.dark) atlas.ink else atlas.action)
+                    setTextSize(14f)
+                    setPadding(0, 0, 0, 0)
+                    val icon = activity.getDrawable(R.drawable.cairn_fit)?.mutate()
+                    icon?.setTint(currentTextColor)
+                    icon?.setBounds(0, 0, dp(18), dp(18))
+                    setCompoundDrawablesRelative(icon, null, null, null)
+                    compoundDrawablePadding = dp(6)
+                }, -2, dp(44))
+            }, space(6))
         }
         if (!hiking && route.elevation.size > 1) {
-            body.addView(LinearLayout(context).apply {
-                addView(atlas.text("Elevation", 15f, atlas.ink, true), LayoutParams(0, -2, 1f))
-                addView(readout)
-            }, space(16))
-            body.addView(graph, space(8))
+            body.addView(android.widget.FrameLayout(context).apply {
+                addView(graph, -1, -2)
+                addView(readout.apply { text = "" })
+            })
+            val listed = session.destination?.let { place ->
+                resources.openRawResource(R.raw.place_elevations).bufferedReader().use {
+                    org.json.JSONObject(it.readText()).optInt(place.id).takeIf { height -> height > 0 }
+                }
+            }
+            val high = "Terrain high %,d m".format(route.elevation.max().roundToInt())
+            val description = listed?.let { "Listed %,d m · ".format(it) }.orEmpty() + high
+            body.addView(actionRow("Elevation details", R.drawable.cairn_mountain, description) {
+                val sheet = atlas.sheet("Elevation")
+                sheet.note(title)
+                if (listed != null) sheet.note("Listed elevation · %,d m".format(listed))
+                sheet.note(high)
+                sheet.note("The profile samples the route and may miss the exact summit.")
+                val loss = route.elevation.zipWithNext().sumOf { (a, b) -> (a - b).coerceAtLeast(0.0) }
+                val net = (route.elevation.last() - route.elevation.first()).roundToInt()
+                sheet.note("Total descent · %,d m".format(loss.roundToInt()))
+                sheet.note((if (net <= 0) "Net drop" else "Net rise") + " · %,d m".format(kotlin.math.abs(net)))
+                sheet.note("Every downhill section counts toward descent. Net change compares the start and finish.")
+                sheet.show()
+            })
+        } else if (!hiking) {
+            body.addView(atlas.text("Elevation profile unavailable", 14f, atlas.muted))
         }
         divider(10)
         body.addView(reportRow)
@@ -167,7 +204,7 @@ internal class CairnRoutePanel(
             val change = if (route.elevation.size < 2) "—" else "%,d m".format(maxOf(up, down).roundToInt())
             metric("Distance", metricValue("%.1f km".format(route.distanceKm)))
             metric("Est. time", metricValue(duration))
-            metric(if (down > up) "Descent" else "Ascent", metricValue(change))
+            metric(if (down > up) "Total descent" else "Total ascent", metricValue(change))
         }
     }
 
@@ -184,7 +221,7 @@ internal class CairnRoutePanel(
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-        val max = (resources.displayMetrics.heightPixels * if (hiking) 0.53 else 0.54).roundToInt()
+        val max = (resources.displayMetrics.heightPixels * if (hiking) 0.53 else 0.60).roundToInt()
         val limit = minOf(max, MeasureSpec.getSize(heightMeasureSpec))
         super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(limit, MeasureSpec.AT_MOST))
     }
@@ -195,12 +232,12 @@ internal class CairnRoutePanel(
         private val low = values.minOrNull() ?: 0.0
         private val high = values.maxOrNull() ?: low
         private val span = (high - low).coerceAtLeast(1.0)
-        private val widthPx get() = (width - if (hiking) 0 else dp(54)).coerceAtLeast(1).toFloat()
+        private val widthPx get() = width.coerceAtLeast(1).toFloat()
         var position: Float? = null
             set(value) { field = value; invalidate() }
 
         init {
-            minimumHeight = dp(if (hiking) 40 else 100)
+            minimumHeight = dp(if (hiking) 40 else 74)
             contentDescription = "Elevation profile, %,d to %,d metres".format(low.roundToInt(), high.roundToInt())
             isClickable = !hiking
         }
@@ -219,26 +256,8 @@ internal class CairnRoutePanel(
 
         override fun onDraw(canvas: Canvas) {
             val w = widthPx
-            val base = (height - dp(if (hiking) 9 else 24)).toFloat()
+            val base = (height - dp(if (hiking) 9 else 3)).toFloat()
             fun y(v: Double) = base - (base - dp(6)) * ((v - low) / span).toFloat()
-            if (!hiking) {
-                paint.style = Paint.Style.FILL
-                paint.color = atlas.muted
-                paint.textSize = dp(11).toFloat()
-                canvas.drawText("%,d m".format(high.roundToInt()), w + dp(7), dp(10).toFloat(), paint)
-                canvas.drawText("%,d m".format(low.roundToInt()), w + dp(7), base, paint)
-                for (tick in 0..4) {
-                    val text = if (tick == 4) "%.1f km".format(route.distanceKm)
-                        else java.text.DecimalFormat("0.#").format(route.distanceKm * tick / 4)
-                    val x = (w * tick / 4 - paint.measureText(text) / 2).coerceIn(0f, maxOf(0f, w - paint.measureText(text)))
-                    canvas.drawText(text, x, height - dp(4).toFloat(), paint)
-                }
-                paint.strokeWidth = 1f
-                paint.color = atlas.line
-                paint.pathEffect = android.graphics.DashPathEffect(floatArrayOf(dp(3).toFloat(), dp(3).toFloat()), 0f)
-                for (v in listOf(low, low + span / 2, high)) canvas.drawLine(0f, y(v), w, y(v), paint)
-                paint.pathEffect = null
-            }
             val path = Path()
             values.forEachIndexed { index, value ->
                 val x = w * index / values.lastIndex

@@ -14,15 +14,9 @@ internal fun FieldRoutes.showPlanner(draft: Draft, editing: Boolean, notice: Str
     val scale = activity.resources.displayMetrics.density
     fun dp(value: Int) = (value * scale).roundToInt()
     val fields = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
-    val endpoints = LinearLayout(activity).apply {
-        gravity = android.view.Gravity.CENTER_VERTICAL
-        background = atlas.surface(atlas.palette.tinted, 20)
-        setPadding(0, 0, dp(12), 0)
-        addView(fields, LinearLayout.LayoutParams(0, -2, 1f))
-    }
     fun endpoint(label: String, value: String, icon: Int, action: () -> Unit) {
-        val row = sheet.choiceControl(label, value, icon, endpoint = true, action = action)
-        row.minimumHeight = dp(58)
+        val row = atlas.detailRow(value, if (label == "Start") "Starting point" else label, icon, click = action)
+        row.addView(chevron().apply { rotation = 180f })
         fields.addView(row, -1, -2)
     }
     endpoint("Start", draft.start?.displayName ?: "Current location", R.drawable.cairn_origin) {
@@ -36,7 +30,7 @@ internal fun FieldRoutes.showPlanner(draft: Draft, editing: Boolean, notice: Str
         }
     }
     fields.addView(View(activity).apply { setBackgroundColor(atlas.line) },
-        LinearLayout.LayoutParams(-1, dp(1)).apply { marginStart = dp(50) })
+        LinearLayout.LayoutParams(-1, dp(1)))
     fun pickStop(index: Int) {
         selectPlace("Choose a stop", { showPlanner(draft, editing) }, null) { place ->
             if (index == draft.stops.size) draft.stops.add(place) else draft.stops[index] = place
@@ -102,7 +96,7 @@ internal fun FieldRoutes.showPlanner(draft: Draft, editing: Boolean, notice: Str
         fields.addView(row, -1, -2)
         fields.addView(View(activity).apply { setBackgroundColor(atlas.line) }, -1, dp(1))
     }
-    endpoint("Destination", draft.destination?.displayName ?: "Choose a destination", R.drawable.cairn_flag) {
+    endpoint("Destination", draft.destination?.displayName ?: "Choose a destination", R.drawable.ic_report_pin) {
         sheet.dialog.dismiss()
         selectPlace("Choose a destination", { showPlanner(draft, editing) }, null) { place ->
             draft.destination = place
@@ -113,40 +107,50 @@ internal fun FieldRoutes.showPlanner(draft: Draft, editing: Boolean, notice: Str
         MountainPlace("", "Previous start", emptyList(), "point", it)
     }
     val destination = draft.destination
-    if (start != null && destination != null && (start.point != destination.point || draft.stops.isNotEmpty())) {
-        endpoints.addView(android.widget.ImageButton(activity).apply {
-            contentDescription = "Reverse direction"
-            background = atlas.surface(atlas.paper, 24)
-            setImageResource(R.drawable.cairn_reverse)
-            setColorFilter(if (atlas.dark) atlas.ink else atlas.action)
-            setOnClickListener {
-                sheet.dialog.dismiss()
-                draft.chooseStart(destination)
-                draft.stops.reverse()
-                draft.destination = start
-                showPlanner(draft, editing)
-            }
-        }, dp(48), dp(48))
+    fields.addView(View(activity).apply { setBackgroundColor(atlas.line) }, -1, dp(1))
+    sheet.content(fields, top = 0)
+    val actions = LinearLayout(activity)
+    fun action(title: String, icon: Int, click: () -> Unit) = atlas.button(title, action = click).apply {
+        setPadding(0, 0, 0, 0)
+        setTextSize(14f)
+        setTextColor(if (atlas.dark) atlas.ink else atlas.action)
+        if (icon != 0) {
+            val symbol = activity.getDrawable(icon)?.mutate()
+            symbol?.setBounds(0, 0, dp(18), dp(18))
+            symbol?.setTint(currentTextColor)
+            compoundDrawablePadding = dp(5)
+            setCompoundDrawablesRelative(symbol, null, null, null)
+        }
+        actions.addView(this, LinearLayout.LayoutParams(-2, dp(44)))
     }
-    sheet.content(endpoints)
-    val map = activity as? org.trailmesh.app.MainActivity
-    if (!editing && map != null && map.region.fieldRouteSession.route == null) {
-        sheet.content(atlas.button("Draw a path") {
+    val reverse = action("Reverse", R.drawable.cairn_reverse) {
+        if (start != null && destination != null) {
             sheet.dialog.dismiss()
-            map.drawPath()
-        })
+            draft.chooseStart(destination)
+            draft.stops.reverse()
+            draft.destination = start
+            showPlanner(draft, editing)
+        }
     }
+    reverse.contentDescription = "Reverse direction"
+    reverse.isEnabled = start != null && destination != null && (start.point != destination.point || draft.stops.isNotEmpty())
+    if (!reverse.isEnabled) reverse.alpha = .5f
+    actions.addView(View(activity), LinearLayout.LayoutParams(0, 1, 1f))
     if (destination != null) {
-        sheet.content(atlas.button("+  Add stop") {
+        action("Add stop", 0) {
             sheet.dialog.dismiss()
             pickStop(draft.stops.size)
-        }.apply {
-            gravity = android.view.Gravity.START or android.view.Gravity.CENTER_VERTICAL
-            setTextColor(if (atlas.dark) atlas.ink else atlas.action)
-            minimumHeight = dp(44)
-            setPadding(0, 0, 0, 0)
-        }, top = 0)
+        }
+        actions.addView(View(activity), LinearLayout.LayoutParams(0, 1, 1f))
     }
+    val map = activity as? org.trailmesh.app.MainActivity
+    if (!editing && map != null && map.region.fieldRouteSession.route == null) {
+        action("Draw a path", R.drawable.cairn_compose) {
+            sheet.dialog.dismiss()
+            map.drawPath()
+        }
+    }
+    sheet.content(actions, top = 0)
     val gradeBar = LinearLayout(activity).apply {
         background = atlas.surface(atlas.palette.tinted, 30)
         setPadding(dp(3), dp(3), dp(3), dp(3))
@@ -163,7 +167,7 @@ internal fun FieldRoutes.showPlanner(draft: Draft, editing: Boolean, notice: Str
         }, dp(22), dp(22))
         addView(LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
-            addView(atlas.text("Maximum trail grade", 16f, bold = true))
+            addView(atlas.text("Trail grade", 16f, bold = true))
             addView(gradeHint)
         }, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(10) })
         addView(arrow)
