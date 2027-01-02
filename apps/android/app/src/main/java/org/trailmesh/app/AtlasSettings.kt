@@ -80,6 +80,8 @@ internal fun AtlasUi.showLayers(back: (() -> Unit)? = null) {
     layer("peaks", "Peak labels", R.drawable.cairn_mountain)
     layer("reports", "Trail reports", R.drawable.cairn_alert)
     sheet.content(layers, top = 14)
+    sheet.setting("Online world map", icon = R.drawable.cairn_map,
+        subtitle = "OpenStreetMap · Uses internet data") { showWorldMap() }
     sheet.show()
 }
 

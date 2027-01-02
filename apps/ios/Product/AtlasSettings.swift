@@ -2,6 +2,7 @@ import CoreBluetooth
 import CoreLocation
 import SwiftUI
 import UIKit
+import WebKit
 import TrailMeshReports
 
 enum AtlasAppearance: String, CaseIterable, Identifiable {
@@ -235,6 +236,8 @@ struct CairnLayers: View {
                 layer("Peak labels", icon: "mountain.2", enabled: $peaks)
                 AtlasDivider()
                 layer("Trail reports", icon: "exclamationmark.triangle", enabled: $reports)
+                AtlasDivider()
+                WorldMapButton()
             }
         }
         .tint(AtlasStyle.accent)
@@ -273,6 +276,101 @@ struct CairnLayers: View {
         .buttonStyle(.plain)
         .accessibilityRepresentation {
             Toggle(title, isOn: enabled)
+        }
+    }
+}
+
+private struct WorldMapButton: View {
+    @State private var showingMap = false
+    @State private var failed = false
+
+    var body: some View {
+        Button {
+            failed = false
+            showingMap = true
+        } label: {
+            HStack {
+                AtlasRow(title: "Online world map", subtitle: "OpenStreetMap · Uses internet data", icon: "globe")
+                Image(systemName: "chevron.right").font(.caption).foregroundStyle(AtlasStyle.muted)
+            }
+            .frame(minHeight: 64)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .fullScreenCover(isPresented: $showingMap) {
+            NavigationStack {
+                Group {
+                    if failed {
+                        Button("Map unavailable. Tap to retry") { failed = false }
+                    } else {
+                        WorldMap(failed: $failed)
+                    }
+                }
+                .navigationTitle("Online world map")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("Done") { showingMap = false }
+                    }
+                }
+            }
+        }
+    }
+}
+
+private struct WorldMap: UIViewRepresentable {
+    @Binding var failed: Bool
+
+    func makeCoordinator() -> Coordinator { Coordinator(failed: $failed) }
+
+    func makeUIView(context: Context) -> WKWebView {
+        let configuration = WKWebViewConfiguration()
+        let viewport = """
+        const meta = document.createElement('meta');
+        meta.name = 'viewport';
+        meta.content = 'width=device-width, initial-scale=1';
+        document.head.appendChild(meta);
+        """
+        configuration.userContentController.addUserScript(
+            WKUserScript(source: viewport, injectionTime: .atDocumentEnd, forMainFrameOnly: true)
+        )
+        let map = WKWebView(frame: .zero, configuration: configuration)
+        map.navigationDelegate = context.coordinator
+        let url = URL(string: "https://www.openstreetmap.org/export/embed.html?bbox=22.3,41.2,28.8,44.3&layer=mapnik")!
+        map.load(URLRequest(url: url))
+        return map
+    }
+
+    func updateUIView(_ map: WKWebView, context: Context) {}
+
+    final class Coordinator: NSObject, WKNavigationDelegate {
+        let failed: Binding<Bool>
+
+        init(failed: Binding<Bool>) { self.failed = failed }
+
+        func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+            failed.wrappedValue = true
+        }
+
+        func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+            failed.wrappedValue = true
+        }
+
+        func webView(_ webView: WKWebView, decidePolicyFor response: WKNavigationResponse) async -> WKNavigationResponsePolicy {
+            if response.isForMainFrame, let http = response.response as? HTTPURLResponse, http.statusCode >= 400 {
+                failed.wrappedValue = true
+                return .cancel
+            }
+            return .allow
+        }
+
+        func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction) async -> WKNavigationActionPolicy {
+            guard let url = action.request.url, url.scheme == "https" else { return .cancel }
+            if action.navigationType == .linkActivated {
+                await UIApplication.shared.open(url)
+                return .cancel
+            }
+            return url.host == "www.openstreetmap.org" ? .allow : .cancel
         }
     }
 }
@@ -387,6 +485,7 @@ struct AtlasOfflineMaps: View {
                             AtlasDivider()
                         }
                     }
+                    WorldMapButton()
                     Button("Map data and licences") { credits = true }
                         .frame(minHeight: 44)
                 }
