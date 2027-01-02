@@ -173,7 +173,6 @@ internal fun MainActivity.startMapPointSelection(select: (ReportPoint) -> Unit, 
     pickerHint?.text = "Move the map until the pin marks what you saw."
     pickerBack?.contentDescription = "Back to report"
     pickerTarget?.visibility = View.VISIBLE
-    fieldActionButtons.forEach { it.isEnabled = false }
     mapControls?.let { controls ->
         for (index in 0 until controls.childCount) {
             val child = controls.getChildAt(index)
@@ -189,7 +188,6 @@ internal fun MainActivity.startMapPointSelection(select: (ReportPoint) -> Unit, 
 internal fun MainActivity.finishMapPointSelection() {
     chooseReportPoint = null
     cancelMapPicking = null
-    fieldActionButtons.forEach { it.isEnabled = true }
     hiddenForPicker.forEach { if (it.visibility == View.INVISIBLE) it.visibility = View.VISIBLE }
     hiddenForPicker.clear()
     pickerTarget?.visibility = View.GONE

@@ -21,7 +21,7 @@ import org.trailmesh.app.maps.mapPoint
 
 internal fun MainActivity.addMapControls(
     overlay: FrameLayout, top: LinearLayout, state: ExploreRegionState.Ready,
-): List<View> {
+) {
     val trailState = mapPanel().apply {
         guidancePanel = this
         visibility = View.GONE
@@ -82,13 +82,16 @@ internal fun MainActivity.addMapControls(
     top.addView(trailState, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) })
     val search = button("Search") {
         showPlaceSearch(state) { place ->
-            val map = nativeMap ?: return@showPlaceSearch
-            selectedPlace = place
-            map.moveCamera(CameraUpdateFactory.newLatLngZoom(
-                place.point.latLng(), maxOf(map.cameraPosition.zoom, 13.5),
-            ))
-            renderMapHeading()
-            if (FieldPlaceDetails.supports(place)) fieldPlaces.show(place)
+            val view = mapView ?: return@showPlaceSearch
+            view.getMapAsync { map ->
+                if (mapView !== view) return@getMapAsync
+                selectedPlace = place
+                map.moveCamera(CameraUpdateFactory.newLatLngZoom(
+                    place.point.latLng(), maxOf(map.cameraPosition.zoom, 13.5),
+                ))
+                renderMapHeading()
+                if (FieldPlaceDetails.supports(place)) fieldPlaces.show(place)
+            }
         }
     }
     val blue = 0xff144fc6.toInt()
@@ -160,12 +163,24 @@ internal fun MainActivity.addMapControls(
         selectedPlace = null
         renderMapHeading()
     }
-    val reports = tab("Reports", R.drawable.cairn_message) { fieldReports.show(reportBounds(state)) }
+    tab("Reports", R.drawable.cairn_message) { fieldReports.show(reportBounds(state)) }
     tab("Nearby", R.drawable.ic_atlas_nearby) { showNearby() }
     fun showSaved() {
+        val placeIndex = fieldPlaceIndex
+        val loading = if (placeIndex?.isCompleted == false) atlas.sheet("Saved").apply {
+            note("Loading saved places…")
+            show()
+        } else null
         scope.launch {
-            val index = fieldPlaceIndex?.await() ?: return@launch
+            val index = placeIndex?.await()
+            if (loading?.dialog?.isShowing == false || placeIndex !== fieldPlaceIndex) return@launch
+            loading?.dialog?.dismiss()
             val sheet = atlas.sheet("Saved")
+            if (index == null) {
+                sheet.note("Couldn’t open saved places. Check your offline maps.")
+                sheet.show()
+                return@launch
+            }
             val ids = fieldPlaces.saved
             val savedPlans = fieldRoutes?.savedPlans(index).orEmpty()
             if (ids.isEmpty() && savedPlans.isEmpty()) sheet.note("Use the bookmark on a place or route to find it here.")
@@ -202,7 +217,7 @@ internal fun MainActivity.addMapControls(
         }
     }
     openSaved = ::showSaved
-    val saved = tab("Saved", R.drawable.cairn_bookmark, action = ::showSaved)
+    tab("Saved", R.drawable.cairn_bookmark, action = ::showSaved)
     val pills = object : LinearLayout(this@addMapControls) {
         private var compact: Boolean? = null
 
@@ -277,5 +292,4 @@ internal fun MainActivity.addMapControls(
         marginEnd = dp(12)
         bottomMargin = dp(12)
     })
-    return listOf(search, locate, routes, reports, saved, settings).onEach { it.isEnabled = false }
 }
